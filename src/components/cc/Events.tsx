@@ -23,7 +23,16 @@ import {
   type ProposedTask,
 } from "@/lib/cc/events";
 import { leaveByPerson, leaveText, onLeave } from "@/lib/cc/schedule";
-import { Card, Empty, Label, LoadingPage, Pill, Section, fieldClass } from "./bits";
+import {
+  Card,
+  Empty,
+  Label,
+  LoadingPage,
+  Pill,
+  Section,
+  fieldClass,
+  compactFieldClass,
+} from "./bits";
 import { useCc, useRun } from "./context";
 
 type Sub = "calendar" | "types" | "workflows" | "confirm";
@@ -49,7 +58,9 @@ export function EventsView() {
   ];
   return (
     <div>
-      <h1 className="font-display text-2xl font-semibold tracking-tight">Events & workflows</h1>
+      <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
+        Events & workflows
+      </h1>
       <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
         Events come straight from the calendar. Event types with a workflow can be turned into a
         project: review the generated workflow, adjust it, then approve to create the project with
@@ -143,7 +154,7 @@ function CalendarEvents({ data }: { data: EventData }) {
               key={k}
               size="sm"
               variant={filter === k ? "default" : "outline"}
-              className="h-7 rounded-full px-3 text-xs"
+              className="h-8 rounded-full px-3"
               aria-pressed={filter === k}
               onClick={() => setFilter(k)}
             >
@@ -310,7 +321,7 @@ function EventRow({
       <td className="px-3 py-2 font-medium">{e.title}</td>
       <td className="px-3 py-2">
         <select
-          className={cn(fieldClass, "h-8 min-w-[150px]")}
+          className={cn(compactFieldClass, "min-w-[150px]")}
           value={typeId ?? ""}
           aria-label={`Event type for ${e.title}`}
           onChange={(x) => {
@@ -518,6 +529,7 @@ function ProposalPanel({
         </div>
         {!approved && (
           <Button
+            size="sm"
             disabled={!inc.length}
             onClick={() =>
               void run(async () => {
@@ -539,6 +551,7 @@ function ProposalPanel({
         )}
         {approved && draft?.project_id && (
           <Button
+            size="sm"
             variant="outline"
             onClick={() => go({ tab: "projects", projectId: draft.project_id })}
           >
@@ -649,7 +662,7 @@ function ProposalPanel({
                         </div>
                       </div>
                       <select
-                        className={cn(fieldClass, "h-8")}
+                        className={cn(compactFieldClass, "w-full")}
                         aria-label={`Assign ${t.title}`}
                         disabled={approved}
                         value={t.key in local.owners ? local.owners[t.key] || "none" : "role"}
@@ -732,7 +745,7 @@ function TypesAndTiers({ data }: { data: EventData }) {
                   <td className="px-3 py-2">
                     {editable ? (
                       <select
-                        className={cn(fieldClass, "h-8 w-auto")}
+                        className={compactFieldClass}
                         value={current ?? ""}
                         aria-label={`Tier for ${e.label}`}
                         onChange={(x) => {
@@ -835,7 +848,7 @@ function Workflows({ data }: { data: EventData }) {
                       </div>
                       <div>
                         <select
-                          className={cn(fieldClass, "h-8")}
+                          className={cn(compactFieldClass, "w-full")}
                           aria-label={`Role for ${st.t}`}
                           value={roleId}
                           onChange={(e) =>

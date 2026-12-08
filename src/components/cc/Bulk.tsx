@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 // Selecting several tasks at once (admins) and acting on them together: mark done, confirm not done,
 // reassign, or change the date. Each change is saved like a single edit, so every task keeps its history.
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
@@ -6,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { fmtDate, plural } from "@/lib/cc/dates";
 import * as act from "@/lib/cc/data";
 import type { Task } from "@/lib/cc/types";
-import { fieldClass } from "./bits";
+import { fieldClass, compactFieldClass } from "./bits";
 import { useCc } from "./context";
 
 interface Selection {
@@ -110,7 +111,7 @@ export function BulkBar() {
         )}
         <span className="flex items-center gap-1">
           <select
-            className={`${fieldClass} h-8 w-44`}
+            className={cn(compactFieldClass, "w-44")}
             aria-label="Reassign selected tasks to"
             value={who}
             onChange={(e) => setWho(e.target.value)}
@@ -146,7 +147,7 @@ export function BulkBar() {
         <span className="flex items-center gap-1">
           <input
             type="date"
-            className={`${fieldClass} h-8 w-40`}
+            className={cn(compactFieldClass, "w-40")}
             aria-label="New date for selected tasks"
             value={date}
             onChange={(e) => setDate(e.target.value)}

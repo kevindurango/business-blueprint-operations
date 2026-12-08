@@ -18,8 +18,14 @@ export function TeamList() {
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">Team list</h1>
-        {!adding && <Button onClick={() => setAdding(true)}>+ Add person</Button>}
+        <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
+          Team list
+        </h1>
+        {!adding && (
+          <Button size="sm" onClick={() => setAdding(true)}>
+            + Add person
+          </Button>
+        )}
       </div>
       <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
         Each person signs in to the calendar with the email set here (and confirms it from the email
@@ -158,8 +164,10 @@ function PersonForm({ p, onDone }: { p?: Person; onDone: () => void }) {
         On the team
       </label>
       <div className="flex gap-2 md:col-span-2">
-        <Button type="submit">{p ? "Save" : "Add person"}</Button>
-        <Button type="button" variant="ghost" onClick={onDone}>
+        <Button size="sm" type="submit">
+          {p ? "Save" : "Add person"}
+        </Button>
+        <Button size="sm" type="button" variant="ghost" onClick={onDone}>
           Cancel
         </Button>
       </div>

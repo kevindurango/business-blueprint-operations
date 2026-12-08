@@ -61,7 +61,9 @@ function PersonWork({ p }: { p: Person }) {
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {fmtDate(m.now)}
       </p>
-      <h1 className="font-display text-2xl font-semibold tracking-tight">Hi {firstName(p)}</h1>
+      <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
+        Hi {firstName(p)}
+      </h1>
       <p className="mt-1 text-sm text-muted-foreground">
         {s.open ? (
           <>
@@ -290,7 +292,7 @@ function CheckIn({ p }: { p: Person }) {
         </summary>
         <pre className="mt-2 whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs">{text}</pre>
       </details>
-      <Button className="mt-2" onClick={() => void copy()}>
+      <Button size="sm" className="mt-2" onClick={() => void copy()}>
         Copy for Flock
       </Button>
     </Card>
@@ -558,8 +560,10 @@ function NewTaskForm({ p, onDone }: { p: Person; onDone: () => void }) {
         </select>
       </div>
       <div className="flex gap-2 md:col-span-2">
-        <Button type="submit">Add task</Button>
-        <Button type="button" variant="ghost" onClick={onDone}>
+        <Button size="sm" type="submit">
+          Add task
+        </Button>
+        <Button size="sm" type="button" variant="ghost" onClick={onDone}>
           Cancel
         </Button>
       </div>

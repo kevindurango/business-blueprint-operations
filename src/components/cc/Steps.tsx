@@ -115,7 +115,7 @@ export function GateList({ gates, projectId }: { gates: Gate[]; projectId: strin
               <Button
                 size="sm"
                 variant="ghost"
-                className="h-7"
+                className="h-8"
                 onClick={() => void run(() => act.setGate(g.id, false), "Back to pending")}
               >
                 Undo
@@ -123,7 +123,7 @@ export function GateList({ gates, projectId }: { gates: Gate[]; projectId: strin
             ) : (
               <Button
                 size="sm"
-                className="h-7"
+                className="h-8"
                 onClick={() =>
                   void run(() => act.setGate(g.id, true), `Confirmed: ${g.name.slice(0, 60)}`)
                 }
@@ -489,7 +489,7 @@ export function SequencePanel({ t }: { t: Task }) {
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 px-2"
+                        className="h-8 px-2"
                         aria-label={`Move ${s.title} up`}
                         disabled={i === 0}
                         onClick={() =>
@@ -501,7 +501,7 @@ export function SequencePanel({ t }: { t: Task }) {
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 px-2"
+                        className="h-8 px-2"
                         aria-label={`Move ${s.title} down`}
                         disabled={i === steps.length - 1}
                         onClick={() =>
@@ -513,7 +513,7 @@ export function SequencePanel({ t }: { t: Task }) {
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 px-2 text-muted-foreground"
+                        className="h-8 px-2 text-muted-foreground"
                         aria-label={`Remove ${s.title}`}
                         onClick={() =>
                           void run(

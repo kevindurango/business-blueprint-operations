@@ -14,7 +14,7 @@ export function Pill({ children, className }: { children: ReactNode; className?:
   return (
     <span
       className={cn(
-        "inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold",
+        "inline-flex h-[22px] items-center whitespace-nowrap rounded-full px-2 text-[11px] font-semibold leading-none",
         className,
       )}
     >
@@ -225,6 +225,8 @@ export const Empty = ({ children }: { children: ReactNode }) => (
 
 export const fieldClass =
   "h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm shadow-xs transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50";
+/** Toolbars and rows: same look as a form field, one step shorter (matches small buttons). */
+export const compactFieldClass = fieldClass.replace("h-9 w-full", "h-8 w-auto");
 export const Label = ({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) => (
   <label htmlFor={htmlFor} className="mb-1 block text-xs font-medium text-muted-foreground">
     {children}

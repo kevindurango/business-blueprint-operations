@@ -20,7 +20,17 @@ import {
   type ProjectStatus,
   type Task,
 } from "@/lib/cc/types";
-import { Card, CountBadge, Empty, Label, Pill, Section, StatusBar, fieldClass } from "./bits";
+import {
+  Card,
+  CountBadge,
+  Empty,
+  Label,
+  Pill,
+  Section,
+  StatusBar,
+  fieldClass,
+  compactFieldClass,
+} from "./bits";
 import { useCc, useRun } from "./context";
 import { TaskList } from "./TaskRow";
 import { GateList } from "./Steps";
@@ -101,8 +111,14 @@ export function ProjectsView() {
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">Projects</h1>
-        {!creating && <Button onClick={() => setCreating(true)}>+ New project</Button>}
+        <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
+          Projects
+        </h1>
+        {!creating && (
+          <Button size="sm" onClick={() => setCreating(true)}>
+            + New project
+          </Button>
+        )}
       </div>
       {creating && (
         <div className="mt-4">
@@ -141,7 +157,7 @@ export function ProjectsView() {
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
           Sort
           <select
-            className={cn(fieldClass, "h-8 w-auto")}
+            className={compactFieldClass}
             value={sort}
             onChange={(e) => setSort(e.target.value as ProjSort)}
           >
@@ -295,7 +311,9 @@ function ProjectPage({ pr }: { pr: Project }) {
         {pr.restricted ? "Restricted project · management only" : "Project"}
       </p>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">{pr.name}</h1>
+        <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
+          {pr.name}
+        </h1>
         {!editing && (
           <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
             Edit project
@@ -344,7 +362,7 @@ function ProjectPage({ pr }: { pr: Project }) {
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <HealthPill pr={pr} />
             <select
-              className={cn(fieldClass, "h-8 w-auto")}
+              className={compactFieldClass}
               value=""
               aria-label="Change status"
               onChange={(e) => {
@@ -856,7 +874,7 @@ function TaskFilters({ ts, mss }: { ts: Task[]; mss: Milestone[] }) {
     <div>
       <Label>{label}</Label>
       <select
-        className={fieldClass}
+        className={cn(compactFieldClass, "w-full")}
         value={value}
         onChange={(e) => set(e.target.value)}
         aria-label={label}
@@ -1115,8 +1133,10 @@ export function ProjectForm({ pr, onDone }: { pr?: Project; onDone: (id?: string
         Restricted (management only)
       </label>
       <div className="flex gap-2 md:col-span-2">
-        <Button type="submit">{pr ? "Save project" : "Create project"}</Button>
-        <Button type="button" variant="ghost" onClick={() => onDone()}>
+        <Button size="sm" type="submit">
+          {pr ? "Save project" : "Create project"}
+        </Button>
+        <Button size="sm" type="button" variant="ghost" onClick={() => onDone()}>
           Cancel
         </Button>
       </div>
@@ -1267,8 +1287,10 @@ function MilestoneForm({ pr, ms, onDone }: { pr: Project; ms?: Milestone; onDone
         </p>
       )}
       <div className="flex gap-2 md:col-span-2">
-        <Button type="submit">{ms ? "Save milestone" : "Add milestone"}</Button>
-        <Button type="button" variant="ghost" onClick={onDone}>
+        <Button size="sm" type="submit">
+          {ms ? "Save milestone" : "Add milestone"}
+        </Button>
+        <Button size="sm" type="button" variant="ghost" onClick={onDone}>
           Cancel
         </Button>
       </div>
@@ -1404,8 +1426,10 @@ function ProjectTaskForm({
         />
       </div>
       <div className="flex gap-2 md:col-span-2">
-        <Button type="submit">Add task</Button>
-        <Button type="button" variant="ghost" onClick={onDone}>
+        <Button size="sm" type="submit">
+          Add task
+        </Button>
+        <Button size="sm" type="button" variant="ghost" onClick={onDone}>
           Cancel
         </Button>
       </div>

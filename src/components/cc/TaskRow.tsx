@@ -14,7 +14,7 @@ import {
   type Task,
   type TaskStatus,
 } from "@/lib/cc/types";
-import { DuePill, Pill, PriorityPill, StatusPill, fieldClass } from "./bits";
+import { DuePill, Pill, PriorityPill, StatusPill, fieldClass, compactFieldClass } from "./bits";
 import { useSelection } from "./Bulk";
 import { useCc, useRun } from "./context";
 import { EvidenceBlock, LockNotice, SequencePanel, StepAdmin, stepState } from "./Steps";
@@ -267,7 +267,7 @@ export function TaskRow({
         {quick && t.status !== "done" && (
           <select
             aria-label={`Status of ${t.title}`}
-            className="hidden h-8 shrink-0 rounded-md border border-border bg-background px-2 text-xs sm:block"
+            className={cn(compactFieldClass, "hidden shrink-0 sm:block")}
             value={t.status}
             disabled={lockedForMe}
             title={lockedForMe ? "Waiting for a previous step or a confirmation" : undefined}

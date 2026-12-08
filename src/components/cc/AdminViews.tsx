@@ -66,7 +66,9 @@ export function Overview() {
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {fmtDate(m.now)}
       </p>
-      <h1 className="font-display text-3xl font-semibold tracking-tight">Team overview</h1>
+      <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
+        Team overview
+      </h1>
       <p className="mt-1 text-sm text-muted-foreground">
         {attention.length
           ? `${plural(attention.length, "task")} need${attention.length === 1 ? "s" : ""} a look today. Start with the list below.`
@@ -412,7 +414,9 @@ export function PeopleView() {
           {p.role_title}
         </p>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="font-display text-2xl font-semibold tracking-tight">{p.name}</h1>
+          <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
+            {p.name}
+          </h1>
           <Button
             size="sm"
             variant="outline"
@@ -512,7 +516,9 @@ export function FutureWork() {
   }
   return (
     <div>
-      <h1 className="font-display text-2xl font-semibold tracking-tight">Future work</h1>
+      <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
+        Future work
+      </h1>
       <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
         Tasks that aren't active yet. They join people's worklists on their active-from date: the
         milestone's work start minus the project's activation lead (7 days unless set), or a date
@@ -604,7 +610,9 @@ export function Workload() {
   });
   return (
     <div>
-      <h1 className="font-display text-2xl font-semibold tracking-tight">Workload & delegate</h1>
+      <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
+        Workload & delegate
+      </h1>
       <p className="mt-1 text-sm text-muted-foreground">
         Task load = open tasks weighted by priority (critical 3, high 2, normal 1, low ½), plus 1
         for each overdue task. Compared with the team (typical load {m.medianLoad()}): heavy is well
@@ -875,7 +883,9 @@ function DelegateForm() {
       </div>
       {helper && <p className="text-sm text-muted-foreground md:col-span-2">{helper}</p>}
       <div className="md:col-span-2">
-        <Button type="submit">Assign task</Button>
+        <Button size="sm" type="submit">
+          Assign task
+        </Button>
       </div>
     </form>
   );

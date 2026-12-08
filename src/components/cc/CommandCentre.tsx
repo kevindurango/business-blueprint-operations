@@ -79,7 +79,7 @@ export function CommandCentre() {
           <p className="mt-2 text-sm text-muted-foreground">
             Sign in with your work email to see your tasks, projects and what's due next.
           </p>
-          <Button asChild className="mt-6">
+          <Button size="sm" asChild className="mt-6">
             <Link
               to="/auth"
               onClick={() => sessionStorage.setItem("leave-review-return", "/command")}

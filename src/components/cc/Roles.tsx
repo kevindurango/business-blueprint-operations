@@ -19,8 +19,14 @@ export function RolesView() {
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">Roles</h1>
-        {!adding && <Button onClick={() => setAdding(true)}>+ Add role</Button>}
+        <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
+          Roles
+        </h1>
+        {!adding && (
+          <Button size="sm" onClick={() => setAdding(true)}>
+            + Add role
+          </Button>
+        )}
       </div>
       <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
         When an event's workflow is approved, each step goes to the person in its role, or to the
@@ -209,8 +215,10 @@ function NewRole({ sort, onDone }: { sort: number; onDone: () => void }) {
           </select>
         </div>
         <div className="flex gap-2">
-          <Button type="submit">Add role</Button>
-          <Button type="button" variant="ghost" onClick={onDone}>
+          <Button size="sm" type="submit">
+            Add role
+          </Button>
+          <Button size="sm" type="button" variant="ghost" onClick={onDone}>
             Cancel
           </Button>
         </div>
