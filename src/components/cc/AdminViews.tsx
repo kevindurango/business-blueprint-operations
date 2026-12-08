@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { dayDiff, fmtDate, fmtTime, plural } from "@/lib/cc/dates";
-import { firstName, isOpen, late, order } from "@/lib/cc/compute";
+import { firstName, isOpen, late, order, type Model } from "@/lib/cc/compute";
 import * as act from "@/lib/cc/data";
 import { PRIORITIES, PRIORITY_LABEL, type Task } from "@/lib/cc/types";
 import {
@@ -188,7 +188,7 @@ export function Overview() {
                   {s.overdue.length > 0 && (
                     <span className="font-semibold text-[var(--bb-bad-ink)]">
                       {" "}
-                      · {s.overdue.length} overdue
+                      · {overdueText(s.overdue)}
                     </span>
                   )}
                 </div>
@@ -287,6 +287,60 @@ const Legend = ({ cls, label }: { cls: string; label: string }) => (
 
 // ---------------- People ----------------
 
+/** "1 overdue · 3 to confirm": past dates that only need confirming are counted separately. */
+const overdueText = (list: { needs_confirmation: boolean }[]) => {
+  const c = list.filter((t) => t.needs_confirmation).length;
+  const o = list.length - c;
+  return [o ? `${o} overdue` : "", c ? `${c} to confirm` : ""].filter(Boolean).join(" · ");
+};
+
+function PersonSummary({
+  s,
+  label,
+}: {
+  s: ReturnType<Model["stats"]>;
+  label: ReturnType<Model["loadLabel"]>;
+}) {
+  const toConfirm = s.overdue.filter((t) => t.needs_confirmation).length;
+  const overdue = s.overdue.length - toConfirm;
+  const part = (n: number, text: string, cls?: string) => (
+    <span
+      className={cn(
+        n === 0 ? "text-muted-foreground/70" : (cls ?? "font-semibold text-foreground"),
+      )}
+    >
+      {n} {text}
+    </span>
+  );
+  return (
+    <div className="mt-4 rounded-xl border border-border bg-card p-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        {part(s.open, "open")}
+        {part(overdue, "overdue", "font-bold text-[var(--bb-bad-ink)]")}
+        {toConfirm > 0 && part(toConfirm, "to confirm", "font-semibold text-[var(--bb-warn-ink)]")}
+        {part(s.bl, "blocked", "font-bold text-[var(--bb-bad-ink)]")}
+        {part(s.ip, "in progress")}
+        {part(s.week.length, "due in 7 days")}
+        {part(s.done14, "done in the last 14 days", "font-semibold text-[var(--bb-good-ink)]")}
+        <span className={cn("ml-auto text-xs font-semibold", LOAD_CLASS[label[1]])}>
+          {label[0]}
+        </span>
+      </div>
+      <div className="mt-3">
+        <StatusBar
+          c={{
+            done: s.all.length - s.open,
+            in_progress: s.ip,
+            blocked: s.bl,
+            not_started: s.ns,
+            total: s.all.length,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function PeopleView() {
   const { m, nav, go } = useCc();
   const def = m.people.find((p) => m.tasksOf(p.id).length) ?? m.people[0];
@@ -310,7 +364,7 @@ export function PeopleView() {
   ].filter((x): x is string => !!x);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
+    <div className="grid gap-6 lg:grid-cols-[260px_1fr] [&>*]:min-w-0">
       <nav aria-label="People">
         <select
           className={cn(fieldClass, "lg:hidden")}
@@ -344,7 +398,7 @@ export function PeopleView() {
                   </div>
                   <div className="text-xs text-muted-foreground">
                     {xs.open
-                      ? `${xs.open} open · ${xs.bl} blocked · ${xs.overdue.length} overdue`
+                      ? `${xs.open} open · ${xs.bl} blocked · ${overdueText(xs.overdue)}`
                       : "No open tasks"}
                   </div>
                 </button>
@@ -367,15 +421,8 @@ export function PeopleView() {
             See {firstName(p)}'s worklist as they see it →
           </Button>
         </div>
-        <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-          <Kpi label="open" value={s.open} />
-          <Kpi label="not started" value={s.ns} />
-          <Kpi label="in progress" value={s.ip} />
-          <Kpi label="blocked" value={s.bl} tone="bad" />
-          <Kpi label="done (14 days)" value={s.done14} />
-          {s.overdue.length > 0 && <Kpi label="overdue" value={s.overdue.length} tone="bad" />}
-          <Kpi label="due in 7 days" value={s.week.length} />
-        </div>
+        {/* One line instead of a row of boxes: what needs a look is coloured, the rest stays quiet. */}
+        <PersonSummary s={s} label={m.loadLabel(s.load)} />
         <Section title="Today's focus">
           {focus.items.length ? (
             <ol className="list-decimal space-y-1 pl-5 text-sm">
@@ -560,9 +607,48 @@ export function Workload() {
       <h1 className="font-display text-2xl font-semibold tracking-tight">Workload & delegate</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         Task load = open tasks weighted by priority (critical 3, high 2, normal 1, low ½), plus 1
-        for each overdue task.
+        for each overdue task. Compared with the team (typical load {m.medianLoad()}): heavy is well
+        above it, light is well below.
       </p>
-      <div className="mt-4 overflow-x-auto rounded-xl border border-border bg-card">
+      {/* Phones: one card per person instead of the wide table. */}
+      <ul className="mt-4 space-y-2 sm:hidden">
+        {busy.map((p) => {
+          const s = m.stats(p.id);
+          const [label, tone] = m.loadLabel(s.load);
+          return (
+            <li key={p.id}>
+              <button
+                type="button"
+                className="w-full rounded-xl border border-border bg-card p-3 text-left"
+                onClick={() => go({ tab: "people", personId: p.id })}
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-medium">{p.name}</span>
+                  <span className={cn("text-xs font-semibold", LOAD_CLASS[tone])}>{label}</span>
+                </div>
+                <div className="mt-1.5 h-2 rounded-full bg-muted">
+                  <div
+                    className={cn("h-2 rounded-full", LOAD_BAR[tone])}
+                    style={{ width: `${Math.min(100, (s.load / max) * 100)}%` }}
+                  />
+                </div>
+                <div className="mt-1.5 text-xs text-muted-foreground">
+                  {s.open} open
+                  {s.overdue.length > 0 && (
+                    <span className="font-semibold text-[var(--bb-bad-ink)]">
+                      {" "}
+                      · {overdueText(s.overdue)}
+                    </span>
+                  )}
+                  {s.bl > 0 && ` · ${s.bl} blocked`}
+                  {s.week.length > 0 && ` · ${s.week.length} due in 7 days`}
+                </div>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-4 hidden overflow-x-auto rounded-xl border border-border bg-card sm:block">
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-muted-foreground">
             <tr>

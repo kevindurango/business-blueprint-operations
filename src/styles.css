@@ -299,3 +299,7 @@ html:not(.dark) .cc-brand {
 .cc-brand input[type="radio"] {
   accent-color: var(--bb-blue);
 }
+
+/* Search: briefly highlight the task it jumped to */
+@keyframes cc-flash { 0%, 60% { box-shadow: inset 0 0 0 2px var(--bb-aqua); background: color-mix(in srgb, var(--bb-aqua) 10%, white); } 100% { box-shadow: none; } }
+.cc-flash { animation: cc-flash 1.8s ease-out; }

@@ -203,14 +203,26 @@ export function createModel(data: CcData, mode: Mode) {
       load: open.reduce((s, t) => s + (WEIGHT[t.priority] ?? 1) + (late(t) ? 1 : 0), 0),
     };
   };
-  const loadLabel = (l: number): [string, "none" | "light" | "mod" | "heavy"] =>
-    l === 0
-      ? ["No open tasks", "none"]
-      : l < 4
-        ? ["Low task load", "light"]
-        : l < 8
-          ? ["Medium task load", "mod"]
-          : ["High task load", "heavy"];
+  // Load is judged against the team, so red means "much more than everyone else", not just "busy".
+  // Heavy: at least 1.4× the team's middle load (and 8+); light: under ¾ of it (or under 4).
+  let teamMedian: number | null = null;
+  const medianLoad = () => {
+    if (teamMedian === null) {
+      const loads = people
+        .map((p) => stats(p.id).load)
+        .filter((l) => l > 0)
+        .sort((a, b) => a - b);
+      teamMedian = loads.length ? loads[Math.floor((loads.length - 1) / 2)] : 0;
+    }
+    return teamMedian;
+  };
+  const loadLabel = (l: number): [string, "none" | "light" | "mod" | "heavy"] => {
+    if (l === 0) return ["No open tasks", "none"];
+    const med = medianLoad();
+    if (l >= Math.max(8, med * 1.4)) return ["Heavy load", "heavy"];
+    if (l < Math.max(4, med * 0.75)) return ["Light load", "light"];
+    return ["Normal load", "mod"];
+  };
   const maxLoad = () => Math.max(8, ...people.map((p) => stats(p.id).load));
 
   // ----- Today's focus -----
@@ -365,6 +377,7 @@ export function createModel(data: CcData, mode: Mode) {
     scheduledTasks,
     stats,
     loadLabel,
+    medianLoad,
     maxLoad,
     suggested,
     chosenFocus,

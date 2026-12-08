@@ -178,13 +178,13 @@ export function StatusBar({
 export const LOAD_CLASS = {
   none: "text-muted-foreground",
   light: "text-[var(--bb-good-ink)]",
-  mod: "text-[var(--bb-warn-ink)]",
+  mod: "text-[var(--bb-blue-ink)]",
   heavy: "text-[var(--bb-bad-ink)]",
 } as const;
 export const LOAD_BAR = {
   none: "bg-slate-300",
   light: "bg-[var(--bb-green)]",
-  mod: "bg-[var(--bb-orange-light)]",
+  mod: "bg-[var(--bb-blue)]",
   heavy: "bg-[var(--bb-orange-deep)]",
 } as const;
 

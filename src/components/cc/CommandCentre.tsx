@@ -7,6 +7,8 @@ import { createModel } from "@/lib/cc/compute";
 import { useCcData, useRefresh } from "@/lib/cc/data";
 import { firstName } from "@/lib/cc/compute";
 import { Empty, LoadingPage } from "./bits";
+import { BulkBar, SelectionProvider } from "./Bulk";
+import { SearchButton } from "./Search";
 import { CcProvider, type AdminTab, type Nav } from "./context";
 import { FutureWork, Overview, PeopleView, Workload } from "./AdminViews";
 import { ProjectsView } from "./Projects";
@@ -170,26 +172,29 @@ export function CommandCentre() {
       <Shell
         tabs={mode === "admin" ? sectionTabs : undefined}
         right={
-          data.isAdmin && (
-            <div className="flex items-center gap-1 rounded-full border border-border bg-surface p-1">
-              <Button
-                size="sm"
-                className="rounded-full"
-                variant={mode === "admin" ? "default" : "ghost"}
-                onClick={() => go({ mode: "admin" })}
-              >
-                Admin
-              </Button>
-              <Button
-                size="sm"
-                className="rounded-full"
-                variant={mode === "team" ? "default" : "ghost"}
-                onClick={() => go({ mode: "team" })}
-              >
-                Team view
-              </Button>
-            </div>
-          )
+          <>
+            <SearchButton />
+            {data.isAdmin && (
+              <div className="flex items-center gap-1 rounded-full border border-border bg-surface p-1">
+                <Button
+                  size="sm"
+                  className="rounded-full"
+                  variant={mode === "admin" ? "default" : "ghost"}
+                  onClick={() => go({ mode: "admin" })}
+                >
+                  Admin
+                </Button>
+                <Button
+                  size="sm"
+                  className="rounded-full"
+                  variant={mode === "team" ? "default" : "ghost"}
+                  onClick={() => go({ mode: "team" })}
+                >
+                  Team view
+                </Button>
+              </div>
+            )}
+          </>
         }
       >
         <p
@@ -204,7 +209,7 @@ export function CommandCentre() {
             : `Signed in as ${actor.byLabel}.${data.isAdmin ? " Restricted projects and management notes are visible to admins only." : ""}`}
         </p>
         {mode === "admin" ? (
-          <>
+          <SelectionProvider key="admin">
             {nav.tab === "overview" && <Overview />}
             {nav.tab === "people" && <PeopleView />}
             {nav.tab === "projects" && <ProjectsView />}
@@ -213,7 +218,10 @@ export function CommandCentre() {
             {nav.tab === "workload" && <Workload />}
             {nav.tab === "team-list" && <TeamList />}
             {nav.tab === "roles" && <RolesView />}
-          </>
+            <BulkBar />
+            {/* room so the selection bar never covers the last rows */}
+            <div className="h-20" aria-hidden />
+          </SelectionProvider>
         ) : (
           <TeamView />
         )}

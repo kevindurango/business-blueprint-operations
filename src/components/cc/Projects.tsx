@@ -24,6 +24,7 @@ import { Card, CountBadge, Empty, Label, Pill, Section, StatusBar, fieldClass } 
 import { useCc, useRun } from "./context";
 import { TaskList } from "./TaskRow";
 import { GateList } from "./Steps";
+import { ProjectBoard, ProjectTimeline } from "./Views";
 import { EventChanges } from "./EventChanges";
 
 const HEALTH_CLASS: Record<Health, string> = {
@@ -60,14 +61,43 @@ function HealthPill({ pr, compact }: { pr: Project; compact?: boolean }) {
   );
 }
 
+type ProjFilter = "all" | "mine" | "events" | "other" | "overdue" | "review";
+type ProjSort = "due" | "name" | "progress" | "overdue";
+
 export function ProjectsView() {
   const { m, nav, go } = useCc();
   const [creating, setCreating] = useState(false);
+  const [filter, setFilter] = useState<ProjFilter>("all");
+  const [sort, setSort] = useState<ProjSort>("due");
   const pr = m.project(nav.projectId);
   if (pr && m.projects.includes(pr)) return <ProjectPage pr={pr} />;
   const active = m.projects.filter((p) => p.status !== "completed" && p.status !== "cancelled");
   const completed = m.projects.filter((p) => p.status === "completed");
   const incomplete = active.filter((p) => m.gaps(p).length > 0).length;
+  const me = m.data.myPersonId;
+  const overdueOf = (id: string) =>
+    m.projTasks(id).filter((t) => late(t) && !t.needs_confirmation).length;
+  const FILTERS: [ProjFilter, string, (p: Project) => boolean][] = [
+    ["all", "All", () => true],
+    [
+      "mine",
+      "Mine",
+      (p) => !!me && (p.lead_id === me || m.projTasks(p.id).some((t) => t.person_id === me)),
+    ],
+    ["events", "Events", (p) => !!p.event],
+    ["other", "Other projects", (p) => !p.event],
+    ["overdue", "Has overdue", (p) => overdueOf(p.id) > 0],
+    ["review", "Needs review", (p) => m.gaps(p).length > 0],
+  ];
+  const test = FILTERS.find(([id]) => id === filter)![2];
+  const shown = active.filter(test).sort((a, b) => {
+    if (sort === "name") return a.name.localeCompare(b.name);
+    if (sort === "progress")
+      return (m.counts(m.projTasks(a.id)).pct ?? 0) - (m.counts(m.projTasks(b.id)).pct ?? 0);
+    if (sort === "overdue")
+      return overdueOf(b.id) - overdueOf(a.id) || a.name.localeCompare(b.name);
+    return (a.target ?? "9999").localeCompare(b.target ?? "9999") || a.name.localeCompare(b.name);
+  });
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -92,8 +122,38 @@ export function ProjectsView() {
           need details filled in (dates, milestones or a status review). Open one to complete it.
         </p>
       )}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter projects">
+          {FILTERS.map(([id, label, fn]) => (
+            <Button
+              key={id}
+              size="sm"
+              variant={filter === id ? "default" : "outline"}
+              className="h-8 rounded-full"
+              aria-pressed={filter === id}
+              onClick={() => setFilter(id)}
+            >
+              {label}
+              <span className="ml-1.5 text-xs opacity-70">{active.filter(fn).length}</span>
+            </Button>
+          ))}
+        </div>
+        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+          Sort
+          <select
+            className={cn(fieldClass, "h-8 w-auto")}
+            value={sort}
+            onChange={(e) => setSort(e.target.value as ProjSort)}
+          >
+            <option value="due">End date (soonest first)</option>
+            <option value="overdue">Most overdue first</option>
+            <option value="progress">Least progress first</option>
+            <option value="name">Name</option>
+          </select>
+        </label>
+      </div>
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
-        {active.map((p) => {
+        {shown.map((p) => {
           const ts = m.projTasks(p.id);
           const c = m.counts(ts);
           const sched = ts.filter(m.isScheduled).length;
@@ -109,6 +169,9 @@ export function ProjectsView() {
                   </Pill>
                 )}
                 {p.restricted && <Pill className="cc-tone-mgmt">Restricted · management only</Pill>}
+                {overdueOf(p.id) > 0 && (
+                  <Pill className="cc-tone-solid-bad font-bold">{overdueOf(p.id)} overdue</Pill>
+                )}
                 {p.event && (
                   <Pill className="cc-tone-progress dark:bg-sky-950 dark:text-sky-200">
                     Event · {fmtDate(p.event.start)}
@@ -148,6 +211,7 @@ export function ProjectsView() {
         })}
       </div>
       {!active.length && <Empty>No active projects yet.</Empty>}
+      {active.length > 0 && !shown.length && <Empty>No projects match this filter.</Empty>}
       {completed.length > 0 && (
         <p className="mt-4 text-sm text-muted-foreground">
           Completed: {completed.map((p) => p.name).join(", ")}
@@ -163,6 +227,7 @@ function ProjectPage({ pr }: { pr: Project }) {
   const [editing, setEditing] = useState(false);
   const [addingMs, setAddingMs] = useState(false);
   const [addingTask, setAddingTask] = useState<string | null>(null); // "" = no milestone
+  const [view, setView] = useState<"list" | "board" | "timeline">("list");
   const ts = m.projTasks(pr.id);
   const mss = m.projMs(pr.id);
   const c = m.counts(ts);
@@ -179,33 +244,37 @@ function ProjectPage({ pr }: { pr: Project }) {
     const n = dayDiff(t.due);
     return n !== null && n >= 0 && n <= 7;
   };
-  const attention: [string, string[]][] = [
-    ["Overdue tasks", open.filter(late).map(taskLine)],
-    ["Blocked tasks", open.filter((t) => t.status === "blocked").map(taskLine)],
-    ["Due in the next 7 days", open.filter(within7).map(taskLine)],
-    ["Tasks without an owner", open.filter((t) => !t.person_id).map(taskLine)],
-    [
-      "Milestones at risk (due within 7 days or overdue, work outstanding)",
-      mss.filter(m.msAtRisk).map(msLine),
-    ],
-    [
-      "Milestones with outstanding tasks",
-      mss.filter((x) => !msDone(x) && m.msTasks(x.id).some(isOpen)).map(msLine),
-    ],
-    ["Milestones with no tasks yet", mss.filter((x) => !m.msTasks(x.id).length).map(msLine)],
-    [
-      "Milestones without an owner or due date",
-      mss.filter((x) => !x.owner_id || !x.due).map(msLine),
-    ],
-  ].filter(([, items]) => (items as string[]).length) as [string, string[]][];
+  // Needs attention: each milestone and task once, with every reason it's listed (most serious first).
+  type Why = { label: string; tone: "bad" | "warn" | "info" };
+  const msItems = mss
+    .filter((x) => !msDone(x))
+    .map((x) => {
+      const why: Why[] = [];
+      if (m.msAtRisk(x)) why.push({ label: "at risk: due soon, work outstanding", tone: "bad" });
+      if (!m.msTasks(x.id).length) why.push({ label: "no tasks yet", tone: "warn" });
+      if (!x.owner_id) why.push({ label: "no owner", tone: "warn" });
+      if (!x.due) why.push({ label: "no due date", tone: "warn" });
+      return { x, why };
+    })
+    .filter((i) => i.why.length);
+  const taskItems = open
+    .map((t) => {
+      const why: Why[] = [];
+      if (late(t) && !t.needs_confirmation) why.push({ label: "overdue", tone: "bad" });
+      if (late(t) && t.needs_confirmation) why.push({ label: "past date: confirm", tone: "warn" });
+      if (t.status === "blocked") why.push({ label: "blocked", tone: "bad" });
+      if (within7(t)) why.push({ label: "due within 7 days", tone: "info" });
+      if (!t.person_id) why.push({ label: "no owner", tone: "warn" });
+      return { t, why };
+    })
+    .filter((i) => i.why.length)
+    .sort(
+      (a, b) =>
+        b.why.filter((w) => w.tone === "bad").length -
+          a.why.filter((w) => w.tone === "bad").length ||
+        (a.t.due ?? "9999").localeCompare(b.t.due ?? "9999"),
+    );
   const unlinked = ts.filter((t) => !t.milestone_id).length;
-
-  function taskLine(t: Task) {
-    return `${t.title} · ${m.person(t.person_id)?.name ?? "Unassigned"} · ${m.dueText(t)}`;
-  }
-  function msLine(x: Milestone) {
-    return `${x.name} · ${x.due ? `due ${fmtDate(x.due)}` : "no due date"} · ${m.person(x.owner_id)?.name ?? "no owner"}`;
-  }
 
   // Who's doing what
   const assignees = new Map<string, Task[]>();
@@ -336,25 +405,9 @@ function ProjectPage({ pr }: { pr: Project }) {
 
       <EventChanges projectId={pr.id} />
 
-      <Section title="Needs attention">
-        {attention.length ? (
-          <div className="grid gap-3 md:grid-cols-2">
-            {attention.map(([title, items]) => (
-              <Card key={title}>
-                <div className="text-sm font-semibold">
-                  {title} <span className="text-muted-foreground">({items.length})</span>
-                </div>
-                <ul className="mt-1 list-disc pl-5 text-sm">
-                  {items.slice(0, 8).map((x, i) => (
-                    <li key={i}>{x}</li>
-                  ))}
-                </ul>
-                {items.length > 8 && (
-                  <p className="mt-1 text-xs text-muted-foreground">and {items.length - 8} more</p>
-                )}
-              </Card>
-            ))}
-          </div>
+      <Section title="Needs attention" count={msItems.length + taskItems.length}>
+        {msItems.length || taskItems.length ? (
+          <AttentionList msItems={msItems} taskItems={taskItems} />
         ) : (
           <Empty>Nothing overdue, blocked, due soon or unowned.</Empty>
         )}
@@ -511,12 +564,34 @@ function ProjectPage({ pr }: { pr: Project }) {
             <ProjectTaskForm pr={pr} milestoneId="" onDone={() => setAddingTask(null)} />
           </div>
         )}
-        <TaskFilters
-          ts={
-            m.mode === "admin" ? [...m.mainTasks.filter((x) => x.project_id === pr.id), ...ts] : ts
-          }
-          mss={mss}
-        />
+        <div className="mb-3 flex gap-1" role="group" aria-label="Show tasks as">
+          {(["list", "board", "timeline"] as const).map((v) => (
+            <Button
+              key={v}
+              size="sm"
+              variant={view === v ? "default" : "outline"}
+              className="h-8 rounded-full capitalize"
+              aria-pressed={view === v}
+              onClick={() => setView(v)}
+            >
+              {v}
+            </Button>
+          ))}
+        </div>
+        {view === "board" ? (
+          <ProjectBoard tasks={ts} />
+        ) : view === "timeline" ? (
+          <ProjectTimeline tasks={ts} milestones={mss} start={pr.start} target={pr.target} />
+        ) : (
+          <TaskFilters
+            ts={
+              m.mode === "admin"
+                ? [...m.mainTasks.filter((x) => x.project_id === pr.id), ...ts]
+                : ts
+            }
+            mss={mss}
+          />
+        )}
       </Section>
 
       <Section title="Project history">
@@ -535,6 +610,66 @@ function ProjectPage({ pr }: { pr: Project }) {
         )}
       </Section>
     </div>
+  );
+}
+
+type AttnWhy = { label: string; tone: "bad" | "warn" | "info" };
+const WHY_CLASS = { bad: "cc-tone-bad", warn: "cc-tone-warn", info: "cc-tone-info" } as const;
+
+/** One checklist: milestones, then tasks, each once with its reasons. */
+function AttentionList({
+  msItems,
+  taskItems,
+}: {
+  msItems: { x: Milestone; why: AttnWhy[] }[];
+  taskItems: { t: Task; why: AttnWhy[] }[];
+}) {
+  const { m } = useCc();
+  const [all, setAll] = useState(false);
+  const tasks = all ? taskItems : taskItems.slice(0, 8);
+  const reasons = (why: AttnWhy[]) =>
+    why.map((w) => (
+      <Pill key={w.label} className={WHY_CLASS[w.tone]}>
+        {w.label}
+      </Pill>
+    ));
+  return (
+    <Card className="p-0">
+      <ul className="divide-y divide-border text-sm">
+        {msItems.map(({ x, why }) => (
+          <li key={x.id} className="flex flex-wrap items-center gap-2 px-4 py-2.5">
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Milestone
+            </span>
+            <span className="font-medium">{x.name}</span>
+            <span className="text-xs text-muted-foreground">
+              {x.due ? `due ${fmtDate(x.due)}` : ""}
+              {x.owner_id ? ` · ${m.person(x.owner_id)?.name}` : ""}
+            </span>
+            <span className="flex flex-wrap gap-1">{reasons(why)}</span>
+          </li>
+        ))}
+        {tasks.map(({ t, why }) => (
+          <li key={t.id} className="flex flex-wrap items-center gap-2 px-4 py-2.5">
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Task
+            </span>
+            <span className="font-medium">{t.title}</span>
+            <span className="text-xs text-muted-foreground">
+              {m.person(t.person_id)?.name ?? "Unassigned"} · {m.dueText(t)}
+            </span>
+            <span className="flex flex-wrap gap-1">{reasons(why)}</span>
+          </li>
+        ))}
+      </ul>
+      {taskItems.length > 8 && (
+        <div className="border-t border-border px-2 py-1">
+          <Button size="sm" variant="ghost" onClick={() => setAll(!all)}>
+            {all ? "Show fewer" : `Show all ${taskItems.length} tasks`}
+          </Button>
+        </div>
+      )}
+    </Card>
   );
 }
 

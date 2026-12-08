@@ -15,6 +15,7 @@ import {
   type TaskStatus,
 } from "@/lib/cc/types";
 import { DuePill, Pill, PriorityPill, StatusPill, fieldClass } from "./bits";
+import { useSelection } from "./Bulk";
 import { useCc, useRun } from "./context";
 import { EvidenceBlock, LockNotice, SequencePanel, StepAdmin, stepState } from "./Steps";
 
@@ -112,6 +113,24 @@ export function TaskRow({
   const steps = m.stepsOf(t.id);
   const stepCause =
     adminMode && steps.length ? steps.map((x) => m.delayCause(x)).find(Boolean) : null;
+  const sel = useSelection();
+  const selectable = adminMode && !!sel;
+  const selected = !!sel?.ids.has(t.id);
+  // Quick status: the person's own task, or any task for an admin. A task that follows its steps, or is
+  // locked for a team member, or needs evidence first, is changed from its details instead.
+  const me = m.data.myPersonId;
+  const canUpdate = actor.isAdmin || (t.person_id === me && !t.restricted);
+  const quick = canUpdate && !m.isMain(t);
+  const lockedForMe = locked && !actor.isAdmin;
+  const evidenceMissing = !!t.evidence && !m.hasEvidence(t) && !actor.isAdmin;
+  const setStatus = (s: TaskStatus) => {
+    if (s === t.status) return;
+    if (s === "blocked") return setOpen(true); // needs a reason: opens the details
+    void run(
+      () => act.setStatus(t.id, s),
+      s === "done" ? "Done. Nice work." : `Saved: ${STATUS_LABEL[s]}`,
+    );
+  };
 
   return (
     <li
@@ -123,7 +142,41 @@ export function TaskRow({
         late(t) && !t.needs_confirmation && "border-l-4 border-l-[var(--bb-orange-deep)]",
       )}
     >
-      <div className="flex items-start gap-3 px-4 py-3">
+      <div className={cn("flex items-start gap-3 px-4 py-3", selected && "bg-[var(--bb-blue)]/5")}>
+        {selectable && (
+          <input
+            type="checkbox"
+            className="mt-1 size-4 shrink-0 accent-[var(--bb-blue)]"
+            aria-label={`Select ${t.title}`}
+            checked={selected}
+            onChange={() => sel!.toggle(t.id)}
+          />
+        )}
+        {quick && (
+          <button
+            type="button"
+            aria-label={t.status === "done" ? `Mark not done: ${t.title}` : `Mark done: ${t.title}`}
+            title={
+              t.status === "done"
+                ? "Mark not done"
+                : lockedForMe
+                  ? "Waiting for a previous step or a confirmation"
+                  : evidenceMissing
+                    ? "Add the required evidence first (open the task)"
+                    : "Mark done"
+            }
+            disabled={t.status !== "done" && (lockedForMe || evidenceMissing)}
+            onClick={() => setStatus(t.status === "done" ? "not_started" : "done")}
+            className={cn(
+              "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+              t.status === "done"
+                ? "border-[var(--bb-green)] bg-[var(--bb-green)] text-white"
+                : "border-muted-foreground/40 text-transparent hover:border-[var(--bb-green)] hover:text-[var(--bb-green)]",
+            )}
+          >
+            ✓
+          </button>
+        )}
         <button
           type="button"
           className="min-w-0 flex-1 text-left"
@@ -211,6 +264,23 @@ export function TaskRow({
             </span>
           </div>
         </button>
+        {quick && t.status !== "done" && (
+          <select
+            aria-label={`Status of ${t.title}`}
+            className="hidden h-8 shrink-0 rounded-md border border-border bg-background px-2 text-xs sm:block"
+            value={t.status}
+            disabled={lockedForMe}
+            title={lockedForMe ? "Waiting for a previous step or a confirmation" : undefined}
+            onChange={(e) => setStatus(e.target.value as TaskStatus)}
+          >
+            <option value="not_started">Not started</option>
+            <option value="in_progress">In progress</option>
+            <option value="blocked">Blocked…</option>
+            <option value="done" disabled={evidenceMissing}>
+              Done
+            </option>
+          </select>
+        )}
         {adminMode && (
           <Button
             size="sm"

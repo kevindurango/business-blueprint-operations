@@ -1,0 +1,160 @@
+// Search (Ctrl+K / ⌘K): find a task, project or person and jump to it.
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { isOpen } from "@/lib/cc/compute";
+import type { Task } from "@/lib/cc/types";
+import { useCc } from "./context";
+
+/** A result matches when it contains every word typed (in any order), not scattered letters. */
+const matchWords = (value: string, search: string) => {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const v = value.toLowerCase();
+  return words.every((w) => v.includes(w)) ? 1 : 0;
+};
+
+/** After navigating, bring a task row into view, open it and flash it. */
+function revealTask(id: string, tries = 12) {
+  const el = document.getElementById(`task-${id}`);
+  if (!el) {
+    if (tries > 0) window.setTimeout(() => revealTask(id, tries - 1), 150);
+    return;
+  }
+  el.scrollIntoView({ block: "center", behavior: "smooth" });
+  const toggle = el.querySelector<HTMLButtonElement>("button[aria-expanded='false']");
+  toggle?.click();
+  el.classList.add("cc-flash");
+  window.setTimeout(() => el.classList.remove("cc-flash"), 1800);
+}
+
+export function SearchButton() {
+  const { m, nav, go } = useCc();
+  const [open, setOpen] = useState(false);
+  const admin = nav.mode === "admin";
+  const me = m.data.myPersonId;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Admins search everything they can see; in Team view, your own tasks and projects.
+  const tasks = (admin ? [...m.allTasks] : m.tasks.filter((t) => t.person_id === me)).sort(
+    (a, b) =>
+      Number(isOpen(b)) - Number(isOpen(a)) || (a.due ?? "9999").localeCompare(b.due ?? "9999"),
+  );
+  const projects = admin
+    ? m.projects
+    : m.projects.filter(
+        (pr) =>
+          pr.lead_id === me ||
+          m.projTasks(pr.id).some((t) => t.person_id === me) ||
+          m.projMs(pr.id).some((x) => x.owner_id === me),
+      );
+  const people = admin ? m.people : [];
+
+  const openTask = (t: Task) => {
+    setOpen(false);
+    if (admin) {
+      if (t.project_id) go({ tab: "projects", projectId: t.project_id });
+      else go({ tab: "people", personId: t.person_id });
+    } else go({ teamTab: "mine" });
+    revealTask(t.id);
+  };
+
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        className="gap-2 text-muted-foreground"
+        onClick={() => setOpen(true)}
+        aria-label="Search tasks, projects and people"
+      >
+        <span>Search</span>
+        <kbd className="hidden rounded border border-border px-1 text-[10px] sm:inline">Ctrl K</kbd>
+      </Button>
+      <CommandDialog open={open} onOpenChange={setOpen} filter={matchWords}>
+        <CommandInput
+          placeholder={
+            admin ? "Search tasks, projects and people…" : "Search your tasks and projects…"
+          }
+        />
+        <CommandList className="max-h-[60vh]">
+          <CommandEmpty>Nothing matches.</CommandEmpty>
+          {people.length > 0 && (
+            <CommandGroup heading="People">
+              {people.map((p) => (
+                <CommandItem
+                  key={p.id}
+                  value={`person ${p.name} ${p.role_title}`}
+                  onSelect={() => {
+                    setOpen(false);
+                    go({ tab: "people", personId: p.id });
+                  }}
+                >
+                  <span className="font-medium">{p.name}</span>
+                  <span className="ml-2 truncate text-xs text-muted-foreground">
+                    {p.role_title}
+                  </span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+          {projects.length > 0 && (
+            <CommandGroup heading="Projects">
+              {projects.map((pr) => (
+                <CommandItem
+                  key={pr.id}
+                  value={`project ${pr.name} ${pr.goal}`}
+                  onSelect={() => {
+                    setOpen(false);
+                    go(admin ? { tab: "projects", projectId: pr.id } : { teamTab: "team" });
+                  }}
+                >
+                  <span className="truncate font-medium">{pr.name}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+          <CommandGroup heading="Tasks">
+            {tasks.map((t) => (
+              <CommandItem
+                key={t.id}
+                value={`task ${t.title} ${m.person(t.person_id)?.name ?? ""} ${m.where(t)} ${t.id}`}
+                onSelect={() => openTask(t)}
+              >
+                <div className="min-w-0">
+                  <div
+                    className={
+                      isOpen(t) ? "truncate" : "truncate text-muted-foreground line-through"
+                    }
+                  >
+                    {t.title}
+                  </div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    {admin && `${m.person(t.person_id)?.name ?? "Unassigned"} · `}
+                    {m.where(t)} · {m.dueText(t)}
+                  </div>
+                </div>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        </CommandList>
+      </CommandDialog>
+    </>
+  );
+}
