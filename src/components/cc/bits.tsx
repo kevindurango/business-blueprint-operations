@@ -188,13 +188,43 @@ export const LOAD_BAR = {
   heavy: "bg-[var(--bb-orange-deep)]",
 } as const;
 
+/** Grey placeholder shapes in the page's layout while data loads. */
+export function LoadingPage({ label = "Loading" }: { label?: string }) {
+  const block = "animate-pulse rounded-md bg-muted";
+  return (
+    <div role="status" aria-label={label}>
+      <div className={cn(block, "h-3 w-24")} />
+      <div className={cn(block, "mt-3 h-8 w-64")} />
+      <div className={cn(block, "mt-3 h-4 w-80 max-w-full")} />
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="rounded-xl border border-border bg-card p-4">
+            <div className={cn(block, "h-7 w-10")} />
+            <div className={cn(block, "mt-2 h-3 w-20")} />
+          </div>
+        ))}
+      </div>
+      <div className="mt-8 divide-y divide-border rounded-xl border border-border bg-card">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="p-4">
+            <div className={cn(block, "h-4 w-1/2")} />
+            <div className={cn(block, "mt-2 h-3 w-1/3")} />
+          </div>
+        ))}
+      </div>
+      <span className="sr-only">{label}…</span>
+    </div>
+  );
+}
+
 export const Empty = ({ children }: { children: ReactNode }) => (
   <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
     {children}
   </p>
 );
 
-export const fieldClass = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
+export const fieldClass =
+  "h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm shadow-xs transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50";
 export const Label = ({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) => (
   <label htmlFor={htmlFor} className="mb-1 block text-xs font-medium text-muted-foreground">
     {children}

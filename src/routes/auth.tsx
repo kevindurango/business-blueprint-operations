@@ -80,8 +80,11 @@ function AuthPage() {
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10 font-sans">
-      <div className="w-full max-w-sm card-elevated rounded-3xl p-6">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">Team sign in</h1>
+      <div className="w-full max-w-sm card-elevated rounded-2xl p-7">
+        <img src="/bb-logo.png" alt="Business Blueprint" className="mb-6 h-7 w-auto" />
+        <h1 className="font-display text-2xl font-semibold tracking-tight">
+          {mode === "signin" ? "Team sign in" : "Create your account"}
+        </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           The calendar is viewable by everyone. Sign in to manage events.
         </p>
@@ -117,7 +120,7 @@ function AuthPage() {
               onChange={(e) => setPassword(e.target.value)}
             />
           </div>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" disabled={busy} className="mt-1">
             {mode === "signin" ? "Sign in" : "Create account"}
           </Button>
         </form>
@@ -125,9 +128,17 @@ function AuthPage() {
         <button
           type="button"
           onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
-          className="mt-4 w-full text-center text-sm text-muted-foreground hover:text-foreground"
+          className="mt-5 w-full text-center text-sm text-muted-foreground hover:text-foreground"
         >
-          {mode === "signin" ? "Need an account? Sign up" : "Already have an account? Sign in"}
+          {mode === "signin" ? (
+            <>
+              Need an account? <span className="font-medium text-primary">Sign up</span>
+            </>
+          ) : (
+            <>
+              Already have an account? <span className="font-medium text-primary">Sign in</span>
+            </>
+          )}
         </button>
 
         <button
@@ -135,7 +146,7 @@ function AuthPage() {
           onClick={() => navigate({ to: "/" })}
           className="mt-2 w-full text-center text-sm text-muted-foreground hover:text-foreground"
         >
-          Back to the calendar
+          ← Back to the calendar
         </button>
       </div>
     </main>

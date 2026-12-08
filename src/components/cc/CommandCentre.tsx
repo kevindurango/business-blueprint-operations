@@ -6,7 +6,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { createModel } from "@/lib/cc/compute";
 import { useCcData, useRefresh } from "@/lib/cc/data";
 import { firstName } from "@/lib/cc/compute";
-import { Empty } from "./bits";
+import { Empty, LoadingPage } from "./bits";
 import { CcProvider, type AdminTab, type Nav } from "./context";
 import { FutureWork, Overview, PeopleView, Workload } from "./AdminViews";
 import { ProjectsView } from "./Projects";
@@ -66,22 +66,26 @@ export function CommandCentre() {
   if (auth.loading || (signedIn && query.isLoading))
     return (
       <Shell>
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <LoadingPage />
       </Shell>
     );
   if (!signedIn) {
     return (
       <Shell>
-        <Empty>
-          Sign in with your work email to see your worklist.{" "}
-          <Link
-            to="/auth"
-            className="underline underline-offset-2"
-            onClick={() => sessionStorage.setItem("leave-review-return", "/command")}
-          >
-            Team sign in
-          </Link>
-        </Empty>
+        <div className="mx-auto mt-10 max-w-md rounded-lg border border-border bg-card p-8 text-center shadow-sm">
+          <h2 className="font-display text-xl font-semibold">Your worklist</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Sign in with your work email to see your tasks, projects and what's due next.
+          </p>
+          <Button asChild className="mt-6">
+            <Link
+              to="/auth"
+              onClick={() => sessionStorage.setItem("leave-review-return", "/command")}
+            >
+              Team sign in
+            </Link>
+          </Button>
+        </div>
       </Shell>
     );
   }
@@ -124,9 +128,47 @@ export function CommandCentre() {
     ["roles", "Roles"],
   ];
 
+  const sectionTabs = (
+    <nav
+      className="-mb-px flex gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none]"
+      aria-label="Command Centre sections"
+    >
+      {tabs.map(([id, label, count]) => {
+        // Everyday pages on the left; setup pages smaller and to the right.
+        const setup = SETUP_TABS.has(id);
+        return (
+          <Fragment key={id}>
+            {id === FIRST_SETUP_TAB && (
+              <span className="hidden shrink-0 self-center pl-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70 sm:ml-auto sm:inline">
+                Setup
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => go({ tab: id })}
+              className={cn(
+                "shrink-0 border-b-2 px-3 py-2.5 font-medium transition-colors",
+                setup ? "text-xs" : "text-sm",
+                nav.tab === id
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {label}
+              {count ? (
+                <span className="ml-1.5 rounded-full bg-muted px-1.5 text-xs">{count}</span>
+              ) : null}
+            </button>
+          </Fragment>
+        );
+      })}
+    </nav>
+  );
+
   return (
     <CcProvider value={{ m: model, actor, nav: { ...nav, mode }, go, refresh }}>
       <Shell
+        tabs={mode === "admin" ? sectionTabs : undefined}
         right={
           data.isAdmin && (
             <div className="flex items-center gap-1 rounded-full border border-border bg-surface p-1">
@@ -163,40 +205,6 @@ export function CommandCentre() {
         </p>
         {mode === "admin" ? (
           <>
-            <nav
-              className="mb-6 flex flex-wrap gap-1 border-b border-border"
-              aria-label="Command Centre sections"
-            >
-              {tabs.map(([id, label, count]) => {
-                // Everyday pages on the left; setup pages smaller and to the right.
-                const setup = SETUP_TABS.has(id);
-                return (
-                  <Fragment key={id}>
-                    {id === FIRST_SETUP_TAB && (
-                      <span className="hidden self-center pl-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70 sm:ml-auto sm:inline">
-                        Setup
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => go({ tab: id })}
-                      className={cn(
-                        "-mb-px border-b-2 px-3 py-2 font-medium",
-                        setup ? "text-xs" : "text-sm",
-                        nav.tab === id
-                          ? "border-primary text-foreground"
-                          : "border-transparent text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      {label}
-                      {count ? (
-                        <span className="ml-1.5 rounded-full bg-muted px-1.5 text-xs">{count}</span>
-                      ) : null}
-                    </button>
-                  </Fragment>
-                );
-              })}
-            </nav>
             {nav.tab === "overview" && <Overview />}
             {nav.tab === "people" && <PeopleView />}
             {nav.tab === "projects" && <ProjectsView />}
@@ -214,21 +222,35 @@ export function CommandCentre() {
   );
 }
 
-function Shell({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
+function Shell({
+  children,
+  right,
+  tabs,
+}: {
+  children: React.ReactNode;
+  right?: React.ReactNode;
+  /** Section tabs, pinned with the header (tablet and up) so they stay in reach on long pages. */
+  tabs?: React.ReactNode;
+}) {
   return (
-    <div className="cc-brand mx-auto w-full max-w-[1400px] px-4 py-6 [--radius:0.375rem] sm:px-6 sm:py-8">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <img src="/bb-logo.png" alt="Business Blueprint" className="h-6 w-auto" />
-          <span className="font-display text-lg font-semibold tracking-tight">Command Centre</span>
-        </div>
-        <div className="flex items-center gap-2">
-          {right}
-          <Button asChild size="sm" variant="ghost">
-            <Link to="/">Calendar</Link>
-          </Button>
-        </div>
-      </header>
+    <div className="cc-brand mx-auto w-full max-w-[1400px] px-4 pb-10 [--radius:0.375rem] sm:px-6">
+      <div className="z-30 -mx-4 mb-6 border-b border-border bg-background px-4 sm:sticky sm:top-0 sm:-mx-6 sm:px-6">
+        <header className="flex flex-wrap items-center justify-between gap-3 py-3 sm:py-4">
+          <div className="flex items-center gap-3">
+            <img src="/bb-logo.png" alt="Business Blueprint" className="h-6 w-auto" />
+            <span className="font-display text-lg font-semibold tracking-tight">
+              Command Centre
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {right}
+            <Button asChild size="sm" variant="ghost">
+              <Link to="/">Calendar</Link>
+            </Button>
+          </div>
+        </header>
+        {tabs}
+      </div>
       {children}
     </div>
   );

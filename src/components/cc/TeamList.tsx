@@ -3,7 +3,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import * as act from "@/lib/cc/data";
 import type { Person } from "@/lib/cc/types";
-import { Card, Label, fieldClass } from "./bits";
+import { cn } from "@/lib/utils";
+import { Label, Pill, fieldClass } from "./bits";
 import { useCc, useRun } from "./context";
 
 /** Admin: who's on the team list, and which sign-in email links to each person. */
@@ -36,35 +37,54 @@ export function TeamList() {
           <PersonForm onDone={() => setAdding(false)} />
         </div>
       )}
-      <div className="mt-4 space-y-2">
+      <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
         {everyone.map((p) => (
           <PersonRow key={p.id} p={p} />
         ))}
-      </div>
+      </ul>
     </div>
   );
 }
 
 function PersonRow({ p }: { p: Person }) {
   const [editing, setEditing] = useState(false);
-  if (editing) return <PersonForm p={p} onDone={() => setEditing(false)} />;
+  if (editing)
+    return (
+      <li className="bg-muted/30 p-3">
+        <PersonForm p={p} onDone={() => setEditing(false)} />
+      </li>
+    );
   return (
-    <Card className={p.active ? "" : "opacity-60"}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div className="font-semibold">
-            {p.name}
-            {!p.active && " (no longer on the team)"}
-          </div>
-          <div className="text-xs text-muted-foreground">
-            {p.role_title || "No role written"} · {p.email ?? "No sign-in email"}
-          </div>
+    <li
+      className={cn(
+        "flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 hover:bg-muted/30",
+        !p.active && "opacity-60",
+      )}
+    >
+      <div className="min-w-0 flex-1">
+        <div className="font-semibold">
+          {p.name}
+          {!p.active && (
+            <span className="font-normal text-muted-foreground"> · no longer on the team</span>
+          )}
         </div>
-        <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-          Edit
-        </Button>
+        <div className="truncate text-xs text-muted-foreground">
+          {p.role_title || "No role written"}
+        </div>
       </div>
-    </Card>
+      <div className="text-xs sm:w-72">
+        {p.email ? (
+          <span className="text-muted-foreground">{p.email}</span>
+        ) : (
+          <Pill className={p.active ? "cc-tone-warn" : "bg-muted text-muted-foreground"}>
+            No sign-in email
+          </Pill>
+        )}
+      </div>
+      <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+        Edit
+      </Button>
+    </li>
   );
 }
 

@@ -32,9 +32,26 @@ const HEALTH_CLASS: Record<Health, string> = {
   off_track: "cc-tone-bad dark:bg-red-950 dark:text-red-200",
 };
 
-function HealthPill({ pr }: { pr: Project }) {
+/** Short names for a project's missing details, as shown on the project cards. */
+const GAP_SHORT: Record<string, string> = {
+  "No outcome written": "outcome",
+  "No lead": "lead",
+  "No start date": "start date",
+  "No end date": "end date",
+  "No milestones": "milestones",
+  "No tasks": "tasks",
+};
+
+function HealthPill({ pr, compact }: { pr: Project; compact?: boolean }) {
   if (!pr.health)
     return <Pill className="border border-border text-muted-foreground">Status not set</Pill>;
+  // On the cards an unreviewed default is shown as unreviewed, not as a confident green.
+  if (compact && !pr.health_reviewed)
+    return (
+      <Pill className="border border-dashed border-border text-muted-foreground">
+        {HEALTH_LABEL[pr.health]}? · not reviewed
+      </Pill>
+    );
   return (
     <Pill className={HEALTH_CLASS[pr.health]}>
       {HEALTH_LABEL[pr.health]}
@@ -50,6 +67,7 @@ export function ProjectsView() {
   if (pr && m.projects.includes(pr)) return <ProjectPage pr={pr} />;
   const active = m.projects.filter((p) => p.status !== "completed" && p.status !== "cancelled");
   const completed = m.projects.filter((p) => p.status === "completed");
+  const incomplete = active.filter((p) => m.gaps(p).length > 0).length;
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -66,16 +84,25 @@ export function ProjectsView() {
           />
         </div>
       )}
+      {incomplete > 0 && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          <span className="font-medium text-[var(--bb-warn-ink)]">
+            {incomplete} of {active.length} projects
+          </span>{" "}
+          need details filled in (dates, milestones or a status review). Open one to complete it.
+        </p>
+      )}
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
         {active.map((p) => {
           const ts = m.projTasks(p.id);
           const c = m.counts(ts);
           const sched = ts.filter(m.isScheduled).length;
-          const gaps = m.gaps(p);
+          // The status pill already says when the status isn't reviewed.
+          const gaps = m.gaps(p).filter((g) => g !== "Status not reviewed");
           return (
             <Card key={p.id} onClick={() => go({ projectId: p.id })}>
               <div className="flex flex-wrap items-center gap-1.5">
-                <HealthPill pr={p} />
+                <HealthPill pr={p} compact />
                 {p.status !== "active" && (
                   <Pill className="bg-muted text-muted-foreground">
                     {PROJECT_STATUS_LABEL[p.status]}
@@ -97,19 +124,23 @@ export function ProjectsView() {
               <div className="mt-3">
                 <StatusBar c={c} />
               </div>
-              <div className="mt-1 text-xs text-muted-foreground">
-                {c.total
-                  ? `${c.pct}% complete · ${c.done} of ${c.total} tasks done`
-                  : "No tasks yet"}
-              </div>
-              <div className="mt-1 text-xs text-muted-foreground">
-                {plural(m.projMs(p.id).length, "milestone")} · {c.in_progress} in progress ·{" "}
-                {c.not_started} not started · {c.blocked} blocked
-                {sched ? ` · ${sched} scheduled` : ""}
+              <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">
+                <span>
+                  {c.total
+                    ? `${c.pct}% complete · ${c.done} of ${c.total} tasks done`
+                    : "No tasks yet"}
+                </span>
+                <span>
+                  {plural(m.projMs(p.id).length, "milestone")}
+                  {c.in_progress ? ` · ${c.in_progress} in progress` : ""}
+                  {c.blocked ? ` · ${c.blocked} blocked` : ""}
+                  {sched ? ` · ${sched} scheduled` : ""}
+                </span>
               </div>
               {gaps.length > 0 && (
-                <div className="mt-2 text-xs text-[var(--bb-warn-ink)]">
-                  Missing: {gaps.join(" · ")}
+                <div className="mt-3 border-t border-border pt-2 text-xs text-muted-foreground">
+                  <span className="font-medium text-[var(--bb-warn-ink)]">To fill in:</span>{" "}
+                  {gaps.map((g) => GAP_SHORT[g] ?? g).join(" · ")}
                 </div>
               )}
             </Card>

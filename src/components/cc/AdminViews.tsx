@@ -72,7 +72,7 @@ export function Overview() {
           ? `${plural(attention.length, "task")} need${attention.length === 1 ? "s" : ""} a look today. Start with the list below.`
           : "Nothing blocked, overdue or due in the next two days."}
       </p>
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
         <Kpi label="Open tasks" value={open.length} />
         <Kpi label="Overdue" value={overdue.length} tone="bad" />
         {toConfirm.length > 0 && (
@@ -300,6 +300,14 @@ export function PeopleView() {
   const mss = m.milestonesOf(p.id);
   const leads = m.projects.filter((pr) => pr.lead_id === p.id);
   const focus = m.focusFor(p.id);
+  // Sections with nothing in them are listed on one line instead of each taking a block.
+  const emptyParts = [
+    !byStatus("in_progress").length && "in progress",
+    !byStatus("not_started").length && "not started",
+    !done14.length && "done in the last 14 days",
+    !mss.length && "milestones",
+    !leads.length && "projects they lead",
+  ].filter((x): x is string => !!x);
 
   return (
     <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
@@ -389,17 +397,23 @@ export function PeopleView() {
             <TaskList tasks={byStatus("blocked")} />
           </Section>
         )}
-        <Section title="In progress" count={byStatus("in_progress").length}>
-          <TaskList tasks={byStatus("in_progress")} />
-        </Section>
-        <Section title="Not started" count={byStatus("not_started").length}>
-          <TaskList tasks={byStatus("not_started")} />
-        </Section>
-        <Section title="Done in the last 14 days" count={done14.length}>
-          <TaskList tasks={done14} />
-        </Section>
-        <Section title="Milestones" count={mss.length}>
-          {mss.length ? (
+        {byStatus("in_progress").length > 0 && (
+          <Section title="In progress" count={byStatus("in_progress").length}>
+            <TaskList tasks={byStatus("in_progress")} />
+          </Section>
+        )}
+        {byStatus("not_started").length > 0 && (
+          <Section title="Not started" count={byStatus("not_started").length}>
+            <TaskList tasks={byStatus("not_started")} />
+          </Section>
+        )}
+        {done14.length > 0 && (
+          <Section title="Done in the last 14 days" count={done14.length}>
+            <TaskList tasks={done14} />
+          </Section>
+        )}
+        {mss.length > 0 && (
+          <Section title="Milestones" count={mss.length}>
             <ul className="space-y-2">
               {mss.map((ms) => (
                 <li key={ms.id} className="rounded-xl border border-border bg-card p-3 text-sm">
@@ -408,14 +422,10 @@ export function PeopleView() {
                 </li>
               ))}
             </ul>
-          ) : (
-            <Empty>
-              No milestones yet. Add one for a bigger piece of work, then link tasks to it.
-            </Empty>
-          )}
-        </Section>
-        <Section title="Projects they lead" count={leads.length}>
-          {leads.length ? (
+          </Section>
+        )}
+        {leads.length > 0 && (
+          <Section title="Projects they lead" count={leads.length}>
             <ul className="space-y-1 text-sm">
               {leads.map((pr) => (
                 <li key={pr.id}>
@@ -430,10 +440,14 @@ export function PeopleView() {
                 </li>
               ))}
             </ul>
-          ) : (
-            <Empty>Not leading a project yet. Tasks without a project show as "day-to-day".</Empty>
-          )}
-        </Section>
+          </Section>
+        )}
+        {emptyParts.length > 0 && (
+          <p className="mt-10 border-t border-border pt-4 text-sm text-muted-foreground">
+            <span className="font-medium text-foreground">Nothing yet:</span>{" "}
+            {emptyParts.join(" · ")}
+          </p>
+        )}
       </div>
     </div>
   );
@@ -532,6 +546,11 @@ export function Workload() {
     (a, b) => m.stats(b.id).load - m.stats(a.id).load || a.name.localeCompare(b.name),
   );
   const max = m.maxLoad();
+  const busy = rows.filter((p) => m.stats(p.id).open > 0);
+  const idle = rows.filter((p) => m.stats(p.id).open === 0);
+  // Zero is a quiet dash in every count column, so the real numbers stand out.
+  const num = (n: number, cls?: string) =>
+    n ? <span className={cls}>{n}</span> : <span className="text-muted-foreground/50">–</span>;
   const fewest = m.people.filter((p) => {
     const s = m.stats(p.id);
     return s.open > 0 && s.load < 4;
@@ -564,7 +583,7 @@ export function Workload() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {rows.map((p) => {
+            {busy.map((p) => {
               const s = m.stats(p.id);
               const [label, tone] = m.loadLabel(s.load);
               return (
@@ -588,13 +607,15 @@ export function Workload() {
                       {label}
                     </div>
                   </td>
-                  <td className="px-3 py-2 tabular-nums">{s.open}</td>
-                  <td className="px-3 py-2 tabular-nums">{s.hi.length || ""}</td>
-                  <td className="px-3 py-2 tabular-nums text-[var(--bb-bad-ink)]">
-                    {s.overdue.length || ""}
+                  <td className="px-3 py-2 tabular-nums">{num(s.open)}</td>
+                  <td className="px-3 py-2 tabular-nums">{num(s.hi.length)}</td>
+                  <td className="px-3 py-2 tabular-nums">
+                    {num(s.overdue.length, "font-semibold text-[var(--bb-bad-ink)]")}
                   </td>
-                  <td className="px-3 py-2 tabular-nums">{s.bl || ""}</td>
-                  <td className="px-3 py-2 tabular-nums">{s.week.length || ""}</td>
+                  <td className="px-3 py-2 tabular-nums">
+                    {num(s.bl, "font-semibold text-[var(--bb-bad-ink)]")}
+                  </td>
+                  <td className="px-3 py-2 tabular-nums">{num(s.week.length)}</td>
                   <td className="px-3 py-2 text-xs">{m.focusFor(p.id).items[0]?.title ?? ""}</td>
                 </tr>
               );
@@ -602,8 +623,25 @@ export function Workload() {
           </tbody>
         </table>
       </div>
+      {idle.length > 0 && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">No open tasks ({idle.length}):</span>{" "}
+          {idle.map((p, i) => (
+            <span key={p.id}>
+              {i > 0 && ", "}
+              <button
+                type="button"
+                className="underline underline-offset-2 hover:text-foreground"
+                onClick={() => go({ tab: "people", personId: p.id })}
+              >
+                {p.name}
+              </button>
+            </span>
+          ))}
+        </p>
+      )}
       {fewest.length > 0 && (
-        <p className="mt-3 text-sm">
+        <p className="mt-2 text-sm">
           Fewest open tasks right now: {fewest.map((p) => p.name).join(", ")}
         </p>
       )}

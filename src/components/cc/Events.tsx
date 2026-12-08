@@ -23,7 +23,7 @@ import {
   type ProposedTask,
 } from "@/lib/cc/events";
 import { leaveByPerson, leaveText, onLeave } from "@/lib/cc/schedule";
-import { Card, Empty, Label, Pill, Section, fieldClass } from "./bits";
+import { Card, Empty, Label, LoadingPage, Pill, Section, fieldClass } from "./bits";
 import { useCc, useRun } from "./context";
 
 type Sub = "calendar" | "types" | "workflows" | "confirm";
@@ -31,10 +31,7 @@ type Sub = "calendar" | "types" | "workflows" | "confirm";
 export function EventsView() {
   const q = useEventData(true);
   const [sub, setSub] = useState<Sub>("calendar");
-  if (q.isLoading)
-    return (
-      <p className="text-sm text-muted-foreground">Loading the calendar and workflow reference…</p>
-    );
+  if (q.isLoading) return <LoadingPage label="Loading the calendar and workflow reference" />;
   if (q.isError) return <Empty>Couldn't load events ({(q.error as Error).message}).</Empty>;
   const data = q.data!;
   if (!data.ref)
@@ -99,13 +96,19 @@ function CalendarEvents({ data }: { data: EventData }) {
   const [showPast, setShowPast] = useState(false);
   const { nav } = useCc();
   const [selected, setSelected] = useState<string | null>(nav.eventKey ?? null); // event key
+  const [filter, setFilter] = useState<RowKind | "all">("all");
   const draftByKey = new Map(data.drafts.map((d) => [d.key, d]));
-  const rows = data.calendar.filter((e) => showPast || (e.end ?? e.start) >= addDays(m.now, -7));
   const sel = data.calendar.find((e) => e.key === selected) ?? null;
   const roles = roleInfo(
     data,
     m.people.map((p) => p.id),
   );
+  const inRange = data.calendar.filter((e) => showPast || (e.end ?? e.start) >= addDays(m.now, -7));
+  const statuses = new Map(inRange.map((e) => [e.key, rowStatus(e, data, roles, draftByKey)]));
+  const counts = { all: inRange.length } as Record<RowKind | "all", number>;
+  for (const k of Object.keys(ROW_KIND_LABEL) as RowKind[])
+    counts[k] = inRange.filter((e) => statuses.get(e.key)!.kind === k).length;
+  const rows = inRange.filter((e) => filter === "all" || statuses.get(e.key)!.kind === filter);
   const selProposal = sel ? proposal(ref, data.settings, data.calendar, sel, roles) : null;
 
   // Reference events (typed in from the 2027 Master Calendar) that aren't in the calendar yet.
@@ -133,12 +136,37 @@ function CalendarEvents({ data }: { data: EventData }) {
           </Button>
         </Card>
       )}
-      <label className="mb-2 flex items-center gap-2 text-sm text-muted-foreground">
-        <input type="checkbox" checked={showPast} onChange={(e) => setShowPast(e.target.checked)} />{" "}
-        Show past events
-      </label>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        {(["all", ...(Object.keys(ROW_KIND_LABEL) as RowKind[])] as const).map((k) =>
+          k !== "all" && !counts[k] ? null : (
+            <Button
+              key={k}
+              size="sm"
+              variant={filter === k ? "default" : "outline"}
+              className="h-7 rounded-full px-3 text-xs"
+              aria-pressed={filter === k}
+              onClick={() => setFilter(k)}
+            >
+              {k === "all" ? "All events" : ROW_KIND_LABEL[k]}
+              <span className="tabular-nums opacity-70">{counts[k]}</span>
+            </Button>
+          ),
+        )}
+        <label className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={showPast}
+            onChange={(e) => setShowPast(e.target.checked)}
+          />{" "}
+          Show past events
+        </label>
+      </div>
       {!rows.length ? (
-        <Empty>No upcoming events in the calendar.</Empty>
+        <Empty>
+          {filter === "all"
+            ? "No upcoming events in the calendar."
+            : "No events match this filter."}
+        </Empty>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border bg-card">
           <table className="w-full text-sm">
@@ -151,20 +179,34 @@ function CalendarEvents({ data }: { data: EventData }) {
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
-              {rows.map((e) => (
-                <EventRow
-                  key={e.key}
-                  e={e}
-                  data={data}
-                  draftByKey={draftByKey}
-                  onOpen={() => {
-                    setSelected(e.key);
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                />
-              ))}
-            </tbody>
+            {groupByMonth(rows).map(([month, list]) => (
+              <tbody key={month} className="divide-y divide-border border-t border-border">
+                <tr className="bg-muted/50">
+                  <th
+                    colSpan={6}
+                    scope="colgroup"
+                    className="px-3 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+                  >
+                    {monthLabel(month)}
+                    <span className="ml-2 font-normal normal-case tracking-normal">
+                      {plural(list.length, "event")}
+                    </span>
+                  </th>
+                </tr>
+                {list.map((e) => (
+                  <EventRow
+                    key={e.key}
+                    e={e}
+                    data={data}
+                    st={statuses.get(e.key)!}
+                    onOpen={() => {
+                      setSelected(e.key);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                  />
+                ))}
+              </tbody>
+            ))}
           </table>
         </div>
       )}
@@ -182,46 +224,81 @@ function CalendarEvents({ data }: { data: EventData }) {
   );
 }
 
+type RowKind = "review" | "todo" | "approved" | "noworkflow";
+const ROW_KIND_LABEL: Record<RowKind, string> = {
+  review: "Type needs review",
+  todo: "Not created yet",
+  approved: "Approved",
+  noworkflow: "No workflow yet",
+};
+type RowStatus = {
+  kind: RowKind;
+  label: string;
+  typeId: string | null;
+  tier: { label: string; leadText: string } | null;
+  p: Proposal | null;
+  draft?: Draft;
+};
+
+/** What a calendar event's row shows: its type, tier, workflow proposal and where it stands. */
+function rowStatus(
+  e: CalEvent,
+  data: EventData,
+  roles: ReturnType<typeof roleInfo>,
+  draftByKey: Map<string, Draft>,
+): RowStatus {
+  const ref = data.ref!;
+  const typeId = typeOfEvent(e, data.settings) ?? null;
+  const etype = ref.ETYPES.find((t) => t.id === typeId);
+  const tierId = typeId ? tierOf(ref, data.settings, typeId) : null;
+  const tier = tierId ? ref.TIERS[tierId] : null;
+  const p = etype?.wf ? proposal(ref, data.settings, data.calendar, e, roles) : null;
+  const draft = p ? draftByKey.get(p.key) : undefined;
+  const kind: RowKind = !etype
+    ? "review"
+    : !etype.wf
+      ? tier
+        ? "noworkflow"
+        : "review"
+      : draft?.status === "approved"
+        ? "approved"
+        : "todo";
+  return {
+    kind,
+    label: kind === "approved" ? "Approved · project created" : ROW_KIND_LABEL[kind],
+    typeId,
+    tier,
+    p,
+    draft,
+  };
+}
+
+const groupByMonth = (rows: CalEvent[]) => {
+  const groups = new Map<string, CalEvent[]>();
+  for (const e of rows)
+    groups.set(e.start.slice(0, 7), [...(groups.get(e.start.slice(0, 7)) ?? []), e]);
+  return [...groups.entries()];
+};
+const monthLabel = (ym: string) =>
+  new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleDateString("en-AU", {
+    month: "long",
+    year: "numeric",
+  });
+
 function EventRow({
   e,
   data,
-  draftByKey,
+  st,
   onOpen,
 }: {
   e: CalEvent;
   data: EventData;
-  draftByKey: Map<string, Draft>;
+  st: RowStatus;
   onOpen: () => void;
 }) {
   const ref = data.ref!;
-  const { m } = useCc();
   const run = useEventsRun();
-  const typeId = typeOfEvent(e, data.settings);
-  const etype = ref.ETYPES.find((t) => t.id === typeId);
-  const tierId = typeId ? tierOf(ref, data.settings, typeId) : null;
-  const tier = tierId ? ref.TIERS[tierId] : null;
-  const p = etype?.wf
-    ? proposal(
-        ref,
-        data.settings,
-        data.calendar,
-        e,
-        roleInfo(
-          data,
-          m.people.map((x) => x.id),
-        ),
-      )
-    : null;
-  const draft = p ? draftByKey.get(p.key) : undefined;
-  const status = !etype
-    ? "Type needs review"
-    : !etype.wf
-      ? tier
-        ? "No workflow yet"
-        : "Type needs review"
-      : draft?.status === "approved"
-        ? "Approved · project created"
-        : "Not created yet";
+  const { typeId, tier, p, draft, label: status } = st;
   const overridden = data.settings.eventTypes[e.key] !== undefined;
   return (
     <tr>

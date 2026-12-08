@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronUp, Plus, Search } from "lucide-react";
+import { ChevronDown, ChevronUp, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -15,16 +15,18 @@ export function ColorChip({ color, hidden, onToggle }: { color: CalendarColor; h
   </Button>;
 }
 
-export function AllColors({ colors, hidden, onToggle, onShowAll, onToggleGroup, onAddType }: {
+export function AllColors({ colors, hidden, onToggle, onShowAll, onToggleGroup, onAddType, side = "top" }: {
   colors: CalendarColor[]; hidden: Set<string>; onToggle: (id: string) => void; onShowAll: () => void;
   onToggleGroup: (ids: string[]) => void; onAddType?: () => void;
+  /** Which side of the button the list opens on. */
+  side?: "top" | "bottom";
 }) {
   const [search, setSearch] = useState("");
   const filtered = colors.filter((c) => c.label.toLowerCase().includes(search.toLowerCase())).sort((a, b) => a.label.localeCompare(b.label));
   const allOn = colors.every((c) => !hidden.has(c.id));
   return <Popover>
-    <PopoverTrigger asChild><Button variant="outline" size="sm" className="h-8 rounded-full">All colors <span className="rounded-full bg-muted px-1.5 text-xs">{colors.length}</span><ChevronUp className="size-3.5" /></Button></PopoverTrigger>
-    <PopoverContent side="top" align="end" className="w-80 max-w-[calc(100vw-24px)] p-3" aria-label="Colors">
+    <PopoverTrigger asChild><Button variant="outline" size="sm" className="h-7 rounded-full px-2.5 text-[11px]">All colors <span className="rounded-full bg-muted px-1.5 text-[10px]">{colors.length}</span>{side === "top" ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}</Button></PopoverTrigger>
+    <PopoverContent side={side} align={side === "top" ? "end" : "start"} className="w-80 max-w-[calc(100vw-24px)] p-3" aria-label="Colors">
       <div className="mb-3 flex items-center justify-between"><h3 className="font-semibold">Colors</h3>{onAddType && <Button variant="ghost" size="sm" onClick={onAddType}><Plus className="size-3" />Add event type</Button>}</div>
       <div className="relative"><Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" /><Input aria-label="Search colors" placeholder="Search colors…" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" /></div>
       <label className="my-3 flex items-center justify-between text-sm">Show all colors<Switch checked={allOn} onCheckedChange={(checked) => checked ? onShowAll() : onToggleGroup(colors.filter((c) => !hidden.has(c.id)).map((c) => c.id))} /></label>

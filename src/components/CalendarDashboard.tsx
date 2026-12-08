@@ -23,6 +23,7 @@ import {
   getDaysInMonth,
   isSameMonth,
   isToday,
+  isWeekend,
   parseISO,
   startOfMonth,
   startOfWeek,
@@ -111,11 +112,19 @@ type ByDate = Record<string, CalendarEvent[]>;
 /** Years selectable in the year view — the base year plus the next five. */
 const yearOptions = Array.from({ length: 6 }, (_, i) => CALENDAR_YEAR + i);
 
+/** Open on the current month when it's within the calendar's years; otherwise on its first January. */
+function initialCursor() {
+  const now = new Date();
+  return yearOptions.includes(now.getFullYear())
+    ? new Date(now.getFullYear(), now.getMonth(), 1)
+    : new Date(CALENDAR_YEAR, 0, 1);
+}
+
 export function CalendarDashboard() {
   const [calendarView, setCalendarView] = useState<CalendarView>("master");
   const [teamEntry, setTeamEntry] = useState<{ date: string; event: CalendarEvent | null } | null>(null);
   const [notificationVersion, setNotificationVersion] = useState(0);
-  const [cursor, setCursor] = useState(() => new Date(CALENDAR_YEAR, 0, 1));
+  const [cursor, setCursor] = useState(initialCursor);
   const [view, setView] = useState<"month" | "year">("year");
   const exportRef = useRef<HTMLDivElement>(null);
   const [exporting, setExporting] = useState(false);
@@ -535,7 +544,7 @@ export function CalendarDashboard() {
           </div>
           </div>
         </div>
-        <h1 className="screen-only order-first text-center font-display text-3xl font-semibold lg:order-none">{selectedViewName}</h1>
+        <h1 className="screen-only sr-only text-center font-display text-3xl font-semibold tracking-tight lg:not-sr-only">{selectedViewName}</h1>
         <div className="pdf-export-only font-display text-3xl font-semibold">{CALENDAR_TITLE} {cursor.getFullYear()}</div>
         <div className={`flex flex-wrap items-center gap-2 lg:justify-end ${PDF_HIDE_CLASS}`}>
         <Select value={calendarView} onValueChange={(value) => { setCalendarView(value as CalendarView); setSelectedDay(null); setSelectedEvent(null); if (value === "team") setView("month"); }}>
@@ -548,13 +557,17 @@ export function CalendarDashboard() {
         </div>
       </header>
       {!canEdit && !(calendarView === "team" && isTeamMember) && <p className={`mt-2 inline-flex items-center gap-1.5 text-xs text-muted-foreground ${PDF_HIDE_CLASS}`}><Lock className="size-3" /> Read-only view</p>}
-      <div aria-label="Most used colors" className={`mt-4 flex flex-wrap items-center gap-1.5 ${PDF_HIDE_CLASS}`}>
+      <div aria-label="Colors" className={`mt-4 flex flex-wrap items-center gap-1.5 ${PDF_HIDE_CLASS}`}>
         {colors.slice(0, 5).map((color) => <ColorChip key={color.id} color={color} hidden={hidden} onToggle={toggleCategory} />)}
+        <span className="hidden sm:contents">
+          {colors.slice(5, 9).map((color) => <ColorChip key={color.id} color={color} hidden={hidden} onToggle={toggleCategory} />)}
+        </span>
+        <AllColors colors={colors} hidden={hidden} onToggle={toggleCategory} onShowAll={() => setHidden(new Set())} onToggleGroup={toggleColorGroup} side="bottom" {...(canEdit ? { onAddType: () => setTypeDialogOpen(true) } : {})} />
       </div>
       <div className={`mt-3 ${PDF_HIDE_CLASS}`}><LeaveNotifications userId={user?.id} version={notificationVersion} /></div>
 
 
-      <div className="mt-4 border-y border-border py-3 sm:py-4">
+      <div className="card-elevated mt-4 rounded-2xl p-3 sm:p-5">
         <div className="mb-4 flex items-center justify-between gap-3 px-1">
           <h2 className="font-display text-lg font-semibold sm:text-xl">
             {view === "month" ? format(cursor, "MMMM yyyy") : format(cursor, "yyyy")}
@@ -634,7 +647,7 @@ export function CalendarDashboard() {
       </div>
 
 
-      <footer className={`mt-4 flex flex-wrap items-center justify-between gap-3 ${PDF_HIDE_CLASS}`}>
+      <footer className={`mt-4 flex flex-wrap items-center gap-3 ${PDF_HIDE_CLASS}`}>
         <div className="flex flex-wrap items-center gap-2">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -679,10 +692,6 @@ export function CalendarDashboard() {
               <Link to="/auth">Team sign in</Link>
             </Button>
           )}
-        </div>
-        <div aria-label="More colors" className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-          {colors.slice(5, 9).map((color) => <ColorChip key={color.id} color={color} hidden={hidden} onToggle={toggleCategory} />)}
-          <AllColors colors={colors} hidden={hidden} onToggle={toggleCategory} onShowAll={() => setHidden(new Set())} onToggleGroup={toggleColorGroup} {...(canEdit ? { onAddType: () => setTypeDialogOpen(true) } : {})} />
         </div>
       </footer>
       <div className="pdf-export-only mt-4 flex-wrap gap-2">
@@ -1182,12 +1191,12 @@ function MonthGrid({
               onKeyDown={(ev) => {
                 if (ev.key === "Enter") onSelect(k);
               }}
-              className={`group relative flex min-h-16 cursor-pointer flex-col items-start gap-1 rounded-xl border p-1.5 text-left transition-all sm:min-h-24 sm:p-2 ${
+              className={`group relative flex min-h-16 cursor-pointer flex-col items-start gap-1 rounded-lg border p-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-24 sm:p-2 ${
                 isTarget
                   ? "border-primary bg-primary/10 ring-2 ring-primary/60"
                   : outside
                     ? "border-transparent text-muted-foreground/50"
-                    : "border-border/70 bg-surface hover:-translate-y-0.5 hover:border-primary/40"
+                    : `${isToday(day) ? "border-primary/60" : "border-border"} ${isWeekend(day) ? "bg-secondary/50" : "bg-surface"} hover:border-primary/50 hover:bg-accent/60`
               }`}
             >
               {travelLines[k]?.length ? (
@@ -1300,7 +1309,7 @@ function YearPlanner({
 
   return (
     <div className="-mx-1 overflow-x-auto pb-2">
-      <div className="min-w-[1500px] px-1">
+      <div className="min-w-[1180px] px-1">
         {/* weekday header */}
         <div
           className="grid items-center border-b border-border pb-1"

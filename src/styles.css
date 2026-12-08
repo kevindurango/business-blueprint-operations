@@ -94,30 +94,30 @@
   --team-light-text: oklch(1 0 0);
   --team-divider: oklch(1 0 0 / 45%);
   --radius: 0.875rem;
-  --background: oklch(0.985 0.005 190);
+  --background: oklch(0.985 0.005 247);
   --surface: oklch(1 0 0);
-  --foreground: oklch(0.22 0.03 220);
+  --foreground: oklch(0.265 0.083 253.4); /* brand navy #00254c */
   --cat-meeting: oklch(0.58 0.12 220);
   --cat-launch: oklch(0.62 0.16 150);
   --cat-social: oklch(0.72 0.16 60);
   --cat-deadline: oklch(0.6 0.19 20);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
+  --card-foreground: oklch(0.265 0.083 253.4);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.48 0.1 205);
-  --primary-foreground: oklch(0.99 0.005 190);
-  --secondary: oklch(0.955 0.012 200);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
+  --popover-foreground: oklch(0.265 0.083 253.4);
+  --primary: oklch(0.553 0.144 246.7); /* brand blue #0077c1 */
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.955 0.014 247);
+  --secondary-foreground: oklch(0.265 0.083 253.4);
   --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
+  --muted-foreground: oklch(0.5 0.045 255);
+  --accent: oklch(0.955 0.018 240);
+  --accent-foreground: oklch(0.265 0.083 253.4);
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.984 0.003 247.858);
   --border: oklch(0.929 0.013 255.508);
   --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
+  --ring: oklch(0.65 0.12 240);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -236,7 +236,8 @@
 /* ---- Command Centre: Business Blueprint Style Guide 2027 ----
    Colours from the guide; headings in DIN Pro at normal width (the condensed cut is hard to read on screen),
    with Barlow, a DIN-style font, where DIN Pro isn't installed.
-   Scoped to the Command Centre, so the calendar keeps its own look. */
+   The calendar and sign-in page use the same navy and blue through the :root tokens above;
+   this block adds the full palette and status tones the Command Centre needs. */
 .cc-brand {
   --bb-navy: #00254c;
   --bb-blue: #0077c1;
@@ -283,4 +284,18 @@ html:not(.dark) .cc-brand {
   background: color-mix(in srgb, currentColor 18%, transparent);
   color: oklch(0.9 0.03 230);
   box-shadow: none;
+}
+
+/* Command Centre native form controls: one chevron and focus style for every select, brand-blue checkboxes. */
+.cc-brand select:not([multiple]) {
+  appearance: none;
+  padding-right: 2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b6b80' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 14px;
+}
+.cc-brand input[type="checkbox"],
+.cc-brand input[type="radio"] {
+  accent-color: var(--bb-blue);
 }

@@ -117,7 +117,7 @@ export function TaskRow({
     <li
       id={`task-${t.id}`}
       className={cn(
-        "bg-card",
+        "group bg-card",
         locked && "bg-muted/40",
         // Overdue rows carry a bar down the left so they're seen first in any list.
         late(t) && !t.needs_confirmation && "border-l-4 border-l-[var(--bb-orange-deep)]",
@@ -215,7 +215,8 @@ export function TaskRow({
           <Button
             size="sm"
             variant="ghost"
-            className="text-muted-foreground"
+            // Quiet until the row is hovered or focused (always shown on touch screens).
+            className="text-muted-foreground transition-opacity hover:text-[var(--bb-bad-ink)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:hover)]:opacity-0"
             onClick={() =>
               void run(() => act.removeTask(actor, t), `Removed: ${t.title.slice(0, 60)}`)
             }
