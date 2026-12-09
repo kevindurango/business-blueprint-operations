@@ -67,17 +67,6 @@ function AuthPage() {
     }
   };
 
-  // Google sign-in goes straight through Supabase so it works on any host (Vercel included),
-  // not only behind Lovable's login service. Google sends the person back to this page,
-  // where the session check above finishes the sign-in.
-  const google = async () => {
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth` },
-    });
-    if (error) toast.error("Google sign-in failed. Please try again.");
-  };
-
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10 font-sans">
       <div className="w-full max-w-sm card-elevated rounded-2xl p-7">
@@ -89,15 +78,7 @@ function AuthPage() {
           The calendar is viewable by everyone. Sign in to manage events.
         </p>
 
-        <Button variant="outline" className="mt-6 w-full" onClick={google}>
-          Continue with Google
-        </Button>
-
-        <div className="my-5 flex items-center gap-3 text-xs uppercase tracking-widest text-muted-foreground">
-          <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
-        </div>
-
-        <form onSubmit={submit} className="flex flex-col gap-4">
+        <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
           <div className="grid gap-2">
             <Label htmlFor="email">Email</Label>
             <Input
