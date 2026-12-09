@@ -4,7 +4,15 @@ import type { Model } from "@/lib/cc/compute";
 import type { Actor } from "@/lib/cc/data";
 
 export type AdminTab =
-  "overview" | "people" | "projects" | "events" | "future" | "workload" | "team-list" | "roles" | "recurring";
+  | "overview"
+  | "people"
+  | "projects"
+  | "events"
+  | "future"
+  | "workload"
+  | "team-list"
+  | "roles"
+  | "recurring";
 
 export interface Nav {
   mode: "admin" | "team";
