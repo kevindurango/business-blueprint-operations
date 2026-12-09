@@ -326,3 +326,7 @@ html:not(.dark) .cc-brand {
 .cc-hero button[class*="border-input"]:hover { background: rgba(255, 255, 255, 0.9); }
 /* Primary buttons in the header band: brand gradient pill */
 .cc-hero button.bg-primary { background-image: linear-gradient(90deg, #0077c1, #00bddd); border-radius: 999px; padding-inline: 1rem; box-shadow: 0 6px 18px rgba(0, 189, 221, 0.3); }
+/* Office closed / holiday break on the Master calendar: dark grey lower half of the day */
+.office-closed { background: #6b6b6b; color: #fff; }
+.office-closed-half { background-image: linear-gradient(to bottom, transparent 50%, #6b6b6b 50%); }
+.office-closed-half .font-display { color: #fff; }

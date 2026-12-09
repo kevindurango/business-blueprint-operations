@@ -90,7 +90,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { CategoryDot, EventDetail } from "@/components/EventDetail";
 import { AddEventDialog } from "@/components/AddEventDialog";
 import { eventBadgeLabel, eventPreviewLabel } from "@/lib/event-presentation";
-import { CALENDAR_VIEWS, canManageTeam, eventAudienceHint, isAbsence, isPrincipalTravel, teamKindOf, teamLabel, visibleIn, type CalendarView } from "@/lib/calendar-views";
+import { CALENDAR_VIEWS, canManageTeam, eventAudienceHint, isAbsence, isOfficeClosed, isPrincipalTravel, teamKindOf, teamLabel, visibleIn, type CalendarView } from "@/lib/calendar-views";
 import { CalendarAudienceTags } from "@/components/CalendarAudienceTags";
 import { PendingApprovals } from "@/components/PendingApprovals";
 import { TeamEntryDialog } from "@/components/TeamEntryDialog";
@@ -294,6 +294,8 @@ export function CalendarDashboard() {
   }, [customEvents, deletedIds]);
   const byDate = useMemo<ByDate>(() => Object.fromEntries(Object.entries(allByDate).map(([d, list]) => [d, list.filter((e) => visibleIn(e, calendarView) && !hidden.has(colorIdOn(e, d, calendarView)))]).filter(([, list]) => list.length)), [allByDate, calendarView, hidden]);
   const absences = useMemo<ByDate>(() => calendarView === "master" ? Object.fromEntries(Object.entries(allByDate).map(([d, list]) => [d, list.filter((e) => isAbsence(e) && !hidden.has(categoryOn(e, d)))]).filter(([, list]) => list.length)) : {}, [allByDate, calendarView, hidden]);
+  // Office closed / holiday break: a dark grey lower half of the day on the Master calendar.
+  const closures = useMemo<ByDate>(() => calendarView === "master" ? Object.fromEntries(Object.entries(allByDate).map(([d, list]) => [d, list.filter((e) => isOfficeClosed(e) && !hidden.has(categoryOn(e, d)))]).filter(([, list]) => list.length)) : {}, [allByDate, calendarView, hidden]);
   // Dale's and Dean's travel: a black line across the days on the Master calendar, like the printed planner.
   const travelLines = useMemo<ByDate>(() => calendarView === "master" ? Object.fromEntries(Object.entries(allByDate).map(([d, list]) => [d, list.filter((e) => isPrincipalTravel(e) && !hidden.has(categoryOn(e, d)))]).filter(([, list]) => list.length)) : {}, [allByDate, calendarView, hidden]);
 
@@ -612,6 +614,7 @@ export function CalendarDashboard() {
               byDate={byDate}
               absences={absences}
               travelLines={travelLines}
+              closures={closures}
               onSelect={openDay}
               onSelectEvent={(e, d) => {
                 setSelectedDay(d);
@@ -625,6 +628,7 @@ export function CalendarDashboard() {
               byDate={byDate}
               absences={absences}
               travelLines={travelLines}
+              closures={closures}
               onSelect={openDay}
               onSelectEvent={(e, d) => {
                 setSelectedDay(d);
@@ -639,6 +643,7 @@ export function CalendarDashboard() {
             byDate={byDate}
             absences={absences}
             travelLines={travelLines}
+            closures={closures}
             onSelectDay={openDay}
             onSelectMonth={goToMonth}
             {...dragProps}
@@ -1024,6 +1029,8 @@ interface DragProps {
   absences: ByDate;
   /** Dale's and Dean's travel (Master calendar only). */
   travelLines?: ByDate;
+  /** Office closed / holiday break (Master calendar only). */
+  closures?: ByDate;
   dropTarget: string | null;
   onDragStart: (e: React.PointerEvent, event: CalendarEvent, from: string) => void;
   onKeyboardMove: (event: CalendarEvent, from: string) => void;
@@ -1036,6 +1043,7 @@ function AgendaView({
   byDate,
   absences,
   travelLines = {},
+  closures = {},
   onSelect,
   onSelectEvent,
   dropTarget,
@@ -1049,7 +1057,7 @@ function AgendaView({
   onSelectEvent: (e: CalendarEvent, date: string) => void;
 } & DragProps) {
   const days = eachDayOfInterval({ start: startOfMonth(month), end: endOfMonth(month) }).filter(
-    (d) => (byDate[key(d)] ?? []).length > 0 || (absences[key(d)] ?? []).length > 0 || (travelLines[key(d)] ?? []).length > 0,
+    (d) => (byDate[key(d)] ?? []).length > 0 || (absences[key(d)] ?? []).length > 0 || (travelLines[key(d)] ?? []).length > 0 || (closures[key(d)] ?? []).length > 0,
   );
 
   if (days.length === 0) {
@@ -1083,7 +1091,7 @@ function AgendaView({
                     : "border-border/70"
               }`}
             >
-              <span title={[...(absences[k] ?? []), ...(travelLines[k] ?? [])].map(teamLabel).join(" · ")} className={`relative flex w-11 shrink-0 flex-col items-center rounded-lg bg-secondary py-1.5 ${absences[k]?.length ? "absence-circle" : ""}`}>
+              <span title={[...(absences[k] ?? []), ...(travelLines[k] ?? [])].map(teamLabel).join(" · ")} className={`relative flex w-11 shrink-0 flex-col items-center overflow-hidden rounded-lg bg-secondary py-1.5 ${absences[k]?.length ? "absence-circle" : ""} ${closures[k]?.length ? "office-closed-half" : ""}`}>
                 {travelLines[k]?.length ? <PrincipalTravelMark className="inset-x-2" bottom="bottom-1" /> : null}
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   {format(day, "EEE")}
@@ -1093,6 +1101,12 @@ function AgendaView({
                 </span>
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                {closures[k]?.length ? (
+                  <span className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                    <span className="size-2.5 shrink-0 rounded-full bg-[#6b6b6b]" />
+                    Office closed
+                  </span>
+                ) : null}
                 {list.map((e) => (
                   <span
                     key={e.id}
@@ -1145,6 +1159,7 @@ function MonthGrid({
   byDate,
   absences,
   travelLines = {},
+  closures = {},
   onSelect,
   onSelectEvent,
   dropTarget,
@@ -1202,6 +1217,11 @@ function MonthGrid({
               {travelLines[k]?.length ? (
                 <PrincipalTravelMark className="inset-x-2 sm:inset-x-3" />
               ) : null}
+              {closures[k]?.length ? (
+                <span title="Office closed" className="office-closed pointer-events-none absolute inset-x-0 bottom-0 flex h-1/2 items-end rounded-b-lg px-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide sm:px-2 sm:text-[11px]">
+                  Office closed
+                </span>
+              ) : null}
               <span
                 title={[...(absences[k] ?? []), ...(travelLines[k] ?? [])].map(teamLabel).join(" · ")}
                 className={`grid size-6 place-items-center rounded-full text-xs font-semibold sm:text-sm ${
@@ -1210,7 +1230,7 @@ function MonthGrid({
               >
                 {format(day, "d")}
               </span>
-              <div className="flex w-full flex-col gap-0.5">
+              <div className="relative z-10 flex w-full flex-col gap-0.5">
                 {list.slice(0, 3).map((e) => {
                   const cat = categoryById[categoryOn(e, k)];
                   return (
@@ -1271,6 +1291,13 @@ const COLS = PLANNER_COLS;
 
 
 /** Wall-planner style annual view: one row per month, days aligned by weekday. */
+/** How many days in a row (from this day, within the month) the office is closed. */
+function closedRun(closures: ByDate, year: number, m: number, day: number, total: number) {
+  let n = 1;
+  while (day + n <= total && closures[isoOf(year, m, day + n)]?.length) n++;
+  return n;
+}
+
 /** Shown as a dot beside the day number instead of a colour band (as on the printed planner). */
 const DOT_CATEGORIES = new Set(["adventureclub"]);
 /** Coloured in, but with no text: the legend says what they are. */
@@ -1281,6 +1308,7 @@ function YearPlanner({
   byDate: fullByDate,
   absences,
   travelLines = {},
+  closures = {},
   onSelectDay,
   onSelectMonth,
   dropTarget,
@@ -1385,7 +1413,7 @@ function YearPlanner({
                         onKeyboardMove(primary, k);
                       }
                     }}
-                    title={[...all.map((e) => teamKindOf(e) ? teamDetailsHint(e) : eventAudienceHint(e)), ...(absences[k] ?? []).map(teamLabel), ...(travelLines[k] ?? []).map(teamLabel)].join(" · ")}
+                    title={[...all.map((e) => teamKindOf(e) ? teamDetailsHint(e) : eventAudienceHint(e)), ...(absences[k] ?? []).map(teamLabel), ...(travelLines[k] ?? []).map(teamLabel), ...(closures[k]?.length ? ["Office closed"] : [])].join(" · ")}
                     className={`relative flex min-h-16 flex-col border-l border-border/50 text-left align-top transition-colors first:border-l-0 hover:bg-secondary/70 ${
                       primary ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
                     } ${
@@ -1398,7 +1426,18 @@ function YearPlanner({
                   >
                     {/* equal-height colour split across the whole cell, each
                         event's label kept inside its own colour band */}
-                    <span className="pointer-events-none absolute inset-0 flex flex-col">
+                    {closures[k]?.length ? (
+                      <span className="office-closed pointer-events-none absolute inset-x-0 bottom-0 h-1/2" />
+                    ) : null}
+                    {closures[k]?.length && (day === 1 || !closures[isoOf(year, m, day - 1)]?.length) ? (
+                      <span
+                        className="pointer-events-none absolute bottom-0 left-0 z-10 flex h-1/2 items-center justify-center overflow-hidden whitespace-nowrap text-[8px] font-semibold uppercase tracking-wide"
+                        style={{ width: `calc(${closedRun(closures, year, m, day, total)} * (100% + 1px))`, color: "#fff" }}
+                      >
+                        Office closed
+                      </span>
+                    ) : null}
+                    <span className={`pointer-events-none absolute inset-x-0 top-0 flex flex-col ${closures[k]?.length ? "bottom-1/2" : "bottom-0"}`}>
                       {list.map((e) => (
                         // Every event gets an equal share of the cell, whatever its time or length.
                         <span
