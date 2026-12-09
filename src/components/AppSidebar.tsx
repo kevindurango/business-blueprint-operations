@@ -1,18 +1,32 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
-  CalendarDays,
+  BadgeCheck,
+  Briefcase,
+  CalendarClock,
+  CalendarRange,
+  FolderKanban,
   KeyRound,
+  LayoutDashboard,
   LogIn,
   LogOut,
+  MapPin,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Scale,
+  UserRound,
+  Users,
+  UsersRound,
+  Workflow,
+  ListChecks,
+  type LucideIcon,
 } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
+import { Avatar } from "@/components/cc/bits";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
@@ -120,37 +134,42 @@ export function SidebarLayout({
 }) {
   const [open, setOpen] = useState(false);
   if (!on) return <>{children}</>;
-  const nav = (
-    <SidebarNav calendar={calendar} cc={cc} onHide={onHide} onPick={() => setOpen(false)} />
+  const nav = (inSheet: boolean) => (
+    <SidebarNav
+      calendar={calendar}
+      cc={cc}
+      onHide={onHide}
+      onPick={() => setOpen(false)}
+      inSheet={inSheet}
+    />
   );
   return (
-    <div className="lg:pl-64">
+    <div className="lg:pl-[248px]">
       <aside
         aria-label="Sidebar"
-        className="bb-sidebar fixed inset-y-0 left-0 z-40 hidden w-64 flex-col lg:flex"
+        className="bb-sidebar fixed inset-y-0 left-0 z-40 hidden w-[248px] flex-col lg:flex"
       >
-        {nav}
+        {nav(false)}
       </aside>
       {/* Phones and tablets: a slim bar with a menu button */}
-      <div className="bb-sidebar sticky top-0 z-40 flex items-center gap-3 px-4 py-2.5 lg:hidden">
+      <div className="bb-sidebar-bar sticky top-0 z-40 flex items-center gap-2 px-3 py-2 lg:hidden">
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="grid size-9 place-items-center rounded-full text-white hover:bg-white/10"
+          className="grid size-9 place-items-center rounded-lg text-[#00254c] hover:bg-[#EEF3F8]"
           aria-label="Open menu"
         >
           <Menu className="size-5" />
         </button>
-        <img
-          src="/bb-logo.png"
-          alt="Business Blueprint"
-          className="h-5 w-auto brightness-0 invert"
-        />
+        <img src="/bb-logo.png" alt="Business Blueprint" className="h-5 w-auto" />
       </div>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="left" className="bb-sidebar w-72 border-0 p-0 text-white">
+        <SheetContent
+          side="left"
+          className="bb-sidebar w-[272px] max-w-[85vw] border-0 p-0 [&>button]:hidden"
+        >
           <SheetTitle className="sr-only">Menu</SheetTitle>
-          {nav}
+          {nav(true)}
         </SheetContent>
       </Sheet>
       {children}
@@ -158,16 +177,27 @@ export function SidebarLayout({
   );
 }
 
+const VIEW_ICON: Record<CalendarView, LucideIcon> = {
+  master: CalendarRange,
+  operations: Briefcase,
+  members: Users,
+  aus: MapPin,
+  nz: MapPin,
+  team: UsersRound,
+};
+
 function SidebarNav({
   calendar,
   cc,
   onHide,
   onPick,
+  inSheet,
 }: {
   calendar?: CalendarSide;
   cc?: CcSide;
   onHide: () => void;
   onPick: () => void;
+  inSheet: boolean;
 }) {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -205,47 +235,52 @@ function SidebarNav({
     void navigate({ to: "/command" });
   };
 
-  const onCc = !!cc;
   const ccActive = (patch: CcPatch) =>
-    onCc &&
+    !!cc &&
     (patch.mode ?? "admin") === cc.mode &&
     (patch.tab === undefined || patch.tab === cc.tab) &&
     (patch.teamTab === undefined || patch.teamTab === cc.teamTab);
 
-  const adminItems: [string, CcPatch, number?][] = [
-    ["Team overview", { mode: "admin", tab: "overview" }],
-    ["People", { mode: "admin", tab: "people" }],
-    ["Projects", { mode: "admin", tab: "projects" }],
-    ["Future work", { mode: "admin", tab: "future" }, cc?.futureCount],
-    ["Workload & delegate", { mode: "admin", tab: "workload" }],
-    ["Team view", { mode: "team", teamTab: "mine", previewId: null }],
+  const adminItems: [string, LucideIcon, CcPatch, number?][] = [
+    ["Team overview", LayoutDashboard, { mode: "admin", tab: "overview" }],
+    ["People", Users, { mode: "admin", tab: "people" }],
+    ["Projects", FolderKanban, { mode: "admin", tab: "projects" }],
+    ["Future work", CalendarClock, { mode: "admin", tab: "future" }, cc?.futureCount],
+    ["Workload & delegate", Scale, { mode: "admin", tab: "workload" }],
+    ["Team view", UserRound, { mode: "team", teamTab: "mine", previewId: null }],
   ];
-  const setupItems: [string, CcPatch][] = [
-    ["Events & workflows", { mode: "admin", tab: "events" }],
-    ["Team list", { mode: "admin", tab: "team-list" }],
-    ["Roles", { mode: "admin", tab: "roles" }],
+  const setupItems: [string, LucideIcon, CcPatch][] = [
+    ["Events & workflows", Workflow, { mode: "admin", tab: "events" }],
+    ["Team list", ListChecks, { mode: "admin", tab: "team-list" }],
+    ["Roles", BadgeCheck, { mode: "admin", tab: "roles" }],
   ];
-  const teamItems: [string, CcPatch][] = [
-    ["My work", { mode: "team", teamTab: "mine" }],
-    ["My projects", { mode: "team", teamTab: "team" }],
+  const teamItems: [string, LucideIcon, CcPatch][] = [
+    ["My work", UserRound, { mode: "team", teamTab: "mine" }],
+    ["My projects", FolderKanban, { mode: "team", teamTab: "team" }],
   ];
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between gap-2 px-5 pb-4 pt-5">
+      <div className="flex h-16 shrink-0 items-center justify-between gap-2 pl-5 pr-3">
         <Link to="/" onClick={onPick} aria-label="Business Blueprint calendar">
-          <img
-            src="/bb-logo.png"
-            alt="Business Blueprint"
-            className="h-6 w-auto brightness-0 invert"
-          />
+          <img src="/bb-logo.png" alt="Business Blueprint" className="h-[22px] w-auto" />
         </Link>
+        <button
+          type="button"
+          onClick={inSheet ? onPick : onHide}
+          title={inSheet ? "Close menu" : "Hide sidebar"}
+          aria-label={inSheet ? "Close menu" : "Hide sidebar"}
+          className="grid size-8 place-items-center rounded-lg text-[#7A8CA3] transition-colors hover:bg-[#EEF3F8] hover:text-[#00254c]"
+        >
+          <PanelLeftClose className="size-[18px]" />
+        </button>
       </div>
-      <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" aria-label="Main">
-        <Group label="Calendar" icon={<CalendarDays className="size-3.5" />}>
+      <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-4 pt-1" aria-label="Main">
+        <Group label="Calendar">
           {CALENDAR_VIEWS.map((v) => (
             <Item
               key={v.id}
+              icon={VIEW_ICON[v.id]}
               active={!!calendar && calendar.view === v.id}
               onClick={() => pickView(v.id)}
               count={v.id === "team" ? calendar?.pending : undefined}
@@ -257,128 +292,127 @@ function SidebarNav({
         </Group>
         {user && ccAdmin !== null && (
           <Group label="Command Centre">
-            {ccAdmin
-              ? adminItems.map(([label, patch, count]) => (
-                  <Item
-                    key={label}
-                    active={ccActive(patch)}
-                    onClick={() => pickCc(patch)}
-                    count={count}
-                  >
-                    {label}
-                  </Item>
-                ))
-              : teamItems.map(([label, patch]) => (
-                  <Item key={label} active={ccActive(patch)} onClick={() => pickCc(patch)}>
-                    {label}
-                  </Item>
-                ))}
+            {(ccAdmin ? adminItems : teamItems).map(([label, icon, patch, count]) => (
+              <Item
+                key={label}
+                icon={icon}
+                active={ccActive(patch)}
+                onClick={() => pickCc(patch)}
+                count={count}
+              >
+                {label}
+              </Item>
+            ))}
           </Group>
         )}
         {user && ccAdmin && (
           <Group label="Setup">
-            {setupItems.map(([label, patch]) => (
-              <Item key={label} active={ccActive(patch)} onClick={() => pickCc(patch)} small>
+            {setupItems.map(([label, icon, patch]) => (
+              <Item key={label} icon={icon} active={ccActive(patch)} onClick={() => pickCc(patch)}>
                 {label}
               </Item>
             ))}
           </Group>
         )}
       </nav>
-      <div className="border-t border-white/10 px-3 py-3">
-        {user?.email && (
-          <p className="truncate px-3 pb-2 text-xs text-[#8fb6d8]" title={user.email}>
-            {user.email}
-          </p>
-        )}
-        {user?.email && (
-          <ChangePasswordDialog
-            email={user.email}
-            trigger={
-              <FooterButton>
-                <KeyRound className="size-4" /> Change password
-              </FooterButton>
-            }
-          />
-        )}
-        {user ? (
-          <FooterButton
-            onClick={async () => {
-              await supabase.auth.signOut();
-              toast("Signed out");
-            }}
-          >
-            <LogOut className="size-4" /> Sign out
-          </FooterButton>
+      <div className="shrink-0 border-t border-[#E7ECF2] p-3">
+        {user?.email ? (
+          <div className="flex items-center gap-2.5 rounded-xl px-2 py-1.5">
+            <Avatar name={user.email.split("@")[0].replace(/[._-]+/g, " ")} size={30} />
+            <span
+              className="min-w-0 flex-1 truncate text-[13px] font-medium text-[#33475F]"
+              title={user.email}
+            >
+              {user.email}
+            </span>
+            <ChangePasswordDialog
+              email={user.email}
+              trigger={
+                <IconButton label="Change password">
+                  <KeyRound className="size-4" />
+                </IconButton>
+              }
+            />
+            <IconButton
+              label="Sign out"
+              onClick={async () => {
+                await supabase.auth.signOut();
+                toast("Signed out");
+              }}
+            >
+              <LogOut className="size-4" />
+            </IconButton>
+          </div>
         ) : (
-          <FooterButton onClick={() => void navigate({ to: "/auth" })}>
+          <button
+            type="button"
+            onClick={() => void navigate({ to: "/auth" })}
+            className="flex h-9 w-full items-center justify-center gap-2 rounded-full bg-[linear-gradient(90deg,#0077c1,#00bddd)] text-sm font-semibold text-white shadow-sm hover:opacity-95"
+          >
             <LogIn className="size-4" /> Team sign in
-          </FooterButton>
+          </button>
         )}
-        <FooterButton onClick={onHide}>
-          <PanelLeftClose className="size-4" /> Hide sidebar
-        </FooterButton>
       </div>
     </div>
   );
 }
 
-function Group({
-  label,
-  icon,
-  children,
-}: {
-  label: string;
-  icon?: ReactNode;
-  children: ReactNode;
-}) {
+function Group({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="mt-4 first:mt-0">
-      <p className="flex items-center gap-1.5 px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8fb6d8]">
-        {icon}
+    <div className="mt-5 first:mt-1">
+      <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A9BB0]">
         {label}
       </p>
-      <ul className="space-y-0.5">{children}</ul>
+      <ul className="space-y-px">{children}</ul>
     </div>
   );
 }
 
 function Item({
+  icon: Icon,
   active,
   onClick,
   count,
   alert,
-  small,
   children,
 }: {
+  icon: LucideIcon;
   active: boolean;
   onClick: () => void;
   count?: number;
   /** Show the count as a red alert badge. */
   alert?: boolean;
-  small?: boolean;
   children: ReactNode;
 }) {
   return (
-    <li>
+    <li className="relative">
+      {active && (
+        <span
+          aria-hidden
+          className="absolute -left-3 top-1.5 h-6 w-[3px] rounded-r-full bg-[#0077c1]"
+        />
+      )}
       <button
         type="button"
         onClick={onClick}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left font-medium transition-colors",
-          small ? "text-[13px]" : "text-sm",
+          "flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-left text-[14px] transition-colors",
           active
-            ? "bg-white text-[var(--bb-navy,#00254c)] shadow-sm"
-            : "text-[#cfe3f3] hover:bg-white/10 hover:text-white",
+            ? "bg-[#E8F3FB] font-semibold text-[#00254c]"
+            : "font-medium text-[#3D5068] hover:bg-[#F1F5F9] hover:text-[#00254c]",
         )}
       >
-        <span className="truncate">{children}</span>
+        <Icon
+          className={cn("size-[17px] shrink-0", active ? "text-[#0077c1]" : "text-[#8A9BB0]")}
+          strokeWidth={active ? 2.25 : 2}
+        />
+        <span className="min-w-0 flex-1 truncate">{children}</span>
         {count ? (
           <span
             className={cn(
-              "rounded-full px-1.5 text-xs font-semibold",
-              alert ? "bg-[#f15b43] text-white" : active ? "bg-[#00254c]/10" : "bg-white/15",
+              "min-w-5 rounded-full px-1.5 text-center text-[11px] font-semibold leading-5",
+              alert ? "bg-[#f15b43] text-white" : "bg-[#EEF2F7] text-[#4B5D73]",
             )}
           >
             {count}
@@ -389,14 +423,17 @@ function Item({
   );
 }
 
-const FooterButton = ({
+const IconButton = ({
+  label,
   children,
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { children: ReactNode }) => (
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string; children: ReactNode }) => (
   <button
     type="button"
+    title={label}
+    aria-label={label}
     {...props}
-    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-[#cfe3f3] transition-colors hover:bg-white/10 hover:text-white"
+    className="grid size-8 shrink-0 place-items-center rounded-lg text-[#7A8CA3] transition-colors hover:bg-[#EEF3F8] hover:text-[#00254c]"
   >
     {children}
   </button>
