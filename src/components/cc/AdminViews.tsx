@@ -19,6 +19,8 @@ import {
   fieldClass,
 } from "./bits";
 import { HeroKpi, PageHero } from "./Hero";
+import { RepeatField } from "./Recurring";
+import { saveRecurring, type Cadence } from "@/lib/cc/recurring";
 import { useCc, useRun } from "./context";
 import { TaskGroups, TaskList, TaskRow } from "./TaskRow";
 import { EventChanges } from "./EventChanges";
@@ -787,6 +789,7 @@ function DelegateForm() {
     priority: "normal",
     due: "",
     projectId: "",
+    repeat: "none",
   };
   const [f, setF] = useState(blank);
   const helper = useMemo(() => {
@@ -809,6 +812,25 @@ function DelegateForm() {
         if (!f.personId) return toast.error("Choose who it's for");
         const pr = m.project(f.projectId);
         const p = m.person(f.personId)!;
+        if (f.repeat !== "none") {
+          if (!f.due) return toast.error("Choose the first due date for a repeating task");
+          void run(
+            () =>
+              saveRecurring(actor, null, {
+                title: f.title.trim().slice(0, 250),
+                description: f.description.slice(0, 4000),
+                person_id: f.personId,
+                role_id: null,
+                priority: f.priority as Task["priority"],
+                cadence: f.repeat as Cadence,
+                anchor: f.due,
+                lead_days: 0,
+                project_id: pr?.id ?? null,
+              }),
+            `Repeating task set up for ${p.name}`,
+          ).then((ok) => ok && setF(blank));
+          return;
+        }
         void run(
           () =>
             act.createTask(
@@ -893,6 +915,7 @@ function DelegateForm() {
           onChange={(e) => setF({ ...f, due: e.target.value })}
         />
       </div>
+      <RepeatField id="dg-repeat" value={f.repeat} onChange={(repeat) => setF({ ...f, repeat })} />
       <div>
         <Label htmlFor="dg-proj">Project</Label>
         <select

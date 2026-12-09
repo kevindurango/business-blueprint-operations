@@ -510,9 +510,11 @@ export function AddEventDialog({
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">Doesn't repeat</SelectItem>
+                        <SelectItem value="daily">Daily</SelectItem>
                         <SelectItem value="weekly">Weekly</SelectItem>
-                        <SelectItem value="fortnightly">Every 2 weeks</SelectItem>
+                        <SelectItem value="fortnightly">Biweekly (every 2 weeks)</SelectItem>
                         <SelectItem value="monthly">{monthlyLabel(form.startDate)}</SelectItem>
+                        <SelectItem value="annual">Annually</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

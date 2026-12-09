@@ -124,7 +124,7 @@ export const timeZoneOf = (time?: string): TimeZoneLabel => {
 
 // ----- Repeating events -----
 
-export type Repeat = "none" | "weekly" | "fortnightly" | "monthly";
+export type Repeat = "none" | "daily" | "weekly" | "fortnightly" | "monthly" | "annual";
 
 const toUtc = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -142,6 +142,13 @@ function nthWeekdayOfMonth(start: string, monthsAhead: number): string | null {
   return result.getUTCMonth() === first.getUTCMonth() ? iso(result.getTime()) : null; // no 5th weekday that month
 }
 
+/** The same date `yearsAhead` years on (29 February only falls in leap years). */
+function sameDateYearsAhead(start: string, yearsAhead: number): string | null {
+  const y = +start.slice(0, 4) + yearsAhead;
+  const d = `${y}${start.slice(4)}`;
+  return iso(toUtc(d)) === d ? d : null;
+}
+
 export const MAX_REPEATS = 60;
 
 /** Start dates for a repeating event, from `start` up to and including `until`. */
@@ -150,11 +157,15 @@ export function repeatDates(start: string, repeat: Repeat, until: string): strin
   const out: string[] = [];
   for (let i = 0; out.length < MAX_REPEATS; i++) {
     const d =
-      repeat === "weekly"
-        ? addDays(start, 7 * i)
-        : repeat === "fortnightly"
-          ? addDays(start, 14 * i)
-          : nthWeekdayOfMonth(start, i);
+      repeat === "daily"
+        ? addDays(start, i)
+        : repeat === "weekly"
+          ? addDays(start, 7 * i)
+          : repeat === "fortnightly"
+            ? addDays(start, 14 * i)
+            : repeat === "annual"
+              ? sameDateYearsAhead(start, i)
+              : nthWeekdayOfMonth(start, i);
     if (d === null) {
       if (i > 24) break;
       continue;

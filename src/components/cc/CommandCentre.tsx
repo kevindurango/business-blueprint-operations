@@ -16,6 +16,7 @@ import { ProjectsView } from "./Projects";
 import { EventsView } from "./Events";
 import { TeamList } from "./TeamList";
 import { RolesView } from "./Roles";
+import { RecurringView } from "./Recurring";
 import { TeamView } from "./TeamView";
 import {
   SidebarLayout,
@@ -43,7 +44,7 @@ function loadNav(): Nav {
   }
 }
 
-const SETUP_TABS = new Set<AdminTab>(["events", "team-list", "roles"]);
+const SETUP_TABS = new Set<AdminTab>(["events", "recurring", "team-list", "roles"]);
 const FIRST_SETUP_TAB: AdminTab = "events";
 
 export function CommandCentre() {
@@ -135,6 +136,7 @@ export function CommandCentre() {
     ["future", "Future work", model.scheduledTasks().length],
     ["workload", "Workload & delegate"],
     ["events", "Events & workflows"],
+    ["recurring", "Repeating tasks"],
     ["team-list", "Team list"],
     ["roles", "Roles"],
   ];
@@ -237,6 +239,7 @@ export function CommandCentre() {
             {nav.tab === "future" && <FutureWork />}
             {nav.tab === "workload" && <Workload />}
             {nav.tab === "team-list" && <TeamList />}
+            {nav.tab === "recurring" && <RecurringView />}
             {nav.tab === "roles" && <RolesView />}
             <BulkBar />
             {/* room so the selection bar never covers the last rows */}

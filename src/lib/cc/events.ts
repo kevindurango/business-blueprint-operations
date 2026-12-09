@@ -13,7 +13,8 @@ const db = supabase as unknown as SupabaseClient;
 // ----- Event reference (imported from the Command Centre: mgmt/eventref) -----
 
 export interface WhenRule {
-  k: "before" | "day" | "after" | "first" | "month1" | "prev26" | "q4prev";
+  /** "tbc": no rule; an admin sets the date (steps then just unlock in order). */
+  k: "before" | "day" | "after" | "first" | "month1" | "prev26" | "q4prev" | "tbc";
   d?: number;
 }
 export interface WfStep {
@@ -134,6 +135,8 @@ export interface CalEvent {
 const CATEGORY_TYPE: Record<string, string> = {
   deepdive: "dd",
   workshop: "ww",
+  marketingmonday: "mm",
+  funwithai: "fwai",
   dale: "dale",
   ai: "aim",
   fasttrack: "ft",
@@ -161,6 +164,8 @@ const CATEGORY_TYPE: Record<string, string> = {
  *  In-person conferences are multi-day events made of Masterclass / Business Blueprint / Round Table days. */
 export function typeOfEvent(ev: CalEvent, settings: EventSettings): string | null {
   if (settings.eventTypes[ev.key]) return settings.eventTypes[ev.key];
+  // Balesin trips (Fast Track, Elite, Masters) share the Balesin workflow, whatever calendar colour they use.
+  if (/\bbalesin\b/i.test(ev.title)) return "balesin";
   // In-person NZ sales events are tour days; the online ones aren't.
   if (ev.category === "nzevents" && !/\bonline\b/i.test(`${ev.location} ${ev.title}`))
     return "nztour";
@@ -468,8 +473,10 @@ export function proposal(
       .filter((e) => typeOfEvent(e, settings) === typeId && e.start.slice(0, 7) === ym)
       .sort((a, b) => a.start.localeCompare(b.start));
     if (!sessions.length) sessions = [ev];
-    key = `ww-month-${ym}`;
-    name = `${wf.label.replace(/ \(monthly\)$/, "")} · ${monthName(ym)}`;
+    // Workshop Wednesday keeps its original key; other monthly workflows are keyed by event type,
+    // since one workflow can serve several types (Marketing Monday and Fun with AI Friday).
+    key = wfId === "ww" ? `ww-month-${ym}` : `${typeId}-month-${ym}`;
+    name = `${wfId === "ww" ? wf.label.replace(/ \(monthly\)$/, "") : (etype?.label ?? wf.label)} · ${monthName(ym)}`;
   } else if (wf.group === "tour") {
     sessions = tourOf(calendar, settings, typeId, ev);
     const a = sessions[0].start;
@@ -600,7 +607,7 @@ export function eventChange(
 ): EventChange | null {
   if (
     !pr.event?.key ||
-    pr.event.key.startsWith("ww-month-") ||
+    /-month-\d{4}-\d{2}$/.test(pr.event.key) ||
     pr.event.key.startsWith("nztour-") ||
     pr.event.key.startsWith("removed:")
   )

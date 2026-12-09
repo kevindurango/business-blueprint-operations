@@ -70,6 +70,9 @@ export interface FollowUp {
 
 export interface Task {
   id: string;
+  /** Set on tasks created by a repeating task (and the date it's for). */
+  recurring_id?: string | null;
+  recurring_on?: string | null;
   title: string;
   description: string;
   person_id: string | null;

@@ -50,6 +50,8 @@ async function loadAll(): Promise<CcLoad | null> {
   const isAdmin = Boolean(admin.data);
   const myPersonId = (me.data as string | null) ?? null;
   if (!isAdmin && !myPersonId) return null; // signed in, but not on the team list
+  // Top up repeating tasks before reading tasks (does nothing until the repeating-tasks migration has run).
+  await db.rpc("cc_generate_recurring");
   const [
     people,
     projects,

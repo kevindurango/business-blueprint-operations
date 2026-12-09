@@ -14,6 +14,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Repeat,
   Scale,
   UserRound,
   Users,
@@ -68,7 +69,15 @@ export function useSidebarPref(): [boolean, (on: boolean) => void] {
 }
 
 export type CcTab =
-  "overview" | "people" | "projects" | "future" | "workload" | "events" | "team-list" | "roles";
+  | "overview"
+  | "people"
+  | "projects"
+  | "future"
+  | "workload"
+  | "events"
+  | "team-list"
+  | "roles"
+  | "recurring";
 export interface CcPatch {
   mode?: "admin" | "team";
   tab?: CcTab;
@@ -251,6 +260,7 @@ function SidebarNav({
   ];
   const setupItems: [string, LucideIcon, CcPatch][] = [
     ["Events & workflows", Workflow, { mode: "admin", tab: "events" }],
+    ["Repeating tasks", Repeat, { mode: "admin", tab: "recurring" }],
     ["Team list", ListChecks, { mode: "admin", tab: "team-list" }],
     ["Roles", BadgeCheck, { mode: "admin", tab: "roles" }],
   ];

@@ -11,6 +11,8 @@ import { Card, CountBadge, Empty, Label, Section, StatusBar, StatusPill, fieldCl
 import { useCc, useRun } from "./context";
 import { TaskList } from "./TaskRow";
 import { GateList } from "./Steps";
+import { RepeatField } from "./Recurring";
+import { saveRecurring, type Cadence } from "@/lib/cc/recurring";
 import { PageHero } from "./Hero";
 
 export function TeamView() {
@@ -438,6 +440,7 @@ function NewTaskForm({ p, onDone }: { p: Person; onDone: () => void }) {
     priority: "normal",
     projectId: "",
     milestoneId: "",
+    repeat: "none",
   });
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch });
   const standardMs = m.milestones
@@ -456,6 +459,26 @@ function NewTaskForm({ p, onDone }: { p: Person; onDone: () => void }) {
       onSubmit={(e) => {
         e.preventDefault();
         if (!f.title.trim()) return toast.error("Give the task a title");
+        if (actor.isAdmin && f.repeat !== "none") {
+          if (!f.due) return toast.error("Choose the first due date for a repeating task");
+          const ms = m.milestone(f.milestoneId);
+          void run(
+            () =>
+              saveRecurring(actor, null, {
+                title: f.title.trim().slice(0, 250),
+                description: f.description.slice(0, 4000),
+                person_id: p.id,
+                role_id: null,
+                priority: f.priority as Task["priority"],
+                cadence: f.repeat as Cadence,
+                anchor: f.due,
+                lead_days: 0,
+                project_id: ms?.project_id ?? (f.projectId || null),
+              }),
+            "Repeating task set up",
+          ).then((ok) => ok && onDone());
+          return;
+        }
         if (actor.isAdmin) {
           const ms = m.milestone(f.milestoneId);
           void run(
@@ -523,6 +546,9 @@ function NewTaskForm({ p, onDone }: { p: Person; onDone: () => void }) {
           onChange={(e) => set({ due: e.target.value })}
         />
       </div>
+      {actor.isAdmin && (
+        <RepeatField id="nt-repeat" value={f.repeat} onChange={(repeat) => set({ repeat })} />
+      )}
       <div>
         <Label htmlFor="nt-prio">Priority</Label>
         <select
