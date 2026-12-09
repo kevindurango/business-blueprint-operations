@@ -71,6 +71,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { LogOut, Lock } from "lucide-react";
 
 import { toast } from "sonner";
+import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import {
   Dialog,
   DialogContent,
@@ -680,6 +681,7 @@ export function CalendarDashboard() {
               <Link to="/command">Command Centre</Link>
             </Button>
           )}
+          {user?.email && <ChangePasswordDialog email={user.email} />}
           {user ? (
             <Button
               variant="outline"
