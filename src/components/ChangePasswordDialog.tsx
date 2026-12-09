@@ -19,7 +19,14 @@ const MIN_LENGTH = 8;
 
 /** Lets a signed-in person replace their password. The current password is checked first,
  *  so someone using an unattended signed-in browser can't change it. */
-export function ChangePasswordDialog({ email }: { email: string }) {
+export function ChangePasswordDialog({
+  email,
+  trigger,
+}: {
+  email: string;
+  /** Custom button to open the dialog (defaults to an outline pill). */
+  trigger?: React.ReactElement;
+}) {
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -64,9 +71,11 @@ export function ChangePasswordDialog({ email }: { email: string }) {
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="rounded-full">
-          <KeyRound className="size-4" /> Change password
-        </Button>
+        {trigger ?? (
+          <Button variant="outline" size="sm" className="rounded-full">
+            <KeyRound className="size-4" /> Change password
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>

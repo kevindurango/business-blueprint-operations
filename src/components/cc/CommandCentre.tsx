@@ -17,6 +17,12 @@ import { EventsView } from "./Events";
 import { TeamList } from "./TeamList";
 import { RolesView } from "./Roles";
 import { TeamView } from "./TeamView";
+import {
+  SidebarLayout,
+  SidebarToggle,
+  useSidebarPref,
+  type CcPatch,
+} from "@/components/AppSidebar";
 
 const NAV_KEY = "cc.nav";
 const DEFAULT_NAV: Nav = {
@@ -46,6 +52,8 @@ export function CommandCentre() {
   const query = useCcData(signedIn);
   const refresh = useRefresh();
   const [nav, setNav] = useState<Nav>(DEFAULT_NAV);
+  const [sidebarOn, setSidebarOn] = useSidebarPref();
+  const sidebar = { on: sidebarOn, set: setSidebarOn };
   useEffect(() => setNav(loadNav()), []);
   const go = useCallback((patch: Partial<Nav>) => {
     setNav((n) => {
@@ -68,13 +76,13 @@ export function CommandCentre() {
 
   if (auth.loading || (signedIn && query.isLoading))
     return (
-      <Shell>
+      <Shell sidebar={sidebar}>
         <LoadingPage />
       </Shell>
     );
   if (!signedIn) {
     return (
-      <Shell>
+      <Shell sidebar={sidebar}>
         <div className="mx-auto mt-10 max-w-md rounded-lg border border-border bg-card p-8 text-center shadow-sm">
           <h2 className="font-display text-xl font-semibold">Your worklist</h2>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -94,7 +102,7 @@ export function CommandCentre() {
   }
   if (query.isError)
     return (
-      <Shell>
+      <Shell sidebar={sidebar}>
         <Empty>
           Couldn't load the Command Centre ({(query.error as Error).message}). Reload to try again.
         </Empty>
@@ -102,7 +110,7 @@ export function CommandCentre() {
     );
   if (!data || !model) {
     return (
-      <Shell>
+      <Shell sidebar={sidebar}>
         <Empty>
           You're signed in as {auth.user?.email}, but that email isn't linked to anyone on the
           Command Centre team list yet. Ask an admin to add it, then reload.
@@ -172,12 +180,21 @@ export function CommandCentre() {
   return (
     <CcProvider value={{ m: model, actor, nav: { ...nav, mode }, go, refresh }}>
       <Shell
-        tabs={mode === "admin" ? sectionTabs : undefined}
+        sidebar={sidebar}
+        cc={{
+          mode,
+          tab: nav.tab,
+          teamTab: nav.teamTab,
+          isAdmin: data.isAdmin,
+          futureCount: model.scheduledTasks().length,
+          go: (patch: CcPatch) => go(patch),
+        }}
+        tabs={mode === "admin" && !sidebarOn ? sectionTabs : undefined}
         note={`Signed in as ${actor.byLabel}.${data.isAdmin ? " Restricted projects and management notes are visible to admins only." : ""}`}
         right={
           <>
             <SearchButton />
-            {data.isAdmin && (
+            {data.isAdmin && !sidebarOn && (
               <div className="flex items-center gap-0.5 rounded-full border border-white/20 bg-white/5 p-1">
                 {(
                   [
@@ -238,7 +255,11 @@ function Shell({
   right,
   tabs,
   note,
+  sidebar,
+  cc,
 }: {
+  sidebar: { on: boolean; set: (on: boolean) => void };
+  cc?: React.ComponentProps<typeof SidebarLayout>["cc"];
   children: React.ReactNode;
   right?: React.ReactNode;
   tabs?: React.ReactNode;
@@ -247,39 +268,48 @@ function Shell({
 }) {
   const [slot, setSlot] = useHeroSlot();
   return (
-    <div className="cc-brand min-h-screen bg-[#F3F6FA] [--radius:0.5rem]">
-      {/* Navy→blue band (style guide gradient) with the header, tabs and the page's title area */}
-      <div className="cc-hero relative overflow-hidden text-white">
-        <div className="relative mx-auto w-full max-w-[1400px] px-4 pb-20 sm:px-6">
-          <header className="flex flex-wrap items-center justify-between gap-3 py-4">
-            <div className="flex items-center gap-3">
-              <img
-                src="/bb-logo.png"
-                alt="Business Blueprint"
-                className="h-6 w-auto brightness-0 invert"
-              />
-              <span className="font-display text-lg font-medium tracking-tight text-[#cfe3f3]">
-                · Command Centre
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {right}
-              <Link
-                to="/"
-                className="inline-flex h-8 items-center rounded-full border border-white/20 px-3 text-[13px] font-semibold text-[#cfe3f3] hover:bg-white/10 hover:text-white"
-              >
-                Calendar
-              </Link>
-            </div>
-          </header>
-          {tabs}
-          {note && <p className="mt-2 text-xs text-[#8fb6d8]">{note}</p>}
-          <div ref={setSlot} />
+    <SidebarLayout on={sidebar.on} onHide={() => sidebar.set(false)} cc={cc}>
+      <div className="cc-brand min-h-screen bg-[#F3F6FA] [--radius:0.5rem]">
+        {/* Navy→blue band (style guide gradient) with the header, tabs and the page's title area */}
+        <div className="cc-hero relative overflow-hidden text-white">
+          <div className="relative mx-auto w-full max-w-[1400px] px-4 pb-20 sm:px-6">
+            <header className="flex flex-wrap items-center justify-between gap-3 py-4">
+              <div className="flex items-center gap-3">
+                {!sidebar.on && (
+                  <img
+                    src="/bb-logo.png"
+                    alt="Business Blueprint"
+                    className="h-6 w-auto brightness-0 invert"
+                  />
+                )}
+                <span className="font-display text-lg font-medium tracking-tight text-[#cfe3f3]">
+                  {sidebar.on ? "Command Centre" : "· Command Centre"}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {right}
+                {!sidebar.on && (
+                  <>
+                    <SidebarToggle tone="dark" onClick={() => sidebar.set(true)} />
+                    <Link
+                      to="/"
+                      className="inline-flex h-8 items-center rounded-full border border-white/20 px-3 text-[13px] font-semibold text-[#cfe3f3] hover:bg-white/10 hover:text-white"
+                    >
+                      Calendar
+                    </Link>
+                  </>
+                )}
+              </div>
+            </header>
+            {tabs}
+            {note && <p className="mt-2 text-xs text-[#8fb6d8]">{note}</p>}
+            <div ref={setSlot} />
+          </div>
         </div>
+        <main className="relative mx-auto -mt-14 w-full max-w-[1400px] px-4 pb-10 sm:px-6">
+          <HeroSlotProvider el={slot}>{children}</HeroSlotProvider>
+        </main>
       </div>
-      <main className="relative mx-auto -mt-14 w-full max-w-[1400px] px-4 pb-10 sm:px-6">
-        <HeroSlotProvider el={slot}>{children}</HeroSlotProvider>
-      </main>
-    </div>
+    </SidebarLayout>
   );
 }

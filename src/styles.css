@@ -330,3 +330,8 @@ html:not(.dark) .cc-brand {
 .office-closed { background: #6b6b6b; color: #fff; }
 .office-closed-half { background-image: linear-gradient(to bottom, transparent 50%, #6b6b6b 50%); }
 .office-closed-half .font-display { color: #fff; }
+/* Shared sidebar (calendar and Command Centre): brand navy, a little lighter towards the bottom */
+.bb-sidebar { background: linear-gradient(180deg, #00254c 0%, #002f5f 100%); color: #fff; }
+/* The sidebar shows the logo, so the page's own logo is hidden on screen (kept in PDF exports) */
+.screen-hide-for-sidebar { display: none; }
+.calendar-pdf-export .screen-hide-for-sidebar { display: block; }

@@ -72,6 +72,7 @@ import { LogOut, Lock } from "lucide-react";
 
 import { toast } from "sonner";
 import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
+import { CAL_VIEW_KEY, SidebarLayout, SidebarToggle, useSidebarPref } from "@/components/AppSidebar";
 import {
   Dialog,
   DialogContent,
@@ -123,6 +124,7 @@ function initialCursor() {
 
 export function CalendarDashboard() {
   const [calendarView, setCalendarView] = useState<CalendarView>("master");
+  const [sidebarOn, setSidebarOn] = useSidebarPref();
   const [teamEntry, setTeamEntry] = useState<{ date: string; event: CalendarEvent | null } | null>(null);
   const [notificationVersion, setNotificationVersion] = useState(0);
   const [cursor, setCursor] = useState(initialCursor);
@@ -487,6 +489,30 @@ export function CalendarDashboard() {
 
 
 
+  const changeView = (value: CalendarView) => {
+    setCalendarView(value);
+    setSelectedDay(null);
+    setSelectedEvent(null);
+    if (value === "team") setView("month");
+    try {
+      localStorage.setItem(CAL_VIEW_KEY, value);
+    } catch {
+      /* not remembered in a private window */
+    }
+  };
+  // Open on the view picked last time (or from the sidebar on the Command Centre).
+  useEffect(() => {
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(CAL_VIEW_KEY);
+    } catch {
+      /* ignore */
+    }
+    if (saved && saved !== "master" && CALENDAR_VIEWS.some((v) => v.id === saved)) {
+      setCalendarView(saved as CalendarView);
+      if (saved === "team") setView("month");
+    }
+  }, []);
   const goToMonth = (d: Date) => {
     setCursor(startOfMonth(d));
     setView("month");
@@ -503,11 +529,16 @@ export function CalendarDashboard() {
 
 
   return (
+    <SidebarLayout
+      on={sidebarOn}
+      onHide={() => setSidebarOn(false)}
+      calendar={{ view: calendarView, onView: changeView, pending: canReviewLeave ? pendingLeave.length : 0 }}
+    >
     <div className="mx-auto w-full max-w-[1800px] px-3 py-6 sm:px-6 sm:py-10">
       <div ref={exportRef} className="bg-background">
       <header className="grid grid-cols-1 items-center gap-3 lg:grid-cols-[1fr_auto_1fr]">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <img src={bbLogo.url} alt="Business Blueprint" className="h-7 w-auto" />
+          <img src={bbLogo.url} alt="Business Blueprint" className={`h-7 w-auto ${sidebarOn ? "screen-hide-for-sidebar" : ""}`} />
           <div className={`flex flex-wrap items-center gap-2 ${PDF_HIDE_CLASS}`}>
             <Select
               value={String(cursor.getFullYear())}
@@ -550,8 +581,9 @@ export function CalendarDashboard() {
         <h1 className="screen-only sr-only text-center font-display text-3xl font-semibold tracking-tight lg:not-sr-only">{selectedViewName}</h1>
         <div className="pdf-export-only font-display text-3xl font-semibold">{CALENDAR_TITLE} {cursor.getFullYear()}</div>
         <div className={`flex flex-wrap items-center gap-2 lg:justify-end ${PDF_HIDE_CLASS}`}>
-        <Select value={calendarView} onValueChange={(value) => { setCalendarView(value as CalendarView); setSelectedDay(null); setSelectedEvent(null); if (value === "team") setView("month"); }}>
-          <SelectTrigger className="w-[205px]" aria-label="Calendar view"><SelectValue /></SelectTrigger>
+        {sidebarOn ? null : <SidebarToggle onClick={() => setSidebarOn(true)} />}
+        <Select value={calendarView} onValueChange={(value) => changeView(value as CalendarView)}>
+          <SelectTrigger className={`w-[205px] ${sidebarOn ? "lg:hidden" : ""}`} aria-label="Calendar view"><SelectValue /></SelectTrigger>
           <SelectContent>{CALENDAR_VIEWS.map((v) => <SelectItem key={v.id} value={v.id}>{v.label}{v.id === "team" && canReviewLeave && pendingLeave.length > 0 ? ` (${pendingLeave.length} pending)` : ""}</SelectItem>)}</SelectContent>
         </Select>
         {canReviewLeave && pendingLeave.length > 0 && <span aria-label={`${pendingLeave.length} pending leave requests`} className="rounded-full bg-destructive px-2 py-0.5 text-xs font-semibold text-destructive-foreground">{pendingLeave.length}</span>}
@@ -676,13 +708,13 @@ export function CalendarDashboard() {
             </DropdownMenuContent>
           </DropdownMenu>
 
-          {user && (
+          {!sidebarOn && user && (
             <Button asChild variant="outline" size="sm" className="rounded-full">
               <Link to="/command">Command Centre</Link>
             </Button>
           )}
-          {user?.email && <ChangePasswordDialog email={user.email} />}
-          {user ? (
+          {!sidebarOn && user?.email && <ChangePasswordDialog email={user.email} />}
+          {sidebarOn ? null : user ? (
             <Button
               variant="outline"
               size="sm"
@@ -1024,6 +1056,7 @@ export function CalendarDashboard() {
         {announcement}
       </div>
     </div>
+    </SidebarLayout>
   );
 }
 
