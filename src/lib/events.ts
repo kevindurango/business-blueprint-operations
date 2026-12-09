@@ -51,6 +51,7 @@ export const categories: EventCategory[] = [
   { id: "onebrain", label: "1Brain Launch", color: "#4C1D95", text: "light", group: "live" },
   { id: "mastersbalesin", label: "Masters Retreat Balesin", color: "#F4A261", text: "dark", group: "live" },
   { id: "adventureclub", label: "Adventure Club", color: "#0E7490", text: "light", group: "live" },
+  { id: "emergingleaders", label: "Emerging Leaders", color: "#D17CF5", text: "dark", group: "live" },
   // Travel & availability
   { id: "daletravel", label: "Dale Travel", color: "#8D6E63", text: "light", group: "travel" },
   { id: "deantravel", label: "Dean Travel", color: "#5D4037", text: "light", group: "travel" },

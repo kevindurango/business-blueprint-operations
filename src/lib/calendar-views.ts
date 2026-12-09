@@ -39,10 +39,13 @@ export const isPrincipalTravel = (event: CalendarEvent) => {
   const first = (event.personName || event.title || "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
   return PRINCIPALS.includes(first);
 };
+/** Office closed / holiday break ("Team Away" entries): a dark grey lower half of the day on the Master calendar,
+ *  like the printed planner, instead of an absence circle. */
+export const isOfficeClosed = (event: CalendarEvent) => event.category === "teamaway";
 /** Team members' approved leave and travel: an absence circle on the Master calendar. */
 export const isAbsence = (event: CalendarEvent) => {
   const kind = teamKindOf(event);
-  if (isPrincipalTravel(event)) return false;
+  if (isPrincipalTravel(event) || isOfficeClosed(event)) return false;
   return kind === "travel" || (kind === "leave" && (event.leaveStatus ?? "approved") === "approved");
 };
 export function visibleIn(event: CalendarEvent, view: CalendarView): boolean {
