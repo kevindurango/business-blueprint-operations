@@ -33,6 +33,7 @@ import {
   fieldClass,
   compactFieldClass,
 } from "./bits";
+import { PageHero } from "./Hero";
 import { useCc, useRun } from "./context";
 
 type Sub = "calendar" | "types" | "workflows" | "confirm";
@@ -58,14 +59,16 @@ export function EventsView() {
   ];
   return (
     <div>
-      <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
-        Events & workflows
-      </h1>
-      <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-        Events come straight from the calendar. Event types with a workflow can be turned into a
-        project: review the generated workflow, adjust it, then approve to create the project with
-        its milestones and dated tasks. Only admins can see this tab.
-      </p>
+      <PageHero
+        title="Events & workflows"
+        sub={
+          <span className="block max-w-3xl">
+            Events come straight from the calendar. Event types with a workflow can be turned into a
+            project: review the generated workflow, adjust it, then approve to create the project
+            with its milestones and dated tasks.
+          </span>
+        }
+      />
       <div className="mt-4 flex flex-wrap gap-1">
         {subs.map(([id, label]) => (
           <Button

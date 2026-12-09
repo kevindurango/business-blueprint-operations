@@ -8,9 +8,9 @@ import { firstName, isOpen, late, order, type Model } from "@/lib/cc/compute";
 import * as act from "@/lib/cc/data";
 import { PRIORITIES, PRIORITY_LABEL, type Task } from "@/lib/cc/types";
 import {
+  Avatar,
   Card,
   Empty,
-  Kpi,
   LOAD_BAR,
   LOAD_CLASS,
   Label,
@@ -18,12 +18,24 @@ import {
   StatusBar,
   fieldClass,
 } from "./bits";
+import { HeroKpi, PageHero } from "./Hero";
 import { useCc, useRun } from "./context";
 import { TaskGroups, TaskList, TaskRow } from "./TaskRow";
 import { EventChanges } from "./EventChanges";
 import { EventsWaiting } from "./EventsWaiting";
 
 // ---------------- Team overview ----------------
+
+const greeting = () => {
+  const h = Number(
+    new Intl.DateTimeFormat("en-AU", {
+      hour: "numeric",
+      hour12: false,
+      timeZone: "Asia/Manila",
+    }).format(new Date()),
+  );
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+};
 
 export function Overview() {
   const { m, go, actor } = useCc();
@@ -63,47 +75,46 @@ export function Overview() {
 
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {fmtDate(m.now)}
-      </p>
-      <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
-        Team overview
-      </h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {attention.length
-          ? `${plural(attention.length, "task")} need${attention.length === 1 ? "s" : ""} a look today. Start with the list below.`
-          : "Nothing blocked, overdue or due in the next two days."}
-      </p>
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
-        <Kpi label="Open tasks" value={open.length} />
-        <Kpi label="Overdue" value={overdue.length} tone="bad" />
-        {toConfirm.length > 0 && (
-          <Kpi label="Past due · needs confirmation" value={toConfirm.length} />
-        )}
-        <Kpi label="Blocked" value={blocked.length} tone="bad" />
-        <Kpi label="Due in the next 2 days" value={soon.length} />
-        <Kpi label="Done in the last 7 days" value={doneWk.length} />
-      </div>
-      {sched.length > 0 && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          {plural(sched.length, "scheduled task")} kept out of today's workload until they're due to
-          start · next activates {fmtDate(nextActivation)} ·{" "}
-          <button
-            type="button"
-            className="font-medium text-primary underline-offset-2 hover:underline"
-            onClick={() => go({ tab: "future" })}
-          >
-            Future work →
-          </button>
-        </p>
-      )}
+      <PageHero
+        eyebrow={fmtDate(m.now)}
+        title={`${greeting()}, ${firstName(m.person(m.data.myPersonId)) || "team"}`}
+        sub={
+          <>
+            {attention.length
+              ? `${plural(attention.length, "task")} need${attention.length === 1 ? "s" : ""} a look today.`
+              : "Nothing blocked, overdue or due in the next two days."}
+            {sched.length > 0 && (
+              <>
+                {" "}
+                {plural(sched.length, "scheduled task")} held back until they start ·{" "}
+                <button
+                  type="button"
+                  className="font-semibold text-white underline-offset-2 hover:underline"
+                  onClick={() => go({ tab: "future" })}
+                >
+                  Future work →
+                </button>
+              </>
+            )}
+          </>
+        }
+      >
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
+          <HeroKpi label="Open tasks" value={open.length} />
+          <HeroKpi label="Overdue" value={overdue.length} tone="bad" />
+          {toConfirm.length > 0 && <HeroKpi label="To confirm" value={toConfirm.length} />}
+          <HeroKpi label="Blocked" value={blocked.length} tone="bad" />
+          <HeroKpi label="Due in the next 2 days" value={soon.length} />
+          <HeroKpi label="Done in the last 7 days" value={doneWk.length} />
+        </div>
+      </PageHero>
 
       {/* 1. What needs doing today */}
       <Section
         title="Needs your attention"
         count={attention.length}
         description="Blocked first, then overdue, then past their date, then due in the next two days."
-        className="rounded-xl border border-border bg-card/60 p-4 sm:p-5"
+        accent="bad"
       >
         <TaskGroups
           showPerson
@@ -167,9 +178,12 @@ export function Overview() {
             return (
               <Card key={p.id} onClick={() => go({ tab: "people", personId: p.id })}>
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-semibold">{p.name}</div>
-                    <div className="text-xs text-muted-foreground">{p.role_title}</div>
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Avatar name={p.name} size={32} />
+                    <div className="min-w-0">
+                      <div className="font-semibold">{p.name}</div>
+                      <div className="text-xs text-muted-foreground">{p.role_title}</div>
+                    </div>
                   </div>
                   <span className={cn("text-xs font-semibold", LOAD_CLASS[tone])}>{label}</span>
                 </div>
@@ -315,7 +329,7 @@ function PersonSummary({
     </span>
   );
   return (
-    <div className="mt-4 rounded-xl border border-border bg-card p-4">
+    <div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         {part(s.open, "open")}
         {part(overdue, "overdue", "font-bold text-[var(--bb-bad-ink)]")}
@@ -380,7 +394,7 @@ export function PeopleView() {
             </option>
           ))}
         </select>
-        <ul className="hidden max-h-[75vh] space-y-1 overflow-auto lg:block">
+        <ul className="hidden max-h-[75vh] space-y-1 overflow-auto rounded-2xl bg-card p-2 shadow-[0_10px_30px_rgba(0,37,76,0.08)] lg:block">
           {m.people.map((x) => {
             const xs = m.stats(x.id);
             const [, tone] = m.loadLabel(xs.load);
@@ -394,8 +408,11 @@ export function PeopleView() {
                     x.id === p.id && "bg-muted",
                   )}
                 >
-                  <div className="flex justify-between gap-2">
-                    <span className="font-medium">{x.name}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-2 font-medium">
+                      <Avatar name={x.name} size={22} />
+                      <span className="truncate">{x.name}</span>
+                    </span>
                     <span className={cn("text-xs font-semibold", LOAD_CLASS[tone])}>{xs.open}</span>
                   </div>
                   <div className="text-xs text-muted-foreground">
@@ -410,23 +427,28 @@ export function PeopleView() {
         </ul>
       </nav>
       <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {p.role_title}
-        </p>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
-            {p.name}
-          </h1>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => go({ mode: "team", previewId: p.id, teamTab: "mine" })}
-          >
-            See {firstName(p)}'s worklist as they see it →
-          </Button>
-        </div>
+        <PageHero
+          eyebrow={p.role_title || "Person"}
+          title={p.name}
+          action={
+            <button
+              type="button"
+              onClick={() => go({ mode: "team", previewId: p.id, teamTab: "mine" })}
+              className="inline-flex h-9 items-center rounded-full bg-white px-4 text-sm font-semibold text-[var(--bb-navy)] hover:bg-white/90"
+            >
+              See {firstName(p)}'s worklist as they see it →
+            </button>
+          }
+        />
         {/* One line instead of a row of boxes: what needs a look is coloured, the rest stays quiet. */}
-        <PersonSummary s={s} label={m.loadLabel(s.load)} />
+        <Card>
+          <div className="flex items-center gap-3">
+            <Avatar name={p.name} size={40} />
+            <div className="min-w-0 flex-1">
+              <PersonSummary s={s} label={m.loadLabel(s.load)} />
+            </div>
+          </div>
+        </Card>
         <Section title="Today's focus">
           {focus.items.length ? (
             <ol className="list-decimal space-y-1 pl-5 text-sm">
@@ -516,15 +538,17 @@ export function FutureWork() {
   }
   return (
     <div>
-      <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
-        Future work
-      </h1>
-      <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-        Tasks that aren't active yet. They join people's worklists on their active-from date: the
-        milestone's work start minus the project's activation lead (7 days unless set), or a date
-        set on the task. Overdue, blocked, decision and due-within-7-days work is never held back.
-        Only admins can see this tab.
-      </p>
+      <PageHero
+        title="Future work"
+        sub={
+          <span className="block max-w-3xl">
+            Tasks that aren't active yet. They join people's worklists on their active-from date:
+            the milestone's work start minus the project's activation lead (7 days unless set), or a
+            date set on the task. Overdue, blocked, decision and due-within-7-days work is never
+            held back.
+          </span>
+        }
+      />
       {!list.length ? (
         <div className="mt-4">
           <Empty>
@@ -610,14 +634,16 @@ export function Workload() {
   });
   return (
     <div>
-      <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
-        Workload & delegate
-      </h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Task load = open tasks weighted by priority (critical 3, high 2, normal 1, low ½), plus 1
-        for each overdue task. Compared with the team (typical load {m.medianLoad()}): heavy is well
-        above it, light is well below.
-      </p>
+      <PageHero
+        title="Workload & delegate"
+        sub={
+          <span className="block max-w-3xl">
+            Task load = open tasks weighted by priority (critical 3, high 2, normal 1, low ½), plus
+            1 for each overdue task. Compared with the team (typical load {m.medianLoad()}): heavy
+            is well above it, light is well below.
+          </span>
+        }
+      />
       {/* Phones: one card per person instead of the wide table. */}
       <ul className="mt-4 space-y-2 sm:hidden">
         {busy.map((p) => {
@@ -687,8 +713,13 @@ export function Workload() {
                   onClick={() => go({ tab: "people", personId: p.id })}
                 >
                   <td className="px-3 py-2">
-                    <div className="font-medium">{p.name}</div>
-                    <div className="text-xs text-muted-foreground">{p.role_title}</div>
+                    <div className="flex items-center gap-2.5">
+                      <Avatar name={p.name} size={28} />
+                      <div>
+                        <div className="font-medium">{p.name}</div>
+                        <div className="text-xs text-muted-foreground">{p.role_title}</div>
+                      </div>
+                    </div>
                   </td>
                   <td className="min-w-[150px] px-3 py-2">
                     <div className="h-2 rounded-full bg-muted">

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import * as ev from "@/lib/cc/event-actions";
 import { EVENTS_QUERY_KEY, useEventData, type Role } from "@/lib/cc/events";
 import { Card, Empty, Label, fieldClass } from "./bits";
+import { PageHero } from "./Hero";
 import { useCc, useRun } from "./context";
 
 /** Admin: the roles workflow steps are assigned to, and who fills each one. Titles only. */
@@ -18,21 +19,23 @@ export function RolesView() {
   const stepCount = (id: string) => q.data!.stepRoles.filter((s) => s.role_id === id).length;
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
-          Roles
-        </h1>
-        {!adding && (
-          <Button size="sm" onClick={() => setAdding(true)}>
-            + Add role
-          </Button>
-        )}
-      </div>
-      <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-        When an event's workflow is approved, each step goes to the person in its role, or to the
-        backup if that person isn't on the team list. Which role does each step is set in Events &
-        workflows → Workflows.
-      </p>
+      <PageHero
+        title="Roles"
+        sub={
+          <span className="block max-w-3xl">
+            When an event's workflow is approved, each step goes to the person in its role, or to
+            the backup if that person isn't on the team list. Which role does each step is set in
+            Events & workflows → Workflows.
+          </span>
+        }
+        action={
+          !adding && (
+            <Button size="sm" onClick={() => setAdding(true)}>
+              + Add role
+            </Button>
+          )
+        }
+      />
       {adding && (
         <div className="mt-4">
           <NewRole sort={roles.length + 1} onDone={() => setAdding(false)} />

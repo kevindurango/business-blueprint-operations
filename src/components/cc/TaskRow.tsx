@@ -14,7 +14,15 @@ import {
   type Task,
   type TaskStatus,
 } from "@/lib/cc/types";
-import { DuePill, Pill, PriorityPill, StatusPill, fieldClass, compactFieldClass } from "./bits";
+import {
+  Avatar,
+  DuePill,
+  Pill,
+  PriorityPill,
+  StatusPill,
+  fieldClass,
+  compactFieldClass,
+} from "./bits";
 import { useSelection } from "./Bulk";
 import { useCc, useRun } from "./context";
 import { EvidenceBlock, LockNotice, SequencePanel, StepAdmin, stepState } from "./Steps";
@@ -30,7 +38,7 @@ export function TaskList({
 }) {
   if (!tasks.length) return <p className="py-2 text-sm text-muted-foreground">{empty}</p>;
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+    <ul className="cc-tasklist divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
       {tasks.map((t) => (
         <TaskRow key={t.id} t={t} showPerson={showPerson} />
       ))}
@@ -238,7 +246,13 @@ export function TaskRow({
               </Pill>
             )}
             <span className="text-xs text-muted-foreground">
-              {showPerson && <>{person?.name ?? "Unassigned"} · </>}
+              {showPerson && (
+                <span className="inline-flex items-center gap-1.5 align-middle">
+                  <Avatar name={person?.name} size={18} />
+                  {person?.name ?? "Unassigned"}
+                </span>
+              )}
+              {showPerson && " · "}
               {m.where(t)}
               {waiting.length > 0 && (
                 <>

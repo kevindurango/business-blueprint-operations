@@ -5,6 +5,7 @@ import * as act from "@/lib/cc/data";
 import type { Person } from "@/lib/cc/types";
 import { cn } from "@/lib/utils";
 import { Label, Pill, fieldClass } from "./bits";
+import { PageHero } from "./Hero";
 import { useCc, useRun } from "./context";
 
 /** Admin: who's on the team list, and which sign-in email links to each person. */
@@ -17,21 +18,24 @@ export function TeamList() {
   const unlinked = everyone.filter((p) => p.active && !p.email).length;
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
-          Team list
-        </h1>
-        {!adding && (
-          <Button size="sm" onClick={() => setAdding(true)}>
-            + Add person
-          </Button>
-        )}
-      </div>
-      <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-        Each person signs in to the calendar with the email set here (and confirms it from the email
-        they're sent). That links them to their worklist. Admins are the calendar's admins; everyone
-        else here sees only their own work and the team's standard work, never restricted projects.
-      </p>
+      <PageHero
+        title="Team list"
+        sub={
+          <span className="block max-w-3xl">
+            Each person signs in to the calendar with the email set here (and confirms it from the
+            email they're sent). That links them to their worklist. Admins are the calendar's
+            admins; everyone else here sees only their own work and the team's standard work, never
+            restricted projects.
+          </span>
+        }
+        action={
+          !adding && (
+            <Button size="sm" onClick={() => setAdding(true)}>
+              + Add person
+            </Button>
+          )
+        }
+      />
       {unlinked > 0 && (
         <p className="mt-2 text-sm text-[var(--bb-warn-ink)]">
           {unlinked} {unlinked === 1 ? "person has" : "people have"} no sign-in email yet, so they

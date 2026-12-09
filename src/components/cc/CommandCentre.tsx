@@ -9,6 +9,7 @@ import { firstName } from "@/lib/cc/compute";
 import { Empty, LoadingPage } from "./bits";
 import { BulkBar, SelectionProvider } from "./Bulk";
 import { SearchButton } from "./Search";
+import { HeroSlotProvider, useHeroSlot } from "./Hero";
 import { CcProvider, type AdminTab, type Nav } from "./context";
 import { FutureWork, Overview, PeopleView, Workload } from "./AdminViews";
 import { ProjectsView } from "./Projects";
@@ -132,7 +133,7 @@ export function CommandCentre() {
 
   const sectionTabs = (
     <nav
-      className="-mb-px flex gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none]"
+      className="flex gap-1 overflow-x-auto whitespace-nowrap pb-1 [scrollbar-width:none]"
       aria-label="Command Centre sections"
     >
       {tabs.map(([id, label, count]) => {
@@ -141,24 +142,25 @@ export function CommandCentre() {
         return (
           <Fragment key={id}>
             {id === FIRST_SETUP_TAB && (
-              <span className="hidden shrink-0 self-center pl-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70 sm:ml-auto sm:inline">
+              <span className="hidden shrink-0 self-center pl-3 text-[10px] font-semibold uppercase tracking-wider text-[#8fb6d8] lg:ml-auto lg:inline">
                 Setup
               </span>
             )}
             <button
               type="button"
               onClick={() => go({ tab: id })}
+              aria-current={nav.tab === id ? "page" : undefined}
               className={cn(
-                "shrink-0 border-b-2 px-3 py-2.5 font-medium transition-colors",
-                setup ? "text-xs" : "text-sm",
+                "shrink-0 rounded-full px-3.5 py-1.5 font-medium transition-colors",
+                setup ? "text-[13px]" : "text-sm",
                 nav.tab === id
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
+                  ? "bg-white/15 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.18)]"
+                  : "text-[#bcd7ee] hover:bg-white/10 hover:text-white",
               )}
             >
               {label}
               {count ? (
-                <span className="ml-1.5 rounded-full bg-muted px-1.5 text-xs">{count}</span>
+                <span className="ml-1.5 rounded-full bg-white/15 px-1.5 text-xs">{count}</span>
               ) : null}
             </button>
           </Fragment>
@@ -171,43 +173,44 @@ export function CommandCentre() {
     <CcProvider value={{ m: model, actor, nav: { ...nav, mode }, go, refresh }}>
       <Shell
         tabs={mode === "admin" ? sectionTabs : undefined}
+        note={`Signed in as ${actor.byLabel}.${data.isAdmin ? " Restricted projects and management notes are visible to admins only." : ""}`}
         right={
           <>
             <SearchButton />
             {data.isAdmin && (
-              <div className="flex items-center gap-1 rounded-full border border-border bg-surface p-1">
-                <Button
-                  size="sm"
-                  className="rounded-full"
-                  variant={mode === "admin" ? "default" : "ghost"}
-                  onClick={() => go({ mode: "admin" })}
-                >
-                  Admin
-                </Button>
-                <Button
-                  size="sm"
-                  className="rounded-full"
-                  variant={mode === "team" ? "default" : "ghost"}
-                  onClick={() => go({ mode: "team" })}
-                >
-                  Team view
-                </Button>
+              <div className="flex items-center gap-0.5 rounded-full border border-white/20 bg-white/5 p-1">
+                {(
+                  [
+                    ["admin", "Admin"],
+                    ["team", "Team view"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={mode === m}
+                    onClick={() => go({ mode: m })}
+                    className={cn(
+                      "h-7 rounded-full px-3 text-[13px] font-semibold transition-colors",
+                      mode === m
+                        ? "bg-white text-[var(--bb-navy)]"
+                        : "text-[#cfe3f3] hover:text-white",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
             )}
           </>
         }
       >
-        <p
-          className={
-            previewName
-              ? "mb-4 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
-              : "mb-3 text-xs text-muted-foreground"
-          }
-        >
-          {previewName
-            ? `Previewing ${previewName}'s worklist. Anything you change is recorded as ${actor.byLabel} for ${firstName(model.person(actor.onBehalfOf))}, never as them.`
-            : `Signed in as ${actor.byLabel}.${data.isAdmin ? " Restricted projects and management notes are visible to admins only." : ""}`}
-        </p>
+        {previewName && (
+          <p className="relative mb-4 rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-900 shadow-sm">
+            Previewing {previewName}'s worklist. Anything you change is recorded as {actor.byLabel}{" "}
+            for {firstName(model.person(actor.onBehalfOf))}, never as them.
+          </p>
+        )}
         {mode === "admin" ? (
           <SelectionProvider key="admin">
             {nav.tab === "overview" && <Overview />}
@@ -234,32 +237,49 @@ function Shell({
   children,
   right,
   tabs,
+  note,
 }: {
   children: React.ReactNode;
   right?: React.ReactNode;
-  /** Section tabs, pinned with the header (tablet and up) so they stay in reach on long pages. */
   tabs?: React.ReactNode;
+  /** Small print under the tabs, e.g. who's signed in. */
+  note?: string;
 }) {
+  const [slot, setSlot] = useHeroSlot();
   return (
-    <div className="cc-brand mx-auto w-full max-w-[1400px] px-4 pb-10 [--radius:0.375rem] sm:px-6">
-      <div className="z-30 -mx-4 mb-6 border-b border-border bg-background px-4 sm:sticky sm:top-0 sm:-mx-6 sm:px-6">
-        <header className="flex flex-wrap items-center justify-between gap-3 py-3 sm:py-4">
-          <div className="flex items-center gap-3">
-            <img src="/bb-logo.png" alt="Business Blueprint" className="h-6 w-auto" />
-            <span className="font-display text-lg font-semibold tracking-tight">
-              Command Centre
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            {right}
-            <Button asChild size="sm" variant="ghost">
-              <Link to="/">Calendar</Link>
-            </Button>
-          </div>
-        </header>
-        {tabs}
+    <div className="cc-brand min-h-screen bg-[#F3F6FA] [--radius:0.5rem]">
+      {/* Navy→blue band (style guide gradient) with the header, tabs and the page's title area */}
+      <div className="cc-hero relative overflow-hidden text-white">
+        <div className="relative mx-auto w-full max-w-[1400px] px-4 pb-20 sm:px-6">
+          <header className="flex flex-wrap items-center justify-between gap-3 py-4">
+            <div className="flex items-center gap-3">
+              <img
+                src="/bb-logo.png"
+                alt="Business Blueprint"
+                className="h-6 w-auto brightness-0 invert"
+              />
+              <span className="font-display text-lg font-medium tracking-tight text-[#cfe3f3]">
+                · Command Centre
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {right}
+              <Link
+                to="/"
+                className="inline-flex h-8 items-center rounded-full border border-white/20 px-3 text-[13px] font-semibold text-[#cfe3f3] hover:bg-white/10 hover:text-white"
+              >
+                Calendar
+              </Link>
+            </div>
+          </header>
+          {tabs}
+          {note && <p className="mt-2 text-xs text-[#8fb6d8]">{note}</p>}
+          <div ref={setSlot} />
+        </div>
       </div>
-      {children}
+      <main className="relative mx-auto -mt-14 w-full max-w-[1400px] px-4 pb-10 sm:px-6">
+        <HeroSlotProvider el={slot}>{children}</HeroSlotProvider>
+      </main>
     </div>
   );
 }

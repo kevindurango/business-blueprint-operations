@@ -11,6 +11,7 @@ import { Card, CountBadge, Empty, Label, Section, StatusBar, StatusPill, fieldCl
 import { useCc, useRun } from "./context";
 import { TaskList } from "./TaskRow";
 import { GateList } from "./Steps";
+import { PageHero } from "./Hero";
 
 export function TeamView() {
   const { m, nav, go, actor } = useCc();
@@ -58,46 +59,53 @@ function PersonWork({ p }: { p: Person }) {
   const overdue = s.overdue.length - toConfirm;
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {fmtDate(m.now)}
-      </p>
-      <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
-        Hi {firstName(p)}
-      </h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {s.open ? (
-          <>
-            {plural(s.open, "open task")},{" "}
-            <span className={cn(overdue > 0 && "font-bold text-[var(--bb-bad-ink)]")}>
-              {overdue} overdue
-            </span>
-            {toConfirm > 0 && (
-              <span className="text-[var(--bb-warn-ink)]">, {toConfirm} to confirm</span>
-            )}
-            , {s.bl} blocked.
-          </>
-        ) : (
-          "You have no open tasks."
-        )}
-      </p>
-      <div className="mt-4 flex gap-1 rounded-full border border-border bg-surface p-1 w-fit">
-        <Button
-          size="sm"
-          className="rounded-full"
-          variant={nav.teamTab === "mine" ? "default" : "ghost"}
-          onClick={() => go({ teamTab: "mine" })}
-        >
-          My work
-        </Button>
-        <Button
-          size="sm"
-          className="rounded-full"
-          variant={nav.teamTab === "team" ? "default" : "ghost"}
-          onClick={() => go({ teamTab: "team" })}
-        >
-          Projects
-        </Button>
-      </div>
+      <PageHero
+        eyebrow={fmtDate(m.now)}
+        title={`Hi ${firstName(p)}`}
+        sub={
+          s.open ? (
+            <>
+              {plural(s.open, "open task")},{" "}
+              <span
+                className={cn(
+                  overdue > 0 &&
+                    "rounded-full bg-[var(--bb-orange-deep)] px-2 py-0.5 font-bold text-white",
+                )}
+              >
+                {overdue} overdue
+              </span>
+              {toConfirm > 0 && <span className="text-[#ffd29a]">, {toConfirm} to confirm</span>},{" "}
+              {s.bl} blocked.
+            </>
+          ) : (
+            "You have no open tasks."
+          )
+        }
+      >
+        <div className="flex w-fit gap-1 rounded-full border border-white/20 bg-white/10 p-1">
+          {(
+            [
+              ["mine", "My work"],
+              ["team", "Projects"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => go({ teamTab: k })}
+              aria-pressed={nav.teamTab === k}
+              className={cn(
+                "rounded-full px-4 py-1.5 text-sm font-semibold transition",
+                nav.teamTab === k
+                  ? "bg-white text-[var(--bb-navy)]"
+                  : "text-[#cfe3f3] hover:text-white",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </PageHero>
       {nav.teamTab === "team" ? <MyProjects me={p.id} /> : <MyWork p={p} />}
     </div>
   );
@@ -229,9 +237,12 @@ function CheckIn({ p }: { p: Person }) {
     }
   };
   return (
-    <Card className="mt-8">
+    <Card className="mt-6 p-4 shadow-[0_10px_30px_rgba(0,37,76,0.08)] sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-xl font-semibold tracking-tight">Daily check-in</h2>
+        <h2 className="flex items-center gap-3 font-display text-xl font-semibold tracking-tight">
+          <span aria-hidden className="h-5 w-1.5 rounded-full bg-[var(--bb-green)]" />
+          Daily check-in
+        </h2>
         {actor.isAdmin && (
           <Button size="sm" variant="ghost" onClick={() => setForceMonday(!forceMonday)}>
             {forceMonday ? "Show today's version" : "Preview the Monday version"}
@@ -318,7 +329,8 @@ function FocusCard({ p }: { p: Person }) {
     ).then((ok) => ok && setPicking(false));
   return (
     <Section
-      className="mt-6 rounded-xl border border-primary/30 bg-primary/5 p-4 sm:p-5"
+      className="mt-0 bg-gradient-to-br from-white to-[#EEF6FC]"
+      accent="aqua"
       title="Today's focus"
       action={
         !picking && (

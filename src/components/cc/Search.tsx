@@ -1,6 +1,5 @@
 // Search (Ctrl+K / ⌘K): find a task, project or person and jump to it.
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
 import {
   CommandDialog,
   CommandEmpty,
@@ -77,16 +76,29 @@ export function SearchButton() {
 
   return (
     <>
-      <Button
-        size="sm"
-        variant="outline"
-        className="gap-2 text-muted-foreground"
+      <button
+        type="button"
+        className="inline-flex h-8 items-center gap-2 rounded-full border border-white/20 bg-white/5 px-3 text-[13px] font-semibold text-[#cfe3f3] transition-colors hover:bg-white/10 hover:text-white"
         onClick={() => setOpen(true)}
         aria-label="Search tasks, projects and people"
       >
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          aria-hidden
+        >
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-3.5-3.5" />
+        </svg>
         <span>Search</span>
-        <kbd className="hidden rounded border border-border px-1 text-[10px] sm:inline">Ctrl K</kbd>
-      </Button>
+        <kbd className="hidden rounded border border-white/25 px-1 text-[10px] font-normal sm:inline">
+          Ctrl K
+        </kbd>
+      </button>
       <CommandDialog open={open} onOpenChange={setOpen} filter={matchWords}>
         <CommandInput
           placeholder={

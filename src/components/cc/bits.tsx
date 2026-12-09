@@ -64,6 +64,17 @@ export const CountBadge = ({ n }: { n: number }) => (
 );
 
 /** A titled block on a page. Sections are spaced well apart so each one reads as its own group. */
+const ACCENT = {
+  blue: "bg-[var(--bb-blue)]",
+  bad: "bg-[var(--bb-orange-deep)]",
+  warn: "bg-[var(--bb-orange-light)]",
+  good: "bg-[var(--bb-green)]",
+  aqua: "bg-gradient-to-b from-[var(--bb-blue)] to-[var(--bb-aqua)]",
+  pink: "bg-[var(--bb-pink)]",
+} as const;
+export type Accent = keyof typeof ACCENT;
+
+/** A titled block on a page: a white card with a coloured accent bar beside its heading. */
 export function Section({
   title,
   count,
@@ -71,6 +82,7 @@ export function Section({
   description,
   children,
   className,
+  accent = "blue",
 }: {
   title: string;
   count?: number;
@@ -78,21 +90,60 @@ export function Section({
   description?: ReactNode;
   children: ReactNode;
   className?: string;
+  accent?: Accent;
 }) {
   return (
-    <section className={cn("mt-10", className)}>
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2 className="font-display text-xl font-semibold tracking-tight">
-            {title}
-            {count !== undefined && <CountBadge n={count} />}
-          </h2>
-          {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+    <section
+      className={cn(
+        "cc-section mt-6 rounded-2xl bg-card p-4 shadow-[0_10px_30px_rgba(0,37,76,0.08)] sm:p-5",
+        className,
+      )}
+    >
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <div className="flex min-w-0 gap-3">
+          <span
+            aria-hidden
+            className={cn("mt-1 h-5 w-1.5 shrink-0 rounded-full", ACCENT[accent])}
+          />
+          <div className="min-w-0">
+            <h2 className="font-display text-xl font-semibold tracking-tight">
+              {title}
+              {count !== undefined && <CountBadge n={count} />}
+            </h2>
+            {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+          </div>
         </div>
         {action}
       </div>
       {children}
     </section>
+  );
+}
+
+/** Initials in a coloured circle (colour fixed per person). */
+const AVATAR = ["#0077C1", "#00BDDD", "#92CB73", "#F89833", "#F3723A", "#FF2F92", "#00254C"];
+export function Avatar({ name, size = 28 }: { name: string | null | undefined; size?: number }) {
+  const n = name?.trim() || "";
+  const initials = n
+    ? n
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((w) => w[0])
+        .join("")
+        .toUpperCase()
+    : "?";
+  const bg = n
+    ? AVATAR[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR.length]
+    : "#CBD5E1";
+  return (
+    <span
+      title={n || "Unassigned"}
+      aria-hidden
+      className="inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white"
+      style={{ width: size, height: size, background: bg, fontSize: Math.round(size * 0.38) }}
+    >
+      {initials}
+    </span>
   );
 }
 
@@ -108,8 +159,9 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-xl border border-border bg-card p-4",
-        onClick && "cursor-pointer transition hover:border-primary/50",
+        "rounded-2xl border border-[#E7ECF2] bg-card p-4 shadow-[0_6px_18px_rgba(0,37,76,0.05)]",
+        onClick &&
+          "cursor-pointer transition hover:border-primary/50 hover:shadow-[0_10px_26px_rgba(0,37,76,0.1)]",
         className,
       )}
       onClick={onClick}

@@ -31,6 +31,7 @@ import {
   fieldClass,
   compactFieldClass,
 } from "./bits";
+import { PageHero } from "./Hero";
 import { useCc, useRun } from "./context";
 import { TaskList } from "./TaskRow";
 import { GateList } from "./Steps";
@@ -110,16 +111,21 @@ export function ProjectsView() {
   });
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
-          Projects
-        </h1>
-        {!creating && (
-          <Button size="sm" onClick={() => setCreating(true)}>
-            + New project
-          </Button>
-        )}
-      </div>
+      <PageHero
+        title="Projects"
+        sub={
+          incomplete > 0
+            ? `${incomplete} of ${active.length} projects need details filled in (dates, milestones or a status review).`
+            : `${plural(active.length, "active project")}.`
+        }
+        action={
+          !creating && (
+            <Button size="sm" onClick={() => setCreating(true)}>
+              + New project
+            </Button>
+          )
+        }
+      />
       {creating && (
         <div className="mt-4">
           <ProjectForm
@@ -130,15 +136,8 @@ export function ProjectsView() {
           />
         </div>
       )}
-      {incomplete > 0 && (
-        <p className="mt-2 text-sm text-muted-foreground">
-          <span className="font-medium text-[var(--bb-warn-ink)]">
-            {incomplete} of {active.length} projects
-          </span>{" "}
-          need details filled in (dates, milestones or a status review). Open one to complete it.
-        </p>
-      )}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-card p-3 shadow-[0_10px_30px_rgba(0,37,76,0.08)]">
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter projects">
           {FILTERS.map(([id, label, fn]) => (
             <Button
@@ -304,22 +303,34 @@ function ProjectPage({ pr }: { pr: Project }) {
 
   return (
     <div>
-      <Button variant="ghost" size="sm" onClick={() => go({ projectId: null })}>
-        ← All projects
-      </Button>
-      <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {pr.restricted ? "Restricted project · management only" : "Project"}
-      </p>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight">
-          {pr.name}
-        </h1>
-        {!editing && (
-          <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-            Edit project
-          </Button>
-        )}
-      </div>
+      <PageHero
+        eyebrow={
+          <button
+            type="button"
+            className="font-semibold normal-case tracking-normal text-[#cfe3f3] hover:text-white"
+            onClick={() => go({ projectId: null })}
+          >
+            ← All projects
+            <span className="ml-2 uppercase tracking-wider text-[#9cc5e6]">
+              {pr.restricted ? "· Restricted · management only" : "· Project"}
+            </span>
+          </button>
+        }
+        title={pr.name}
+        sub={
+          <>
+            Lead: {m.person(pr.lead_id)?.name ?? "no lead"}
+            {pr.target && ` · ends ${fmtDateYear(pr.target)}`}
+          </>
+        }
+        action={
+          !editing && (
+            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+              Edit project
+            </Button>
+          )
+        }
+      />
       {editing && (
         <div className="mt-4">
           <ProjectForm pr={pr} onDone={() => setEditing(false)} />
