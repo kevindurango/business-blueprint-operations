@@ -79,11 +79,18 @@ export async function addMeeting(
 
 /** Send the transcript to n8n again (after an error, or to get fresh suggestions). */
 export async function retryMeeting(id: string) {
+  // The database sends a transcript when its status changes to "processing". A meeting stuck on
+  // "processing" wouldn't change, so step it through "failed" first to make the change (and the send) happen.
+  const now = () => new Date().toISOString();
   check(
     await db
       .from("cc_meetings")
-      .update({ status: "processing", updated_at: new Date().toISOString() })
-      .eq("id", id),
+      .update({ status: "failed", error: "Sending again…", updated_at: now() })
+      .eq("id", id)
+      .eq("status", "processing"),
+  );
+  check(
+    await db.from("cc_meetings").update({ status: "processing", updated_at: now() }).eq("id", id),
   );
 }
 
