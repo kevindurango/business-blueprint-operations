@@ -1,4 +1,4 @@
-// Meetings: upload a transcript, get suggested tasks back (n8n + Claude), review them and create the tasks. Admins only.
+// Meetings: upload a transcript, get suggested tasks back (n8n AI agent), review them and create the tasks. Admins only.
 
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -62,7 +62,7 @@ export function MeetingsView() {
         title="Meetings"
         sub={
           <span className="block max-w-3xl">
-            Upload a meeting transcript and Claude suggests the follow-up tasks and who should do
+            Upload a meeting transcript and the AI suggests the follow-up tasks and who should do
             them. Check them, adjust, then create the tasks. Only admins see transcripts; each
             person sees just their own task and the line it came from.
           </span>
@@ -268,7 +268,7 @@ function MeetingDetail({ meeting, onDeleted }: { meeting: Meeting; onDeleted: ()
           <p className="mt-3 text-sm text-muted-foreground">
             {waitedLong
               ? "This is taking longer than usual. Check that the n8n workflow is active, then ask again."
-              : "Claude is reading the transcript. This page updates by itself when the suggestions arrive."}
+              : "The AI is reading the transcript. This page updates by itself when the suggestions arrive."}
           </p>
         )}
         {meeting.status === "failed" && (
@@ -285,7 +285,7 @@ function MeetingDetail({ meeting, onDeleted }: { meeting: Meeting; onDeleted: ()
                 if (
                   meeting.status === "ready" &&
                   !window.confirm(
-                    "Ask Claude again? The current suggestions are replaced (tasks already created stay).",
+                    "Ask the AI again? The current suggestions are replaced (tasks already created stay).",
                   )
                 )
                   return;
@@ -322,7 +322,7 @@ function MeetingDetail({ meeting, onDeleted }: { meeting: Meeting; onDeleted: ()
           description="Untick anything that isn't needed. Change the wording, who it goes to, the due date or priority before creating."
         >
           {!items.length ? (
-            <Empty>Claude didn't find any action items in this meeting.</Empty>
+            <Empty>The AI didn't find any action items in this meeting.</Empty>
           ) : (
             <ol className="cc-tasklist divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
               {items.map((s, i) => {

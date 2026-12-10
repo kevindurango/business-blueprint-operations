@@ -47,7 +47,7 @@ security) and deployed on **Vercel** from the `main` branch.
   milestones and dated, assigned tasks. Due dates avoid weekends and the assignee's approved leave.
 - **Steps and gates:** tasks can unlock in order; gates are outside dependencies an admin confirms.
 - **Roles:** each workflow step goes to a role, so work follows whoever holds the role.
-- **Meetings:** admins upload a meeting transcript; Claude (through n8n) suggests follow-up tasks and who should do
+- **Meetings:** admins upload a meeting transcript; an AI agent (n8n + OpenRouter) suggests follow-up tasks and who should do
   them; the admin reviews and creates them. See `docs/MEETING-TRANSCRIPTS.md`.
 - **Repeating tasks** (Setup › Repeating tasks): daily, weekly, biweekly, monthly or annual tasks, e.g. the Weekly
   Newsletter and the Monthly Members Update, created ahead of each due date.

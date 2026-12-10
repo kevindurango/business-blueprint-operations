@@ -1,5 +1,5 @@
 -- Meeting transcripts → tasks (Command Centre › Meetings, admins only).
--- An admin uploads a transcript. The database sends it to an n8n workflow, which asks Claude for the action items and
+-- An admin uploads a transcript. The database sends it to an n8n workflow, whose AI agent (via OpenRouter) finds the action items and
 -- calls cc_meeting_result() with suggested tasks (who, what, when, and the quote it came from). The admin reviews and
 -- edits the suggestions in the app and creates the tasks. Team members only ever see their own tasks (with the
 -- meeting's name and quote), never the transcript.

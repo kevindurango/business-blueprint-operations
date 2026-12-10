@@ -3,12 +3,12 @@ brand: business-blueprint
 type: guide
 status: draft
 owner: Kevin
-updated: 2026-12-11
+updated: 2026-12-10
 ---
 
 # Meeting transcripts → tasks
 
-Command Centre › **Meetings** (admins only). Upload a transcript (.txt, .vtt, .srt, .docx or .pdf); Claude suggests
+Command Centre › **Meetings** (admins only). Upload a transcript (.txt, .vtt, .srt, .docx or .pdf); an AI agent suggests
 the follow-up tasks and who should do them; an admin reviews, edits and creates them.
 
 ## How it works
@@ -16,13 +16,17 @@ the follow-up tasks and who should do them; an admin reviews, edits and creates 
 1. The app reads the file in the browser and saves the text in `cc_meetings` (admins only).
 2. The database sends it to an n8n workflow (address and secret in the locked `app_webhooks` table, row
    `meeting_tasks`), with the team list: each active person's id, name, job title and roles.
-3. n8n asks Claude (Claude Opus 5.5, structured JSON output) for the action items, then calls the database function
-   `cc_meeting_result` with the suggestions (or an error).
+3. In n8n, an **AI Agent** node reads the meeting and the team list and lists the action items. Its model comes from
+   **OpenRouter** (default `anthropic/claude-opus-5.5`; any OpenRouter model can be picked in the
+   **OpenRouter Chat Model** node). A **Structured Output Parser** holds it to the task format and asks the model to
+   fix a malformed answer once. n8n then calls the database function `cc_meeting_result` with the suggestions (or an
+   error).
 4. The Meetings page picks them up by itself. The admin unticks, edits and assigns, then **Create tasks**.
    Each task's description ends with the meeting's name and the quote it came from. Team members never see the
    transcript.
 
-Cost: roughly 5–15 US cents per one-hour transcript (Claude API, billed to the Anthropic Console account).
+Cost: roughly 5–15 US cents per one-hour transcript with Claude Opus 5.5 (billed to the OpenRouter account's
+credits). A cheaper model, such as `anthropic/claude-sonnet-5.5`, costs about half.
 
 ## Setting it up
 
@@ -30,8 +34,10 @@ Cost: roughly 5–15 US cents per one-hour transcript (Claude API, billed to the
 2. **n8n:** import `docs/n8n/n8n-meeting-transcript-tasks.json` (no credentials inside), then:
    - **Transcript from the Command Centre** (Webhook): create a *Header Auth* credential with name
      `x-webhook-secret` and a long random value (the webhook secret).
-   - **Ask Claude for the action items** (HTTP Request): create a *Header Auth* credential with name `x-api-key` and
-     your Anthropic API key (from the Anthropic Console, platform.claude.com, not claude.ai).
+   - **OpenRouter Chat Model** (under the AI Agent): create an *OpenRouter* credential with your OpenRouter API key
+     (openrouter.ai → Keys; add credits first). Check the model in the list (default `anthropic/claude-opus-5.5`).
+   - **AI Agent: read the meeting** and **Action items format** need nothing else: the prompt, rules and task format
+     are already filled in.
    - **Send the tasks to the Command Centre** (HTTP Request): replace `YOUR-PROJECT` in the URL with your Supabase
      project, and use the same Supabase credential as the leave workflow (header `apikey` with the secret key).
    - Activate the workflow and copy its Production URL.
@@ -46,4 +52,6 @@ Save the n8n workflow in `bb-hub/brands/business-blueprint/automations/n8n/` as 
 
 - "Ask again" re-sends the transcript (after an error, or for fresh suggestions); tasks already created stay.
 - Deleting a meeting deletes its transcript; tasks created from it stay.
+- The agent node's error output goes to **Report the error**, so an OpenRouter failure (wrong key, no credits, model
+  unavailable) shows on the meeting as "Couldn't read it" with the reason.
 - Scanned PDFs have no text to read: export the transcript as text instead.

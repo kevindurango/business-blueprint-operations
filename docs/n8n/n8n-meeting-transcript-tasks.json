@@ -20,76 +20,97 @@
     },
     {
       "parameters": {
-        "jsCode": "// Builds the Claude request from what the Command Centre sent.\nconst m = $json.body;\nconst system = \"You read the transcript of a Business Blueprint team meeting and list the action items that came out of it, so an admin can turn them into tasks for the team.\\n\\nRules:\\n- Include only concrete follow-ups that someone agreed to do or was asked to do. Leave out general discussion, ideas nobody took on, and things finished during the meeting.\\n- One task per action. title: a short instruction (about 12 words at most). details: one or two sentences of context the person will need.\\n- person_id: the id of the team member who should do it, from the team list. Prefer the person who said they would do it or was asked to. If nobody was named, choose the person whose job title or roles fit best. If nobody on the list fits, use null and say who in owner_hint.\\n- owner_hint: the name or role as it was said in the meeting (empty if none).\\n- due: a date (YYYY-MM-DD) only when a deadline was said or clearly implied; work out relative dates (\\\"by Friday\\\", \\\"next week\\\") from the meeting date. Otherwise null.\\n- priority: \\\"high\\\" when it's urgent or blocks other work, \\\"critical\\\" only when it was called urgent for today, \\\"low\\\" for \\\"when you get a chance\\\", otherwise \\\"normal\\\".\\n- quote: the exact words from the transcript (one or two sentences) that show the action.\\n- summary: two or three sentences on what the meeting decided.\\nIf there are no action items, return an empty tasks list.\";\nconst user = [\n  `Meeting: ${m.title}`,\n  `Meeting date: ${m.meeting_date}`,\n  `Team list (use these ids for person_id):`,\n  JSON.stringify(m.people, null, 1),\n  ``,\n  `Transcript:`,\n  m.transcript,\n].join('\\n');\nreturn [{ json: {\n  meeting_id: m.meeting_id,\n  request: {\n    model: 'claude-opus-5-5',\n    max_tokens: 16000,\n    fallbacks: 'default',\n    output_config: { effort: 'medium', format: { type: 'json_schema', schema: {\"type\": \"object\", \"additionalProperties\": false, \"required\": [\"summary\", \"tasks\"], \"properties\": {\"summary\": {\"type\": \"string\"}, \"tasks\": {\"type\": \"array\", \"items\": {\"type\": \"object\", \"additionalProperties\": false, \"required\": [\"title\", \"details\", \"person_id\", \"owner_hint\", \"due\", \"priority\", \"quote\"], \"properties\": {\"title\": {\"type\": \"string\"}, \"details\": {\"type\": \"string\"}, \"person_id\": {\"type\": [\"string\", \"null\"]}, \"owner_hint\": {\"type\": \"string\"}, \"due\": {\"type\": [\"string\", \"null\"]}, \"priority\": {\"type\": \"string\", \"enum\": [\"critical\", \"high\", \"normal\", \"low\"]}, \"quote\": {\"type\": \"string\"}}}}}} } },\n    system,\n    messages: [{ role: 'user', content: user }],\n  },\n} }];"
+        "jsCode": "// Turns what the Command Centre sent into the message for the AI Agent.\nconst m = $json.body;\nconst prompt = [\n  `Meeting: ${m.title}`,\n  `Meeting date: ${m.meeting_date}`,\n  `Team list (use these ids for person_id):`,\n  JSON.stringify(m.people, null, 1),\n  ``,\n  `Transcript:`,\n  m.transcript,\n].join('\\n');\nreturn [{ json: { meeting_id: m.meeting_id, prompt } }];"
       },
-      "name": "Build the Claude request",
+      "id": "prep-meeting",
+      "name": "Prepare the meeting",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        240,
+        220,
         0
       ]
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "https://api.anthropic.com/v1/messages",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "anthropic-version",
-              "value": "2026-10-21"
-            },
-            {
-              "name": "anthropic-beta",
-              "value": "server-side-fallback-2026-07-01"
-            },
-            {
-              "name": "content-type",
-              "value": "application/json"
-            }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.request) }}",
+        "promptType": "define",
+        "text": "={{ $json.prompt }}",
+        "hasOutputParser": true,
         "options": {
-          "timeout": 600000
+          "systemMessage": "You read the transcript of a Business Blueprint team meeting and list the action items that came out of it, so an admin can turn them into tasks for the team.\n\nRules:\n- Include only concrete follow-ups that someone agreed to do or was asked to do. Leave out general discussion, ideas nobody took on, and things finished during the meeting.\n- One task per action. title: a short instruction (about 12 words at most). details: one or two sentences of context the person will need.\n- person_id: the id of the team member who should do it, from the team list. Prefer the person who said they would do it or was asked to. If nobody was named, choose the person whose job title or roles fit best. If nobody on the list fits, use null and say who in owner_hint.\n- owner_hint: the name or role as it was said in the meeting (empty if none).\n- due: a date (YYYY-MM-DD) only when a deadline was said or clearly implied; work out relative dates (\"by Friday\", \"next week\") from the meeting date. Otherwise null.\n- priority: \"high\" when it's urgent or blocks other work, \"critical\" only when it was called urgent for today, \"low\" for \"when you get a chance\", otherwise \"normal\".\n- quote: the exact words from the transcript (one or two sentences) that show the action.\n- summary: two or three sentences on what the meeting decided.\nIf there are no action items, return an empty tasks list.\n\nAnswer only with the JSON described in the format instructions, with no other text.",
+          "maxIterations": 5
         }
       },
-      "name": "Ask Claude for the action items",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
+      "id": "agent-read-meeting",
+      "name": "AI Agent: read the meeting",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
       "position": [
-        480,
+        460,
         0
       ],
-      "onError": "continueErrorOutput"
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
-        "jsCode": "// Reads Claude's answer and prepares the call back to the Command Centre.\nconst meeting_id = $('Build the Claude request').first().json.meeting_id;\nconst r = $json;\nif (r.stop_reason === 'refusal') {\n  return [{ json: { p_meeting: meeting_id, p_tasks: [], p_error: 'Claude declined to read this transcript.' } }];\n}\nif (r.stop_reason === 'max_tokens') {\n  return [{ json: { p_meeting: meeting_id, p_tasks: [], p_error: 'The answer was cut off (too many action items). Try splitting the transcript.' } }];\n}\nconst text = (r.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');\nlet out;\ntry { out = JSON.parse(text); } catch (e) {\n  return [{ json: { p_meeting: meeting_id, p_tasks: [], p_error: 'Could not read the suggested tasks.' } }];\n}\nreturn [{ json: { p_meeting: meeting_id, p_tasks: out.tasks || [], p_summary: out.summary || null, p_error: null } }];"
+        "model": "anthropic/claude-opus-5.5",
+        "options": {
+          "maxTokens": 16000,
+          "temperature": 0.2,
+          "timeout": 600000,
+          "maxRetries": 2
+        }
       },
+      "id": "openrouter-model",
+      "name": "OpenRouter Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        400,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"additionalProperties\": false,\n  \"required\": [\n    \"summary\",\n    \"tasks\"\n  ],\n  \"properties\": {\n    \"summary\": {\n      \"type\": \"string\"\n    },\n    \"tasks\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"additionalProperties\": false,\n        \"required\": [\n          \"title\",\n          \"details\",\n          \"person_id\",\n          \"owner_hint\",\n          \"due\",\n          \"priority\",\n          \"quote\"\n        ],\n        \"properties\": {\n          \"title\": {\n            \"type\": \"string\"\n          },\n          \"details\": {\n            \"type\": \"string\"\n          },\n          \"person_id\": {\n            \"type\": [\n              \"string\",\n              \"null\"\n            ]\n          },\n          \"owner_hint\": {\n            \"type\": \"string\"\n          },\n          \"due\": {\n            \"type\": [\n              \"string\",\n              \"null\"\n            ]\n          },\n          \"priority\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"critical\",\n              \"high\",\n              \"normal\",\n              \"low\"\n            ]\n          },\n          \"quote\": {\n            \"type\": \"string\"\n          }\n        }\n      }\n    }\n  }\n}",
+        "autoFix": true
+      },
+      "id": "tasks-parser",
+      "name": "Action items format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        620,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Reads the agent's answer and prepares the call back to the Command Centre.\nconst meeting_id = $('Prepare the meeting').first().json.meeting_id;\nlet out = $json.output;\nif (typeof out === 'string') {\n  try { out = JSON.parse(out.replace(/^```(?:json)?\\s*|\\s*```$/g, '')); } catch (e) { out = null; }\n}\nif (!out || !Array.isArray(out.tasks)) {\n  return [{ json: { p_meeting: meeting_id, p_tasks: [], p_summary: null, p_error: 'Could not read the suggested tasks.' } }];\n}\nreturn [{ json: { p_meeting: meeting_id, p_tasks: out.tasks, p_summary: out.summary || null, p_error: null } }];"
+      },
+      "id": "read-tasks",
       "name": "Read the suggested tasks",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        720,
+        820,
         -100
       ]
     },
     {
       "parameters": {
-        "jsCode": "// Claude could not be reached (or returned an error): tell the Command Centre.\nconst meeting_id = $('Build the Claude request').first().json.meeting_id;\nconst msg = ($json.error && ($json.error.message || $json.error.description)) || 'The Claude request failed.';\nreturn [{ json: { p_meeting: meeting_id, p_tasks: [], p_error: String(msg).slice(0, 500) } }];"
+        "jsCode": "// The agent or OpenRouter failed: tell the Command Centre why.\nconst meeting_id = $('Prepare the meeting').first().json.meeting_id;\nconst e = $json.error;\nconst msg = (e && (e.message || e.description)) || (typeof e === 'string' ? e : '') || 'The AI request failed.';\nreturn [{ json: { p_meeting: meeting_id, p_tasks: [], p_summary: null, p_error: String(msg).slice(0, 500) } }];"
       },
+      "id": "report-error",
       "name": "Report the error",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        720,
+        820,
         100
       ]
     },
@@ -117,7 +138,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        960,
+        1100,
         0
       ]
     }
@@ -127,25 +148,25 @@
       "main": [
         [
           {
-            "node": "Build the Claude request",
+            "node": "Prepare the meeting",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Build the Claude request": {
+    "Prepare the meeting": {
       "main": [
         [
           {
-            "node": "Ask Claude for the action items",
+            "node": "AI Agent: read the meeting",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Ask Claude for the action items": {
+    "AI Agent: read the meeting": {
       "main": [
         [
           {
@@ -158,6 +179,33 @@
           {
             "node": "Report the error",
             "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent: read the meeting",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Action items format",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Action items format": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent: read the meeting",
+            "type": "ai_outputParser",
             "index": 0
           }
         ]
