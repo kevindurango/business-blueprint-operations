@@ -1,5 +1,5 @@
 -- A-Team meetings 2027 (Dec 2026).
--- NZ A-Teams: first Monday of the month, groups at 8AM, 9AM, 11AM, 12PM and 1PM.
+-- NZ A-Teams: first Monday of the month, groups at 8AM, 9AM, 11AM, 12PM and 1PM (Auckland time).
 -- AUS A-Teams: first Tuesday and first Thursday of the month, sessions at 8:00, 9:30, 11:00 AM, 2:00 and 3:30 PM (Sydney).
 -- One calendar event per meeting day (36 in all), listing that day's times. NZ A-Teams have their own colour ("NZ A-Team
 -- Meetings"); AUS A-Teams use the A-Team colour. NZ days show in the NZ view, AUS days in the Aus view, and both in
@@ -27,7 +27,7 @@ declare
   hit text; hit2 text; nz_note text; aus_note text;
   tries int;
   aus_times constant text := '8:00 AM, 9:30 AM, 11:00 AM, 2:00 PM, 3:30 PM (Sydney time)';
-  nz_times constant text := '8:00 AM, 9:00 AM, 11:00 AM, 12:00 PM, 1:00 PM';
+  nz_times constant text := '8:00 AM, 9:00 AM, 11:00 AM, 12:00 PM, 1:00 PM (Auckland time)';
 begin
   -- What a meeting can't share a day with.
   create temp table if not exists ateam_blockers on commit drop as
@@ -72,7 +72,7 @@ begin
     insert into public.custom_events (id, series_id, title, date, time, location, category, description, short, show_in)
     values
       ('cal2027-ateam-nz-mon-' || mon, 'cal2027-ateam-nz-mon', 'NZ A-Team Meetings', nz, nz_times, '', 'nzateam',
-       'NZ A-Teams, normally the first Monday of the month. Groups: A-Team Monday 8AM, 9AM, 11AM, 12PM and 1PM.'
+       'NZ A-Teams, normally the first Monday of the month. Groups: A-Team Monday 8AM, 9AM, 11AM, 12PM and 1PM (Auckland time).'
          || coalesce(' ' || nz_note, ''), 'A-TEAM', '{operations,members,nz}'),
       ('cal2027-ateam-aus-tue-' || tue, 'cal2027-ateam-aus-tue', 'AUS A-Team Meetings', at, aus_times, '', 'ateam',
        'AUS A-Teams, normally the first Tuesday of the month. Sessions at 8:00 AM, 9:30 AM, 11:00 AM, 2:00 PM and 3:30 PM Sydney time.'
