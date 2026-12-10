@@ -121,9 +121,9 @@ export interface Task {
 
 export type EvidenceKind = "link" | "note" | "any";
 export const EVIDENCE_LABEL: Record<EvidenceKind, string> = {
-  link: "a link",
+  link: "a link or a file",
   note: "a note",
-  any: "a link or a note",
+  any: "a link, file or note",
 };
 
 /** A step waits for another step to be done. */
@@ -152,7 +152,13 @@ export interface Evidence {
   task_id: string;
   url: string | null;
   note: string | null;
+  /** A file in the private cc-task-files bucket (opened through a short-lived signed link). */
+  file_path?: string | null;
+  file_name?: string | null;
+  file_size?: number | null;
+  file_type?: string | null;
   by_label: string;
+  by_user?: string | null;
   at: string;
 }
 

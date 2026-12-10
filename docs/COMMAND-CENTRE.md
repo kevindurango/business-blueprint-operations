@@ -110,9 +110,9 @@ Migration `db/migrations/20261206_01_cc_task_steps.sql`. Existing tasks have no 
   out in My work with "Waiting for <name>: <step>". The team can't start, block or complete them (checked in the
   database). When the last prerequisite is completed the step becomes active automatically (`activated_at`). An
   admin can change a locked step's status; it's recorded as an admin override.
-- **Evidence** (`cc_task_evidence`, links or notes only): if a step needs it, it can't be marked done until it's
-  added (admins can override, recorded). Evidence is visible to admins, the step's owner and the owners of the steps
-  that wait for it, where it shows as "From the previous step".
+- **Evidence** (`cc_task_evidence`: links, notes or files): if a step needs it, it can't be marked done until it's
+  added (admins can override, recorded). A file counts as a link. Evidence is visible to admins, the step's owner and
+  the owners of the steps that wait for it, where it shows as "From the previous step".
 - **Dates and delays:** original due dates never move, and a step past its due date shows as overdue even while it's
   locked. Each step records when it became active, when work started (first set to In progress) and when it was
   completed. The admin view shows, per step: on time or how many days late, how much of that came from waiting for
@@ -163,3 +163,18 @@ Safety:
 - Changes only apply to projects approved afterwards. Projects that already exist keep their tasks.
 - Running one of the older workflow SQL files in `db/seeds/` again replaces that workflow with the file's version,
   undoing edits made in the app. Don't re-run them once you edit workflows in the app.
+
+## Work & references (links, files and notes on any task)
+
+Migration: `db/migrations/20261211_02_cc_task_work_refs.sql`.
+
+- Every task's details have a **Work & references** box. The assignee (or an admin) can add a link (Google Doc,
+  Canva, page), a file (up to 25 MB) and/or a note on what was done, while working on it or after it's done.
+- Marking a task done shows "Done. Nice work." with an **Add a link, file or note** button when nothing is attached
+  yet. It's optional, except on workflow steps that require evidence.
+- Task rows show a paperclip with the number of references.
+- Files are kept in the private Storage bucket `cc-task-files` (`<task id>/<random>-<file name>`) and open through
+  a signed link that works for 5 minutes. Storage policies use the same rule as the references: admins, the
+  assignee, and the owners of steps that wait for the task. Restricted tasks stay admins only.
+- Whoever added a reference (while it's still their task) or an admin can remove it; its file is deleted too. Adding
+  and removing are recorded in the task's activity.

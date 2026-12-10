@@ -482,8 +482,60 @@ export async function removeStep(a: Actor, step: Task, deps: TaskDep[]) {
   await removeTask(a, step);
 }
 
-export async function addEvidence(taskId: string, url: string, note: string) {
-  check(await db.rpc("cc_add_task_evidence", { p_task: taskId, p_url: url, p_note: note }));
+// ----- Work references: a link, note and/or file on a task -----
+
+const FILES = "cc-task-files";
+export const MAX_FILE_MB = 25;
+
+/** Add a reference. A file is uploaded first (under the task's folder), then recorded. */
+export async function addWorkRef(
+  taskId: string,
+  f: { url: string; note: string; file?: File | null },
+) {
+  let path: string | null = null;
+  const file = f.file ?? null;
+  if (file) {
+    if (file.size > MAX_FILE_MB * 1024 * 1024)
+      throw new Error(`That file is over ${MAX_FILE_MB} MB. Share a link to it instead.`);
+    const safe = file.name.replace(/[^\w.\- ]+/g, "_").slice(-120) || "file";
+    path = `${taskId}/${crypto.randomUUID()}-${safe}`;
+    const up = await db.storage
+      .from(FILES)
+      .upload(path, file, { contentType: file.type || undefined, upsert: false });
+    if (up.error) throw new Error(`Couldn't upload the file: ${up.error.message}`);
+  }
+  const res = await db.rpc("cc_add_task_ref", {
+    p_task: taskId,
+    p_url: f.url,
+    p_note: f.note,
+    p_file_path: path,
+    p_file_name: file?.name ?? null,
+    p_file_size: file?.size ?? null,
+    p_file_type: file?.type || null,
+  });
+  if (res.error && path) await db.storage.from(FILES).remove([path]);
+  check(res);
+}
+
+/** Remove a reference (and its file). */
+export async function removeWorkRef(id: string) {
+  const res = await db.rpc("cc_remove_task_ref", { p_id: id });
+  check(res);
+  const path = res.data as string | null;
+  if (path) await db.storage.from(FILES).remove([path]);
+}
+
+/** Open a reference's file through a signed link that works for 5 minutes. */
+export async function openWorkFile(path: string) {
+  // Open the tab first (in the click) so pop-up blockers allow it, then point it at the file.
+  const tab = window.open("", "_blank");
+  const { data, error } = await db.storage.from(FILES).createSignedUrl(path, 300);
+  if (error || !data) {
+    tab?.close();
+    throw new Error("Couldn't open the file. You may not have access to it.");
+  }
+  if (tab) tab.location.href = data.signedUrl;
+  else window.location.href = data.signedUrl;
 }
 
 /** Confirm a gate (the other team says it's done), or put it back to pending. Admins or the project lead. */

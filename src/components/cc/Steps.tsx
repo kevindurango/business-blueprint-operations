@@ -1,6 +1,8 @@
 // Sequential steps under a main task: the admin's full view (order, owners, locks, evidence, timestamps and
 // delays), the lock notice and evidence a team member sees on their own step, and the add-step form.
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { FileText, Link2, Paperclip } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -137,119 +139,194 @@ export function GateList({ gates, projectId }: { gates: Gate[]; projectId: strin
   );
 }
 
-/** Required evidence, what's been added, and the previous step's output. */
-export function EvidenceBlock({ t, canUpdate }: { t: Task; canUpdate: boolean }) {
+/** Work & references: links, notes and files the assignee adds as a record of the work, the required
+ *  evidence on workflow steps, and what the previous step left. */
+export function EvidenceBlock({
+  t,
+  canUpdate,
+  autoAdd = 0,
+}: {
+  t: Task;
+  canUpdate: boolean;
+  /** Changes (counts up) to open the add form, e.g. right after the task is marked done. */
+  autoAdd?: number;
+}) {
   const { m } = useCc();
   const run = useRun();
   const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!autoAdd) return;
+    setAdding(true);
+    box.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [autoAdd]);
   const mine = m.evidenceOf(t.id);
   const fromBefore = m
     .prereqs(t)
     .map((p) => ({ p, ev: m.evidenceOf(p.id) }))
     .filter((x) => x.ev.length);
-  if (!t.evidence && !mine.length && !fromBefore.length) return null;
+  const canAdd = canUpdate && !m.isLocked(t);
+  if (!t.evidence && !mine.length && !fromBefore.length && !canAdd) return null;
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const f = new FormData(form);
     const url = String(f.get("url") ?? "").trim();
     const note = String(f.get("note") ?? "").trim();
-    void run(() => act.addEvidence(t.id, url, note), "Evidence added").then(
-      (ok) => ok && setAdding(false),
-    );
+    const file =
+      f.get("file") instanceof File && (f.get("file") as File).size
+        ? (f.get("file") as File)
+        : null;
+    if (!url && !note && !file)
+      return void run(() => Promise.reject(new Error("Add a link, a file or a note.")));
+    setBusy(true);
+    void run(() => act.addWorkRef(t.id, { url, note, file }), "Reference added").then((ok) => {
+      setBusy(false);
+      if (ok) {
+        form.reset();
+        setAdding(false);
+      }
+    });
   };
   return (
-    <div className="mt-4 rounded-xl border border-border p-3">
+    <div ref={box} className="mt-4 scroll-mt-24 rounded-xl border border-border p-3">
       {fromBefore.map(({ p, ev }) => (
         <div key={p.id} className="mb-3">
           <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             From the previous step: {p.title} ({firstName(m.person(p.person_id)) || "unassigned"})
           </h4>
-          <EvidenceList items={ev} />
+          <EvidenceList items={ev} canUpdate={false} />
         </div>
       ))}
-      {(t.evidence || mine.length > 0) && (
-        <>
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Completion evidence
-            {t.evidence && ` · required: ${EVIDENCE_LABEL[t.evidence]}`}
-          </h4>
-          {mine.length ? (
-            <EvidenceList items={mine} />
-          ) : (
-            <p className="mt-1 text-sm text-[var(--bb-warn-ink)]">
-              Add {t.evidence ? EVIDENCE_LABEL[t.evidence] : "evidence"} before marking this done.
-            </p>
-          )}
-          {canUpdate && isOpen(t) && !m.isLocked(t) && (
-            <div className="mt-2">
-              {adding ? (
-                <form className="space-y-2" onSubmit={submit}>
-                  {t.evidence !== "note" && (
-                    <input
-                      name="url"
-                      type="url"
-                      placeholder="Link, e.g. https://docs.google.com/…"
-                      className={fieldClass}
-                      aria-label="Evidence link"
-                      required={t.evidence === "link"}
-                    />
-                  )}
-                  {t.evidence !== "link" && (
-                    <Textarea
-                      name="note"
-                      rows={3}
-                      maxLength={4000}
-                      placeholder="Note (e.g. the final copy, or where to find it)"
-                      aria-label="Evidence note"
-                      required={t.evidence === "note"}
-                    />
-                  )}
-                  <div className="flex gap-2">
-                    <Button size="sm" type="submit">
-                      Add evidence
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      type="button"
-                      onClick={() => setAdding(false)}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </form>
-              ) : (
-                <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
-                  + Add {t.evidence ? EVIDENCE_LABEL[t.evidence] : "evidence"}
+      <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <Paperclip className="size-3.5" />
+        Work & references
+        {t.evidence && ` · required: ${EVIDENCE_LABEL[t.evidence]}`}
+      </h4>
+      {mine.length ? (
+        <EvidenceList items={mine} canUpdate={canUpdate} />
+      ) : t.evidence && isOpen(t) ? (
+        <p className="mt-1 text-sm text-[var(--bb-warn-ink)]">
+          Add {EVIDENCE_LABEL[t.evidence]} before marking this done.
+        </p>
+      ) : (
+        <p className="mt-1 text-sm text-muted-foreground">
+          {canAdd
+            ? "Attach what you produced: a link (Google Doc, Canva, page), a file, or a short note on what was done."
+            : "Nothing attached."}
+        </p>
+      )}
+      {canAdd && (
+        <div className="mt-2">
+          {adding ? (
+            <form className="space-y-2" onSubmit={submit}>
+              <input
+                name="url"
+                type="url"
+                placeholder="Link, e.g. https://docs.google.com/…"
+                className={fieldClass}
+                aria-label="Link"
+              />
+              <label className="block text-xs text-muted-foreground">
+                File (up to {act.MAX_FILE_MB} MB)
+                <input
+                  name="file"
+                  type="file"
+                  className="mt-1 block w-full text-sm text-foreground file:mr-3 file:rounded-full file:border-0 file:bg-muted file:px-3 file:py-1.5 file:text-sm file:font-semibold"
+                  aria-label="File"
+                />
+              </label>
+              <Textarea
+                name="note"
+                rows={3}
+                maxLength={4000}
+                placeholder="Note: what was done, where to find it, anything the next person should know"
+                aria-label="Note"
+              />
+              <div className="flex gap-2">
+                <Button size="sm" type="submit" disabled={busy}>
+                  {busy ? "Adding…" : "Add reference"}
                 </Button>
-              )}
-            </div>
+                <Button size="sm" variant="ghost" type="button" onClick={() => setAdding(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+              + Add a link, file or note
+            </Button>
           )}
-        </>
+        </div>
       )}
     </div>
   );
 }
 
-function EvidenceList({ items }: { items: ReturnType<Model["evidenceOf"]> }) {
+const fmtSize = (b: number | null | undefined) =>
+  !b
+    ? ""
+    : b < 1024 * 1024
+      ? `${Math.max(1, Math.round(b / 1024))} KB`
+      : `${(b / 1024 / 1024).toFixed(1)} MB`;
+
+function EvidenceList({
+  items,
+  canUpdate,
+}: {
+  items: ReturnType<Model["evidenceOf"]>;
+  canUpdate: boolean;
+}) {
+  const { actor } = useCc();
+  const { user } = useAuth();
+  const run = useRun();
   return (
     <ul className="mt-1 space-y-1 text-sm">
       {items.map((e) => (
-        <li key={e.id} className="rounded-lg bg-muted/50 p-2">
+        <li key={e.id} className="group/ref relative rounded-lg bg-muted/50 p-2 pr-16">
           {e.url && (
             <a
               href={e.url}
               target="_blank"
               rel="noreferrer noopener"
-              className="break-all text-primary underline"
+              className="flex items-center gap-1.5 break-all text-primary underline"
             >
+              <Link2 className="size-3.5 shrink-0" />
               {e.url}
             </a>
+          )}
+          {e.file_path && (
+            <button
+              type="button"
+              onClick={() => void run(() => act.openWorkFile(e.file_path!))}
+              className="flex items-center gap-1.5 text-left text-primary"
+            >
+              <FileText className="size-3.5 shrink-0" />
+              <span className="break-all underline">{e.file_name || "File"}</span>
+              {e.file_size ? (
+                <span className="text-xs text-muted-foreground">({fmtSize(e.file_size)})</span>
+              ) : null}
+            </button>
           )}
           {e.note && <p className="whitespace-pre-wrap">{e.note}</p>}
           <p className="text-xs text-muted-foreground">
             {e.by_label} · {fmtTime(e.at)}
           </p>
+          {(actor.isAdmin || (canUpdate && !!user && e.by_user === user.id)) && (
+            <button
+              type="button"
+              aria-label="Remove reference"
+              title="Remove this reference"
+              className="absolute right-2 top-2 rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-background hover:text-[var(--bb-bad-ink)]"
+              onClick={() => {
+                if (window.confirm("Remove this reference?"))
+                  void run(() => act.removeWorkRef(e.id), "Reference removed");
+              }}
+            >
+              Remove
+            </button>
+          )}
         </li>
       ))}
     </ul>
@@ -316,9 +393,9 @@ export function StepAdmin({ t }: { t: Task }) {
             }}
           >
             <option value="">None</option>
-            <option value="link">A link</option>
+            <option value="link">A link or a file</option>
             <option value="note">A note</option>
-            <option value="any">A link or a note</option>
+            <option value="any">A link, file or note</option>
           </select>
         </div>
         <fieldset>
@@ -602,9 +679,9 @@ function AddStepForm({ main, onDone }: { main: Task; onDone: () => void }) {
         <input name="due" type="date" className={fieldClass} aria-label="Step due date" />
         <select name="evidence" className={fieldClass} aria-label="Evidence needed" defaultValue="">
           <option value="">No evidence needed</option>
-          <option value="link">Needs a link</option>
+          <option value="link">Needs a link or a file</option>
           <option value="note">Needs a note</option>
-          <option value="any">Needs a link or a note</option>
+          <option value="any">Needs a link, file or note</option>
         </select>
       </div>
       {steps.length > 0 && (

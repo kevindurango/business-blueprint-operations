@@ -123,7 +123,8 @@ export function createModel(data: CcData, mode: Mode) {
     !t.evidence ||
     evidenceOf(t.id).some(
       (e) =>
-        (t.evidence !== "note" && !!e.url?.trim()) || (t.evidence !== "link" && !!e.note?.trim()),
+        (t.evidence !== "note" && (!!e.url?.trim() || !!e.file_path)) ||
+        (t.evidence !== "link" && !!e.note?.trim()),
     );
 
   /** Timing of a step: when it could start against the plan, how late it was, and how much of that was its own. */

@@ -49,6 +49,8 @@ security) and deployed on **Vercel** from the `main` branch.
 - **Events & workflows:** admins edit workflows in the app (steps, timings, roles, order, gates, which event types use
   them, with a change history). A calendar event of a type with a workflow can be reviewed and approved into a project with
   milestones and dated, assigned tasks. Due dates avoid weekends and the assignee's approved leave.
+- **Work & references:** on any task, the assignee can attach a link, a file (private storage) or a note as a record of
+  the work; marking a task done offers it. See `docs/COMMAND-CENTRE.md`.
 - **Steps and gates:** tasks can unlock in order; gates are outside dependencies an admin confirms.
 - **Roles:** each workflow step goes to a role, so work follows whoever holds the role.
 - **Meetings:** admins upload a meeting transcript; an AI agent (n8n + OpenRouter) suggests follow-up tasks and who should do

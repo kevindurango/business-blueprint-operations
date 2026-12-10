@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -131,13 +132,28 @@ export function TaskRow({
   const quick = canUpdate && !m.isMain(t);
   const lockedForMe = locked && !actor.isAdmin;
   const evidenceMissing = !!t.evidence && !m.hasEvidence(t) && !actor.isAdmin;
+  const refs = m.evidenceOf(t.id).length;
+  // Bumped to open the "Work & references" form (after marking done, from the toast's button).
+  // A done task often moves to another list, so the toast asks by event whichever row shows it now.
+  const [addRef, setAddRef] = useState(0);
+  useEffect(() => {
+    const onAsk = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== t.id) return;
+      setOpen(true);
+      setAddRef((n) => n + 1);
+    };
+    window.addEventListener(ADD_REF_EVENT, onAsk);
+    return () => window.removeEventListener(ADD_REF_EVENT, onAsk);
+  }, [t.id]);
+  const offerRef = () => window.dispatchEvent(new CustomEvent(ADD_REF_EVENT, { detail: t.id }));
   const setStatus = (s: TaskStatus) => {
     if (s === t.status) return;
     if (s === "blocked") return setOpen(true); // needs a reason: opens the details
-    void run(
-      () => act.setStatus(t.id, s),
-      s === "done" ? "Done. Nice work." : `Saved: ${STATUS_LABEL[s]}`,
-    );
+    if (s === "done")
+      return void run(() => act.setStatus(t.id, s)).then(
+        (ok) => ok && doneToast("Done. Nice work.", refs ? null : offerRef),
+      );
+    void run(() => act.setStatus(t.id, s), `Saved: ${STATUS_LABEL[s]}`);
   };
 
   return (
@@ -212,6 +228,13 @@ export function TaskRow({
             <PriorityPill t={t} />
             {(t.due || t.status === "done") && <DuePill t={t} text={m.dueText(t)} />}
             {adminMode && t.restricted && <Pill className="cc-tone-mgmt">Management only</Pill>}
+            {refs > 0 && (
+              <Pill className="border border-border text-muted-foreground">
+                <Paperclip className="mr-0.5 inline size-3 align-[-1px]" aria-hidden />
+                {refs}
+                <span className="sr-only"> work references attached</span>
+              </Pill>
+            )}
             {t.source === "team" && (
               <Pill className="cc-tone-info">
                 Added by {firstName(m.person(t.created_by)) || "the team"}
@@ -309,12 +332,22 @@ export function TaskRow({
           </Button>
         )}
       </div>
-      {open && <TaskBody t={t} />}
+      {open && <TaskBody t={t} addRef={addRef} onOfferRef={offerRef} />}
     </li>
   );
 }
 
-function TaskBody({ t }: { t: Task }) {
+const ADD_REF_EVENT = "cc-add-ref";
+
+/** "Done" message; when nothing is attached yet, with a button to add a link, file or note. */
+function doneToast(msg: string, offer: (() => void) | null) {
+  toast.success(
+    msg,
+    offer ? { action: { label: "Add a link, file or note", onClick: offer } } : undefined,
+  );
+}
+
+function TaskBody({ t, addRef, onOfferRef }: { t: Task; addRef: number; onOfferRef: () => void }) {
   const { m, actor, nav } = useCc();
   const run = useRun();
   const adminMode = actor.isAdmin && nav.mode === "admin";
@@ -347,14 +380,18 @@ function TaskBody({ t }: { t: Task }) {
     if (s === t.status && s !== "blocked") return;
     if (s === "blocked" && !reason) return setBlocking(true);
     const onBehalf = actor.isAdmin && t.person_id && t.person_id !== me ? firstName(person) : null;
-    void run(
-      () => act.setStatus(t.id, s, reason),
-      s === "done"
-        ? onBehalf
-          ? `Done, recorded as ${actor.byLabel} for ${onBehalf}`
-          : "Done. Nice work."
-        : `Saved: ${STATUS_LABEL[s]}`,
-    ).then((ok) => ok && setBlocking(false));
+    if (s === "done")
+      return void run(() => act.setStatus(t.id, s, reason)).then((ok) => {
+        if (!ok) return;
+        setBlocking(false);
+        doneToast(
+          onBehalf ? `Done, recorded as ${actor.byLabel} for ${onBehalf}` : "Done. Nice work.",
+          m.evidenceOf(t.id).length || isMain ? null : onOfferRef,
+        );
+      });
+    void run(() => act.setStatus(t.id, s, reason), `Saved: ${STATUS_LABEL[s]}`).then(
+      (ok) => ok && setBlocking(false),
+    );
   };
 
   const activation = m.activation(t);
@@ -577,7 +614,7 @@ function TaskBody({ t }: { t: Task }) {
         </p>
       )}
 
-      <EvidenceBlock t={t} canUpdate={canUpdate} />
+      <EvidenceBlock t={t} canUpdate={canUpdate && !isMain} autoAdd={addRef} />
       {adminMode && t.parent_id && <StepAdmin t={t} />}
       {adminMode && !t.parent_id && <SequencePanel t={t} />}
 
