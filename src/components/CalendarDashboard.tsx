@@ -295,12 +295,13 @@ export function CalendarDashboard() {
     }
     return map;
   }, [customEvents, deletedIds]);
-  const byDate = useMemo<ByDate>(() => Object.fromEntries(Object.entries(allByDate).map(([d, list]) => [d, list.filter((e) => visibleIn(e, calendarView) && !hidden.has(colorIdOn(e, d, calendarView)))]).filter(([, list]) => list.length)), [allByDate, calendarView, hidden]);
+  // On the Team view, Dale's and Dean's travel is drawn as a line (below), not as a travel bar.
+  const byDate = useMemo<ByDate>(() => Object.fromEntries(Object.entries(allByDate).map(([d, list]) => [d, list.filter((e) => visibleIn(e, calendarView) && !hidden.has(colorIdOn(e, d, calendarView)) && !(calendarView === "team" && isPrincipalTravel(e)))]).filter(([, list]) => list.length)), [allByDate, calendarView, hidden]);
   const absences = useMemo<ByDate>(() => calendarView === "master" ? Object.fromEntries(Object.entries(allByDate).map(([d, list]) => [d, list.filter((e) => isAbsence(e) && !hidden.has(categoryOn(e, d)))]).filter(([, list]) => list.length)) : {}, [allByDate, calendarView, hidden]);
   // Office closed / holiday break: a dark grey lower half of the day on the Master calendar.
   const closures = useMemo<ByDate>(() => calendarView === "master" ? Object.fromEntries(Object.entries(allByDate).map(([d, list]) => [d, list.filter((e) => isOfficeClosed(e) && !hidden.has(categoryOn(e, d)))]).filter(([, list]) => list.length)) : {}, [allByDate, calendarView, hidden]);
   // Dale's and Dean's travel: a black line across the days on the Master calendar, like the printed planner.
-  const travelLines = useMemo<ByDate>(() => calendarView === "master" ? Object.fromEntries(Object.entries(allByDate).map(([d, list]) => [d, list.filter((e) => isPrincipalTravel(e) && !hidden.has(categoryOn(e, d)))]).filter(([, list]) => list.length)) : {}, [allByDate, calendarView, hidden]);
+  const travelLines = useMemo<ByDate>(() => calendarView === "master" || calendarView === "team" ? Object.fromEntries(Object.entries(allByDate).map(([d, list]) => [d, list.filter((e) => isPrincipalTravel(e) && !hidden.has(categoryOn(e, d)))]).filter(([, list]) => list.length)) : {}, [allByDate, calendarView, hidden]);
 
 
   const toggleCategory = (id: string) =>
@@ -640,7 +641,7 @@ export function CalendarDashboard() {
 
         {view === "month" ? (
           calendarView === "team" ? (
-            <TeamMonthGrid month={cursor} byDate={byDate} onSelect={openDay} onSelectEvent={(e, d) => { setSelectedDay(d); setSelectedEvent(e); }} />
+            <TeamMonthGrid month={cursor} byDate={byDate} travelLines={travelLines} onSelect={openDay} onSelectEvent={(e, d) => { setSelectedDay(d); setSelectedEvent(e); }} />
           ) : isMobile ? (
             <AgendaView
               month={cursor}
