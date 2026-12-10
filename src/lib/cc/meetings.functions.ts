@@ -6,13 +6,14 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 /* Sends a meeting's transcript to the n8n workflow, from the app's server (never the browser, which would expose
    the webhook secret). The address and secret are Vercel environment variables:
      N8N_MEETING_WEBHOOK_URL     the webhook node's Production URL
-     N8N_MEETING_WEBHOOK_SECRET  the value of the webhook's Header Auth credential (header x-webhook-secret)
+     N8N_MEETING_WEBHOOK_SECRET  optional: the value of the webhook's Header Auth credential (header x-webhook-secret).
+                                 Leave it out only if the webhook node's Authentication is None.
    The caller's own Supabase session does the reads and writes, so only admins can send (cc_meetings is admins only).
    n8n's answer comes straight back: a wrong secret or address shows on the meeting at once. */
 
 const HINT: Record<number, string> = {
-  401: "the secret doesn't match the webhook's Header Auth credential",
-  403: "the secret doesn't match the webhook's Header Auth credential",
+  401: "the webhook expects a secret: N8N_MEETING_WEBHOOK_SECRET is missing or doesn't match its Header Auth",
+  403: "the webhook expects a secret: N8N_MEETING_WEBHOOK_SECRET is missing or doesn't match its Header Auth",
   404: "the workflow isn't active in n8n, or the address is wrong",
 };
 
@@ -38,9 +39,9 @@ export const sendMeetingFn = createServerFn({ method: "POST" })
 
     const url = process.env["N8N_MEETING_WEBHOOK_URL"]?.trim();
     const secret = process.env["N8N_MEETING_WEBHOOK_SECRET"]?.trim();
-    if (!url || !secret)
+    if (!url)
       return fail(
-        "The app isn't connected to n8n yet: add N8N_MEETING_WEBHOOK_URL and N8N_MEETING_WEBHOOK_SECRET in Vercel (Settings → Environment Variables), then redeploy.",
+        "The app isn't connected to n8n yet: add N8N_MEETING_WEBHOOK_URL in Vercel (Settings → Environment Variables), then redeploy.",
       );
 
     const meeting = await db
@@ -81,7 +82,10 @@ export const sendMeetingFn = createServerFn({ method: "POST" })
     try {
       res = await fetch(url, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-webhook-secret": secret },
+        headers: {
+          "content-type": "application/json",
+          ...(secret ? { "x-webhook-secret": secret } : {}),
+        },
         body: JSON.stringify({
           meeting_id: meeting.data.id,
           title: meeting.data.title,

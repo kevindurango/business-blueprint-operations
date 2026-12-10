@@ -44,7 +44,8 @@ credits). A cheaper model, such as `anthropic/claude-sonnet-5.5`, costs about ha
    - Activate the workflow and copy the webhook's **Production URL**.
 3. **Vercel:** Project → Settings → Environment Variables, for Production:
    - `N8N_MEETING_WEBHOOK_URL` = the Production URL
-   - `N8N_MEETING_WEBHOOK_SECRET` = the same webhook secret (mark it Sensitive)
+   - `N8N_MEETING_WEBHOOK_SECRET` = the same webhook secret (mark it Sensitive). Optional: leave it out only if the
+     webhook node's Authentication is set to None (then anyone with the address could start the workflow).
 
    Then redeploy (Deployments → ⋯ → Redeploy) so the app picks them up.
 4. **Test:** upload a short transcript. It should show "Tasks to review" within a minute. If sending fails, the
