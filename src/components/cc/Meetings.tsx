@@ -151,14 +151,18 @@ function Upload({ onAdded }: { onAdded: (id: string) => void }) {
             return toast.error(err instanceof Error ? err.message : "Couldn't read that file.");
           }
           let id = "";
+          let sendError: string | null = null;
           const ok = await run(async () => {
-            id = await addMeeting(actor, {
+            ({ id, sendError } = await addMeeting(actor, {
               title: title.trim().slice(0, 200),
               meeting_date: date,
               file_name: file.name,
               transcript,
-            });
-          }, "Transcript uploaded. Suggested tasks usually arrive within a minute.");
+            }));
+          });
+          if (ok)
+            if (sendError) toast.error(`Saved, but it couldn't be sent: ${sendError}`);
+            else toast.success("Transcript sent. Suggested tasks usually arrive within a minute.");
           setBusy(false);
           if (ok) {
             setFile(null);

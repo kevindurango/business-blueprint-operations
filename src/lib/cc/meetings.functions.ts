@@ -1,0 +1,107 @@
+import { createServerFn } from "@tanstack/react-start";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+/* Sends a meeting's transcript to the n8n workflow, from the app's server (never the browser, which would expose
+   the webhook secret). The address and secret are Vercel environment variables:
+     N8N_MEETING_WEBHOOK_URL     the webhook node's Production URL
+     N8N_MEETING_WEBHOOK_SECRET  the value of the webhook's Header Auth credential (header x-webhook-secret)
+   The caller's own Supabase session does the reads and writes, so only admins can send (cc_meetings is admins only).
+   n8n's answer comes straight back: a wrong secret or address shows on the meeting at once. */
+
+const HINT: Record<number, string> = {
+  401: "the secret doesn't match the webhook's Header Auth credential",
+  403: "the secret doesn't match the webhook's Header Auth credential",
+  404: "the workflow isn't active in n8n, or the address is wrong",
+};
+
+export const sendMeetingFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: z.string().min(1).max(100) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const db = context.supabase as unknown as SupabaseClient;
+    const admin = await db.rpc("cc_is_admin");
+    if (!admin.data) throw new Error("Only admins can send meeting transcripts.");
+
+    // Only touch a meeting that's waiting to be sent, so a fast answer from n8n is never overwritten.
+    const mark = async (fields: Record<string, unknown>) =>
+      db
+        .from("cc_meetings")
+        .update({ ...fields, updated_at: new Date().toISOString() })
+        .eq("id", data.id)
+        .eq("status", "processing");
+    const fail = async (error: string) => {
+      await mark({ status: "failed", error: error.slice(0, 1000) });
+      return { ok: false as const, error };
+    };
+
+    const url = process.env["N8N_MEETING_WEBHOOK_URL"]?.trim();
+    const secret = process.env["N8N_MEETING_WEBHOOK_SECRET"]?.trim();
+    if (!url || !secret)
+      return fail(
+        "The app isn't connected to n8n yet: add N8N_MEETING_WEBHOOK_URL and N8N_MEETING_WEBHOOK_SECRET in Vercel (Settings → Environment Variables), then redeploy.",
+      );
+
+    const meeting = await db
+      .from("cc_meetings")
+      .select("id,title,meeting_date,transcript")
+      .eq("id", data.id)
+      .single();
+    if (meeting.error) throw new Error(meeting.error.message);
+    const [people, roles] = await Promise.all([
+      db.from("cc_people").select("id,name,role_title,active"),
+      db.from("cc_roles").select("title,sort,active,person_id,backup_person_id"),
+    ]);
+    if (people.error) throw new Error(people.error.message);
+    type Role = {
+      title: string;
+      sort: number;
+      active: boolean;
+      person_id: string | null;
+      backup_person_id: string | null;
+    };
+    const activeRoles = ((roles.data ?? []) as Role[])
+      .filter((r) => r.active)
+      .sort((a, b) => a.sort - b.sort);
+    type P = { id: string; name: string; role_title: string | null; active: boolean | null };
+    const team = ((people.data ?? []) as P[])
+      .filter((p) => p.active !== false)
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        title: p.role_title ?? "",
+        roles: activeRoles
+          .filter((r) => r.person_id === p.id || r.backup_person_id === p.id)
+          .map((r) => r.title),
+      }));
+
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-webhook-secret": secret },
+        body: JSON.stringify({
+          meeting_id: meeting.data.id,
+          title: meeting.data.title,
+          meeting_date: meeting.data.meeting_date,
+          transcript: meeting.data.transcript,
+          people: team,
+        }),
+        signal: AbortSignal.timeout(20000),
+      });
+    } catch (e) {
+      return fail(
+        `Couldn't reach n8n (${e instanceof Error ? e.message : "no answer"}). Check N8N_MEETING_WEBHOOK_URL.`,
+      );
+    }
+    if (!res.ok) {
+      const body = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200);
+      return fail(
+        `n8n answered ${res.status}${HINT[res.status] ? ` (${HINT[res.status]})` : ""}${body ? `: ${body}` : ""}`,
+      );
+    }
+    await mark({ sent_at: new Date().toISOString(), error: null });
+    return { ok: true as const };
+  });

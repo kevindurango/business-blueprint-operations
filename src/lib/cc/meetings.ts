@@ -1,6 +1,8 @@
-// Meeting transcripts → tasks. The database sends each new transcript to n8n, which asks Claude for the action
-// items and writes them back (cc_meeting_result). This file reads meetings and turns reviewed suggestions into tasks.
+// Meeting transcripts → tasks. The app's server sends each new transcript to n8n (meetings.functions.ts), which
+// finds the action items and writes them back (cc_meeting_result). This file reads meetings and turns reviewed
+// suggestions into tasks.
 
+import { sendMeetingFn } from "./meetings.functions";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -64,34 +66,37 @@ function check(res: { error: { message: string } | null }) {
   if (res.error) throw new Error(res.error.message);
 }
 
+/** Send (or re-send) a meeting to n8n through the app's server. Returns n8n's error, if any. */
+async function send(id: string) {
+  const r = await sendMeetingFn({ data: { id } });
+  return r.ok ? null : r.error;
+}
+
+/** Save the transcript and send it to n8n. Returns the meeting id and, if sending failed, why. */
 export async function addMeeting(
   a: Actor,
   m: { title: string; meeting_date: string; file_name: string; transcript: string },
 ) {
   const { data, error } = await db
     .from("cc_meetings")
-    .insert({ ...m, created_by: a.byLabel })
+    .insert({ ...m, status: "processing", created_by: a.byLabel })
     .select("id")
     .single();
   if (error) throw new Error(error.message);
-  return data.id as string;
+  const id = data.id as string;
+  return { id, sendError: await send(id) };
 }
 
 /** Send the transcript to n8n again (after an error, or to get fresh suggestions). */
 export async function retryMeeting(id: string) {
-  // The database sends a transcript when its status changes to "processing". A meeting stuck on
-  // "processing" wouldn't change, so step it through "failed" first to make the change (and the send) happen.
-  const now = () => new Date().toISOString();
   check(
     await db
       .from("cc_meetings")
-      .update({ status: "failed", error: "Sending again…", updated_at: now() })
-      .eq("id", id)
-      .eq("status", "processing"),
+      .update({ status: "processing", error: null, updated_at: new Date().toISOString() })
+      .eq("id", id),
   );
-  check(
-    await db.from("cc_meetings").update({ status: "processing", updated_at: now() }).eq("id", id),
-  );
+  const err = await send(id);
+  if (err) throw new Error(err);
 }
 
 export async function deleteMeeting(id: string) {

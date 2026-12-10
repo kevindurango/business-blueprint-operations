@@ -14,8 +14,10 @@ the follow-up tasks and who should do them; an admin reviews, edits and creates 
 ## How it works
 
 1. The app reads the file in the browser and saves the text in `cc_meetings` (admins only).
-2. The database sends it to an n8n workflow (address and secret in the locked `app_webhooks` table, row
-   `meeting_tasks`), with the team list: each active person's id, name, job title and roles.
+2. The app's server (a Vercel server function, `src/lib/cc/meetings.functions.ts`) sends it to the n8n workflow
+   with the team list: each active person's id, name, job title and roles. The address and secret are Vercel
+   environment variables, never in the browser. n8n's answer comes straight back, so a wrong secret or address
+   shows on the meeting at once.
 3. In n8n, an **AI Agent** node reads the meeting and the team list and lists the action items. Its model comes from
    **OpenRouter** (default `anthropic/claude-opus-5.5`; any OpenRouter model can be picked in the
    **OpenRouter Chat Model** node). A **Structured Output Parser** holds it to the task format and asks the model to
@@ -30,27 +32,31 @@ credits). A cheaper model, such as `anthropic/claude-sonnet-5.5`, costs about ha
 
 ## Setting it up
 
-1. **Database:** run `db/migrations/20261211_01_cc_meeting_transcripts.sql` in Supabase → SQL Editor.
+1. **Database:** run `db/migrations/20261211_01_cc_meeting_transcripts.sql`, then
+   `db/migrations/20261211_03_cc_meetings_sent_by_app.sql` (stops the database sending transcripts itself) in
+   Supabase → SQL Editor.
 2. **n8n:** import `docs/n8n/n8n-meeting-transcript-tasks.json` (no credentials inside), then:
-   - **Transcript from the Command Centre** (Webhook): create a *Header Auth* credential with name
-     `x-webhook-secret` and a long random value (the webhook secret).
-   - **OpenRouter Chat Model** (under the AI Agent): create an *OpenRouter* credential with your OpenRouter API key
-     (openrouter.ai → Keys; add credits first). Check the model in the list (default `anthropic/claude-opus-5.5`).
-   - **AI Agent: read the meeting** and **Action items format** need nothing else: the prompt, rules and task format
-     are already filled in.
-   - **Send the tasks to the Command Centre** (HTTP Request): replace `YOUR-PROJECT` in the URL with your Supabase
-     project, and use the same Supabase credential as the leave workflow (header `apikey` with the secret key).
-   - Activate the workflow and copy its Production URL.
-3. **Connect them:** in the SQL Editor, run step 2 from the end of the migration file with the Production URL and
-   the same webhook secret. Never paste keys or secrets into chat or into the code.
-4. **Test:** upload a short transcript. Within a minute or so it should show "Tasks to review". If it shows an error
-   or stays on "Reading…", check the n8n execution log and step 3 at the end of the migration file.
+   - **Transcript from the Command Centre** (Webhook): Header Auth credential with name `x-webhook-secret` and a
+     long random value (the webhook secret).
+   - **OpenRouter Chat Model**: an *OpenRouter* credential with your OpenRouter API key; check the model.
+   - **Send the tasks to the Command Centre**: URL `https://<project>.supabase.co/rest/v1/rpc/cc_meeting_result`,
+     with the Supabase credential the leave workflow uses (header `apikey`, the secret key).
+   - Activate the workflow and copy the webhook's **Production URL**.
+3. **Vercel:** Project → Settings → Environment Variables, for Production:
+   - `N8N_MEETING_WEBHOOK_URL` = the Production URL
+   - `N8N_MEETING_WEBHOOK_SECRET` = the same webhook secret (mark it Sensitive)
+
+   Then redeploy (Deployments → ⋯ → Redeploy) so the app picks them up.
+4. **Test:** upload a short transcript. It should show "Tasks to review" within a minute. If sending fails, the
+   meeting shows why (for example "n8n answered 403: the secret doesn't match"); fix it and click **Ask again**.
 
 Save the n8n workflow in `bb-hub/brands/business-blueprint/automations/n8n/` as well (workspace rule).
 
 ## Notes
 
 - "Ask again" re-sends the transcript (after an error, or for fresh suggestions); tasks already created stay.
+- A 401/403 means the secret in Vercel and the webhook's Header Auth differ; a 404 means the workflow isn't active or
+  the address is wrong.
 - Deleting a meeting deletes its transcript; tasks created from it stay.
 - The agent node's error output goes to **Report the error**, so an OpenRouter failure (wrong key, no credits, model
   unavailable) shows on the meeting as "Couldn't read it" with the reason.
