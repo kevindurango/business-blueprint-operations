@@ -51,7 +51,10 @@ export const categories: EventCategory[] = [
   { id: "onebrain", label: "1Brain Launch", color: "#4C1D95", text: "light", group: "live" },
   { id: "mastersbalesin", label: "Masters Retreat Balesin", color: "#F4A261", text: "dark", group: "live" },
   { id: "adventureclub", label: "Adventure Club", color: "#0E7490", text: "light", group: "live" },
-  { id: "emergingleaders", label: "Emerging Leaders", color: "#D17CF5", text: "dark", group: "live" },
+  { id: "emergingleaders", label: "Emerging Leaders Deep Dives", color: "#D17CF5", text: "dark", group: "live" },
+  { id: "elplanning", label: "Emerging Leaders Planning Days", color: "#2EE6F0", text: "dark", group: "live" },
+  { id: "elmastermind", label: "Emerging Leaders Master Mind", color: "#D6F57A", text: "dark", group: "live" },
+  { id: "elhotseat", label: "Emerging Leaders Hot Seat Panel Days", color: "#B3B3B3", text: "dark", group: "live" },
   // Travel & availability
   { id: "daletravel", label: "Dale Travel", color: "#8D6E63", text: "light", group: "travel" },
   { id: "deantravel", label: "Dean Travel", color: "#5D4037", text: "light", group: "travel" },
