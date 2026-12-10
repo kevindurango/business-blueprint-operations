@@ -12,7 +12,8 @@ export type AdminTab =
   | "workload"
   | "team-list"
   | "roles"
-  | "recurring";
+  | "recurring"
+  | "meetings";
 
 export interface Nav {
   mode: "admin" | "team";

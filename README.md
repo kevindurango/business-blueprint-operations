@@ -47,6 +47,8 @@ security) and deployed on **Vercel** from the `main` branch.
   milestones and dated, assigned tasks. Due dates avoid weekends and the assignee's approved leave.
 - **Steps and gates:** tasks can unlock in order; gates are outside dependencies an admin confirms.
 - **Roles:** each workflow step goes to a role, so work follows whoever holds the role.
+- **Meetings:** admins upload a meeting transcript; Claude (through n8n) suggests follow-up tasks and who should do
+  them; the admin reviews and creates them. See `docs/MEETING-TRANSCRIPTS.md`.
 - **Repeating tasks** (Setup › Repeating tasks): daily, weekly, biweekly, monthly or annual tasks, e.g. the Weekly
   Newsletter and the Monthly Members Update, created ahead of each due date.
 - **Search** (Ctrl+K), bulk actions, and the same brand look as the calendar.
@@ -106,7 +108,7 @@ drizzle/migrations/    original database, continued
 db/migrations/         changes since the move off Lovable, in name order
 db/seeds/              data: 2027 calendar, roles, workflows, Emerging Leaders, A-Teams, repeating tasks
 scripts/               setup-database.sh, command-centre-import.py
-docs/                  COMMAND-CENTRE, DEPLOY-VERCEL, LEAVE-EMAIL-APPROVAL
+docs/                  COMMAND-CENTRE, DEPLOY-VERCEL, LEAVE-EMAIL-APPROVAL, MEETING-TRANSCRIPTS, n8n/
 tests/                 unit tests (bun test) and access-rule checks (team-access.sql)
 ```
 

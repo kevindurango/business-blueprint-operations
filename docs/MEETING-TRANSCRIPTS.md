@@ -1,0 +1,49 @@
+---
+brand: business-blueprint
+type: guide
+status: draft
+owner: Kevin
+updated: 2026-12-11
+---
+
+# Meeting transcripts → tasks
+
+Command Centre › **Meetings** (admins only). Upload a transcript (.txt, .vtt, .srt, .docx or .pdf); Claude suggests
+the follow-up tasks and who should do them; an admin reviews, edits and creates them.
+
+## How it works
+
+1. The app reads the file in the browser and saves the text in `cc_meetings` (admins only).
+2. The database sends it to an n8n workflow (address and secret in the locked `app_webhooks` table, row
+   `meeting_tasks`), with the team list: each active person's id, name, job title and roles.
+3. n8n asks Claude (Claude Opus 5.5, structured JSON output) for the action items, then calls the database function
+   `cc_meeting_result` with the suggestions (or an error).
+4. The Meetings page picks them up by itself. The admin unticks, edits and assigns, then **Create tasks**.
+   Each task's description ends with the meeting's name and the quote it came from. Team members never see the
+   transcript.
+
+Cost: roughly 5–15 US cents per one-hour transcript (Claude API, billed to the Anthropic Console account).
+
+## Setting it up
+
+1. **Database:** run `db/migrations/20261211_01_cc_meeting_transcripts.sql` in Supabase → SQL Editor.
+2. **n8n:** import `docs/n8n/n8n-meeting-transcript-tasks.json` (no credentials inside), then:
+   - **Transcript from the Command Centre** (Webhook): create a *Header Auth* credential with name
+     `x-webhook-secret` and a long random value (the webhook secret).
+   - **Ask Claude for the action items** (HTTP Request): create a *Header Auth* credential with name `x-api-key` and
+     your Anthropic API key (from the Anthropic Console, platform.claude.com, not claude.ai).
+   - **Send the tasks to the Command Centre** (HTTP Request): replace `YOUR-PROJECT` in the URL with your Supabase
+     project, and use the same Supabase credential as the leave workflow (header `apikey` with the secret key).
+   - Activate the workflow and copy its Production URL.
+3. **Connect them:** in the SQL Editor, run step 2 from the end of the migration file with the Production URL and
+   the same webhook secret. Never paste keys or secrets into chat or into the code.
+4. **Test:** upload a short transcript. Within a minute or so it should show "Tasks to review". If it shows an error
+   or stays on "Reading…", check the n8n execution log and step 3 at the end of the migration file.
+
+Save the n8n workflow in `bb-hub/brands/business-blueprint/automations/n8n/` as well (workspace rule).
+
+## Notes
+
+- "Ask again" re-sends the transcript (after an error, or for fresh suggestions); tasks already created stay.
+- Deleting a meeting deletes its transcript; tasks created from it stay.
+- Scanned PDFs have no text to read: export the transcript as text instead.

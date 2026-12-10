@@ -12,6 +12,7 @@ import {
   LogOut,
   MapPin,
   Menu,
+  MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Repeat,
@@ -77,7 +78,8 @@ export type CcTab =
   | "events"
   | "team-list"
   | "roles"
-  | "recurring";
+  | "recurring"
+  | "meetings";
 export interface CcPatch {
   mode?: "admin" | "team";
   tab?: CcTab;
@@ -256,6 +258,7 @@ function SidebarNav({
     ["Projects", FolderKanban, { mode: "admin", tab: "projects" }],
     ["Future work", CalendarClock, { mode: "admin", tab: "future" }, cc?.futureCount],
     ["Workload & delegate", Scale, { mode: "admin", tab: "workload" }],
+    ["Meetings", MessagesSquare, { mode: "admin", tab: "meetings" }],
     ["Team view", UserRound, { mode: "team", teamTab: "mine", previewId: null }],
   ];
   const setupItems: [string, LucideIcon, CcPatch][] = [

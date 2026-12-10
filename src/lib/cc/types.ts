@@ -73,6 +73,8 @@ export interface Task {
   /** Set on tasks created by a repeating task (and the date it's for). */
   recurring_id?: string | null;
   recurring_on?: string | null;
+  /** Set on tasks created from a meeting transcript. */
+  meeting_id?: string | null;
   title: string;
   description: string;
   person_id: string | null;

@@ -17,6 +17,7 @@ import { EventsView } from "./Events";
 import { TeamList } from "./TeamList";
 import { RolesView } from "./Roles";
 import { RecurringView } from "./Recurring";
+import { MeetingsView } from "./Meetings";
 import { TeamView } from "./TeamView";
 import {
   SidebarLayout,
@@ -135,6 +136,7 @@ export function CommandCentre() {
     ["projects", "Projects"],
     ["future", "Future work", model.scheduledTasks().length],
     ["workload", "Workload & delegate"],
+    ["meetings", "Meetings"],
     ["events", "Events & workflows"],
     ["recurring", "Repeating tasks"],
     ["team-list", "Team list"],
@@ -240,6 +242,7 @@ export function CommandCentre() {
             {nav.tab === "workload" && <Workload />}
             {nav.tab === "team-list" && <TeamList />}
             {nav.tab === "recurring" && <RecurringView />}
+            {nav.tab === "meetings" && <MeetingsView />}
             {nav.tab === "roles" && <RolesView />}
             <BulkBar />
             {/* room so the selection bar never covers the last rows */}
