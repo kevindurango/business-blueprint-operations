@@ -26,11 +26,13 @@ export function TeamFirstName({ event }: { event: CalendarEvent }) {
   return <span ref={ref} className="team-entry-name">{name}</span>;
 }
 
-export function TeamMonthGrid({ month, byDate, travelLines = {}, onSelect, onSelectEvent }: {
+export function TeamMonthGrid({ month, byDate, travelLines = {}, closures = {}, onSelect, onSelectEvent }: {
   month: Date;
   byDate: ByDate;
   /** Dale's and Dean's travel: a black line along the bottom of each day, as on the Master calendar. */
   travelLines?: ByDate;
+  /** Office closed / holiday break: a dark grey lower half of the day, as on the Master calendar. */
+  closures?: ByDate;
   onSelect: (date: string) => void;
   onSelectEvent: (event: CalendarEvent, date: string) => void;
 }) {
@@ -51,6 +53,7 @@ export function TeamMonthGrid({ month, byDate, travelLines = {}, onSelect, onSel
             const travel = travelLines[date] ?? [];
             return <Button key={date} variant="ghost" onClick={() => onSelect(date)} aria-label={format(day, "EEEE, d MMMM yyyy") + (travel.length ? `, ${travel.map(teamDetailsHint).join(", ")}` : "")} title={travel.length ? travel.map(teamDetailsHint).join(" · ") : undefined} className={`team-date relative ${!isSameMonth(day, month) ? "team-date-outside" : ""}`}>
               <span className={`team-day-number ${isToday(day) ? "bg-primary text-primary-foreground" : ""}`}>{format(day, "d")}</span>
+              {closures[date]?.length ? <span title="Office closed" className="office-closed pointer-events-none absolute inset-x-0 bottom-0 flex h-1/2 items-end px-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide">Office closed</span> : null}
               {travel.length ? <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-foreground" /> : null}
             </Button>;
           })}
