@@ -8,15 +8,14 @@ import { leaveByPerson } from "@/lib/cc/schedule";
 import { Card, CountBadge } from "./bits";
 import { useCc, useRun } from "./context";
 
-/** Calendar events that moved, were renamed or were removed since their project was created.
- *  Nothing changes until an admin chooses what to do. */
-export function EventChanges({ projectId }: { projectId?: string }) {
-  const { m, actor, go } = useCc();
+/** Event projects whose calendar event moved, was renamed or was removed (null while loading). */
+export function useEventChanges(projectId?: string) {
+  const { m, actor } = useCc();
   const q = useEventData(actor.isAdmin);
   if (!actor.isAdmin || !q.data) return null;
   const byKey = new Map(q.data.calendar.map((e) => [e.key, e]));
   const leave = leaveByPerson(q.data.leave, m.people);
-  const changes = m.projects
+  return m.projects
     .filter(
       (p) =>
         (!projectId || p.id === projectId) &&
@@ -26,9 +25,16 @@ export function EventChanges({ projectId }: { projectId?: string }) {
     )
     .map((p) => eventChange(p, m.data.tasks, byKey, leave))
     .filter((c): c is EventChange => !!c);
-  if (!changes.length) return null;
+}
+
+/** Calendar events that moved, were renamed or were removed since their project was created.
+ *  Nothing changes until an admin chooses what to do. */
+export function EventChanges({ projectId }: { projectId?: string }) {
+  const { go } = useCc();
+  const changes = useEventChanges(projectId);
+  if (!changes?.length) return null;
   return (
-    <div className="mt-10 space-y-3">
+    <div id="cc-event-changes" className="mt-10 scroll-mt-4 space-y-3">
       <h2 className="font-display text-xl font-semibold tracking-tight">
         Event changes to review
         <CountBadge n={changes.length} />

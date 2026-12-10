@@ -1,0 +1,87 @@
+import { useEffect, useState } from "react";
+import { Lightbulb } from "lucide-react";
+import type { AdminTab } from "./context";
+
+/* One short tip per admin page, shown until the viewer clicks "Got it". Which tips were dismissed is a
+   per-browser convenience kept in localStorage; without it the tips simply show again. */
+
+const KEY = "cc.tips.seen";
+const RESET = "cc-tips-reset";
+
+const TIPS: Record<AdminTab, string> = {
+  overview:
+    "Start here each day. The checklist at the top shows what needs you and takes you straight to it; the rest of the page is the detail.",
+  future:
+    "Nothing to do here most days. These tasks already exist and join people's worklists on their start date. Check it when planning ahead.",
+  projects:
+    "Open a project to see its tasks by milestone, or switch to Board or Timeline to see progress at a glance. Event projects are made when you approve an event on Home.",
+  events:
+    "New events are approved from Home. Come here to look ahead at the calendar's events, or open Workflows to change the steps an event type follows.",
+  meetings:
+    "After a team meeting, upload the transcript. Check the suggested tasks, fix who and when, then create them.",
+  recurring:
+    "For work that comes back on a schedule, such as a weekly report. Set it up once and each repeat lands in the person's worklist by itself.",
+  people:
+    "Pick a person to see their tasks and load, or preview exactly what they see in their own worklist.",
+  workload:
+    "Check this before handing out new work. Heavy means well above the team's usual load; use Delegate to give work to someone lighter.",
+  "team-list":
+    "Add a new team member here first, with their work email, so they can sign in and receive tasks.",
+  roles:
+    "Roles decide who gets each workflow step. When someone changes jobs, update the role here and future event tasks follow.",
+};
+
+function readSeen(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
+
+/** Bring every page tip back. */
+export function resetTips() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* nothing stored */
+  }
+  window.dispatchEvent(new Event(RESET));
+}
+
+export function PageTip({ tab }: { tab: AdminTab }) {
+  // Hidden until we've read storage, so a dismissed tip never flashes on load.
+  const [seen, setSeen] = useState<string[] | null>(null);
+  useEffect(() => {
+    const load = () => setSeen(readSeen());
+    load();
+    window.addEventListener(RESET, load);
+    return () => window.removeEventListener(RESET, load);
+  }, []);
+  if (!seen || seen.includes(tab)) return null;
+  const dismiss = () => {
+    const next = [...seen, tab];
+    setSeen(next);
+    try {
+      localStorage.setItem(KEY, JSON.stringify(next));
+    } catch {
+      /* private window: it shows again next time */
+    }
+  };
+  return (
+    <div
+      role="note"
+      className="relative mb-4 flex items-start gap-3 rounded-2xl border border-[var(--bb-aqua)]/40 bg-[#EAF8FC] px-4 py-3 text-sm text-[#00254c] shadow-sm"
+    >
+      <Lightbulb className="mt-0.5 size-4 shrink-0 text-[var(--bb-blue)]" />
+      <p className="min-w-0 flex-1">{TIPS[tab]}</p>
+      <button
+        type="button"
+        onClick={dismiss}
+        className="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold text-[var(--bb-blue)] hover:bg-white"
+      >
+        Got it
+      </button>
+    </div>
+  );
+}

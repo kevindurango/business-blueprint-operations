@@ -83,7 +83,9 @@ export function Section({
   children,
   className,
   accent = "blue",
+  id,
 }: {
+  id?: string;
   title: string;
   count?: number;
   action?: ReactNode;
@@ -94,8 +96,9 @@ export function Section({
 }) {
   return (
     <section
+      id={id}
       className={cn(
-        "cc-section mt-6 rounded-2xl bg-card p-4 shadow-[0_10px_30px_rgba(0,37,76,0.08)] sm:p-5",
+        "cc-section mt-6 scroll-mt-4 rounded-2xl bg-card p-4 shadow-[0_10px_30px_rgba(0,37,76,0.08)] sm:p-5",
         className,
       )}
     >

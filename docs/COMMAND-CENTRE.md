@@ -61,7 +61,7 @@ This is enforced by the database (row-level security and checked `cc_*` function
   from drafts saved before this change are used as the starting point. Approving creates `wf-<key>` project,
   `wf-<key>-m<n>` stage milestones and `wf-<key>-<step>` tasks, so a retried approval never duplicates anything. Each
   task keeps its date rule (`cc_tasks.due_rule`).
-- **When a linked event moves** in the calendar, Team overview and the project show "Event changes to review".
+- **When a linked event moves** in the calendar, Home and the project show "Event changes to review".
   **Apply the new dates** recalculates open tasks from their rule; done tasks and tasks with an agreed revised target
   are left alone. **Keep the current dates** just records the new event details. A removed event offers
   **Put the project on hold** or **Keep it active**; nothing is deleted. Workshop Wednesday month projects cover
@@ -104,7 +104,7 @@ Migration `db/migrations/20261206_01_cc_task_steps.sql`. Existing tasks have no 
   revised targets and the rest are changed on the step itself, as on any task.
 - **Each step is an ordinary task** in the same project and milestone (`cc_tasks.parent_id`, `step_order`), so it
   shows in its owner's My work with the usual notes and history. The **main task** is a container: admins see it in
-  the project and under **Tasks with steps** on Team overview; the team never sees it, and it isn't counted in
+  the project and under **Tasks with steps** on Home; the team never sees it, and it isn't counted in
   workloads. It moves to In progress when work on a step starts and to Done when every step is done.
 - **Locks:** a step is locked while any step it waits for (`cc_task_deps`) isn't done. Locked steps appear greyed
   out in My work with "Waiting for <name>: <step>". The team can't start, block or complete them (checked in the

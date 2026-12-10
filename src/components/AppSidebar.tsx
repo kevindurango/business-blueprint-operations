@@ -80,6 +80,35 @@ export type CcTab =
   | "roles"
   | "recurring"
   | "meetings";
+/** The admin pages in three groups, used by the sidebar and the Command Centre's tab row. */
+export const CC_ADMIN_GROUPS: { label: string; items: [CcTab, string, LucideIcon][] }[] = [
+  {
+    label: "Today",
+    items: [
+      ["overview", "Home", LayoutDashboard],
+      ["future", "Future work", CalendarClock],
+    ],
+  },
+  {
+    label: "Plan",
+    items: [
+      ["projects", "Projects", FolderKanban],
+      ["events", "Events & workflows", Workflow],
+      ["meetings", "Meetings", MessagesSquare],
+      ["recurring", "Repeating tasks", Repeat],
+    ],
+  },
+  {
+    label: "Team",
+    items: [
+      ["people", "People", Users],
+      ["workload", "Workload & delegate", Scale],
+      ["team-list", "Team list", ListChecks],
+      ["roles", "Roles", BadgeCheck],
+    ],
+  },
+];
+
 export interface CcPatch {
   mode?: "admin" | "team";
   tab?: CcTab;
@@ -99,7 +128,8 @@ interface CcSide {
   tab: CcTab;
   teamTab: "mine" | "team";
   isAdmin: boolean;
-  futureCount?: number;
+  /** Small counts beside page names, e.g. scheduled tasks or meetings to review. */
+  counts?: Partial<Record<CcTab, number>>;
   go: (patch: CcPatch) => void;
 }
 
@@ -252,21 +282,6 @@ function SidebarNav({
     (patch.tab === undefined || patch.tab === cc.tab) &&
     (patch.teamTab === undefined || patch.teamTab === cc.teamTab);
 
-  const adminItems: [string, LucideIcon, CcPatch, number?][] = [
-    ["Team overview", LayoutDashboard, { mode: "admin", tab: "overview" }],
-    ["People", Users, { mode: "admin", tab: "people" }],
-    ["Projects", FolderKanban, { mode: "admin", tab: "projects" }],
-    ["Future work", CalendarClock, { mode: "admin", tab: "future" }, cc?.futureCount],
-    ["Workload & delegate", Scale, { mode: "admin", tab: "workload" }],
-    ["Meetings", MessagesSquare, { mode: "admin", tab: "meetings" }],
-    ["Team view", UserRound, { mode: "team", teamTab: "mine", previewId: null }],
-  ];
-  const setupItems: [string, LucideIcon, CcPatch][] = [
-    ["Events & workflows", Workflow, { mode: "admin", tab: "events" }],
-    ["Repeating tasks", Repeat, { mode: "admin", tab: "recurring" }],
-    ["Team list", ListChecks, { mode: "admin", tab: "team-list" }],
-    ["Roles", BadgeCheck, { mode: "admin", tab: "roles" }],
-  ];
   const teamItems: [string, LucideIcon, CcPatch][] = [
     ["My work", UserRound, { mode: "team", teamTab: "mine" }],
     ["My projects", FolderKanban, { mode: "team", teamTab: "team" }],
@@ -303,30 +318,44 @@ function SidebarNav({
             </Item>
           ))}
         </Group>
-        {user && ccAdmin !== null && (
+        {user && ccAdmin === false && (
           <Group label="Command Centre">
-            {(ccAdmin ? adminItems : teamItems).map(([label, icon, patch, count]) => (
-              <Item
-                key={label}
-                icon={icon}
-                active={ccActive(patch)}
-                onClick={() => pickCc(patch)}
-                count={count}
-              >
-                {label}
-              </Item>
-            ))}
-          </Group>
-        )}
-        {user && ccAdmin && (
-          <Group label="Setup">
-            {setupItems.map(([label, icon, patch]) => (
+            {teamItems.map(([label, icon, patch]) => (
               <Item key={label} icon={icon} active={ccActive(patch)} onClick={() => pickCc(patch)}>
                 {label}
               </Item>
             ))}
           </Group>
         )}
+        {user &&
+          ccAdmin &&
+          CC_ADMIN_GROUPS.map((g) => (
+            <Group key={g.label} label={g.label}>
+              {g.items.map(([tab, label, icon]) => {
+                const patch: CcPatch = { mode: "admin", tab };
+                return (
+                  <Item
+                    key={tab}
+                    icon={icon}
+                    active={ccActive(patch)}
+                    onClick={() => pickCc(patch)}
+                    count={cc?.counts?.[tab]}
+                  >
+                    {label}
+                  </Item>
+                );
+              })}
+              {g.label === "Team" && (
+                <Item
+                  icon={UserRound}
+                  active={ccActive({ mode: "team", teamTab: "mine" })}
+                  onClick={() => pickCc({ mode: "team", teamTab: "mine", previewId: null })}
+                >
+                  Team view
+                </Item>
+              )}
+            </Group>
+          ))}
       </nav>
       <div className="shrink-0 border-t border-[#E7ECF2] p-3">
         {user?.email ? (

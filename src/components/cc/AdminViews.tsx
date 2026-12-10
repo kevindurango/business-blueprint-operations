@@ -25,6 +25,7 @@ import { useCc, useRun } from "./context";
 import { TaskGroups, TaskList, TaskRow } from "./TaskRow";
 import { EventChanges } from "./EventChanges";
 import { EventsWaiting } from "./EventsWaiting";
+import { StartHere } from "./StartHere";
 
 // ---------------- Team overview ----------------
 
@@ -111,8 +112,11 @@ export function Overview() {
         </div>
       </PageHero>
 
+      <StartHere attention={attention.length} />
+
       {/* 1. What needs doing today */}
       <Section
+        id="cc-attention"
         title="Needs your attention"
         count={attention.length}
         description="Blocked first, then overdue, then past their date, then due in the next two days."

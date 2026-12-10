@@ -40,7 +40,11 @@ security) and deployed on **Vercel** from the `main` branch.
 
 ### Command Centre
 
-- **Team overview, People, Projects** (list, board, timeline), **Future work**, **Workload & delegate**, and each
+- Admin pages are grouped into **Today** (Home, Future work), **Plan** (Projects, Events & workflows, Meetings,
+  Repeating tasks) and **Team** (People, Workload & delegate, Team list, Roles). **Home** opens with a *Start here*
+  checklist (tasks needing a look, events to approve, event changes, meeting tasks to review, heavy loads), and each
+  page shows a one-time tip.
+- **People, Projects** (list, board, timeline), **Future work**, **Workload & delegate**, and each
   person's **Team view** (today's focus, daily check-in, their tasks and their projects).
 - **Events & workflows:** admins edit workflows in the app (steps, timings, roles, order, gates, which event types use
   them, with a change history). A calendar event of a type with a workflow can be reviewed and approved into a project with
@@ -49,7 +53,7 @@ security) and deployed on **Vercel** from the `main` branch.
 - **Roles:** each workflow step goes to a role, so work follows whoever holds the role.
 - **Meetings:** admins upload a meeting transcript; an AI agent (n8n + OpenRouter) suggests follow-up tasks and who should do
   them; the admin reviews and creates them. See `docs/MEETING-TRANSCRIPTS.md`.
-- **Repeating tasks** (Setup › Repeating tasks): daily, weekly, biweekly, monthly or annual tasks, e.g. the Weekly
+- **Repeating tasks** (Plan › Repeating tasks): daily, weekly, biweekly, monthly or annual tasks, e.g. the Weekly
   Newsletter and the Monthly Members Update, created ahead of each due date.
 - **Search** (Ctrl+K), bulk actions, and the same brand look as the calendar.
 

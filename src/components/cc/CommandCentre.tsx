@@ -19,7 +19,10 @@ import { RolesView } from "./Roles";
 import { RecurringView } from "./Recurring";
 import { MeetingsView } from "./Meetings";
 import { TeamView } from "./TeamView";
+import { PageTip } from "./PageTips";
+import { useMeetings } from "@/lib/cc/meetings";
 import {
+  CC_ADMIN_GROUPS,
   SidebarLayout,
   SidebarToggle,
   useSidebarPref,
@@ -44,9 +47,6 @@ function loadNav(): Nav {
     return DEFAULT_NAV;
   }
 }
-
-const SETUP_TABS = new Set<AdminTab>(["events", "recurring", "team-list", "roles"]);
-const FIRST_SETUP_TAB: AdminTab = "events";
 
 export function CommandCentre() {
   const auth = useAuth();
@@ -73,6 +73,7 @@ export function CommandCentre() {
   }, []);
 
   const data = query.data;
+  const meetings = useMeetings(!!data?.isAdmin);
   const mode = data?.isAdmin ? nav.mode : "team";
   const model = useMemo(() => (data ? createModel(data, mode) : null), [data, mode]);
 
@@ -130,54 +131,48 @@ export function CommandCentre() {
         : null,
   };
   const previewName = actor.onBehalfOf ? model.person(actor.onBehalfOf)?.name : null;
-  const tabs: [AdminTab, string, number?][] = [
-    ["overview", "Team overview"],
-    ["people", "People"],
-    ["projects", "Projects"],
-    ["future", "Future work", model.scheduledTasks().length],
-    ["workload", "Workload & delegate"],
-    ["meetings", "Meetings"],
-    ["events", "Events & workflows"],
-    ["recurring", "Repeating tasks"],
-    ["team-list", "Team list"],
-    ["roles", "Roles"],
-  ];
+  const counts: Partial<Record<AdminTab, number>> = {
+    future: model.scheduledTasks().length,
+    meetings: (meetings.data?.meetings ?? []).filter((x) => x.status === "ready").length,
+  };
 
+  // The pages in three groups (Today, Plan, Team), each group headed by a small label.
   const sectionTabs = (
     <nav
       className="flex gap-1 overflow-x-auto whitespace-nowrap pb-1 [scrollbar-width:none]"
       aria-label="Command Centre sections"
     >
-      {tabs.map(([id, label, count]) => {
-        // Everyday pages on the left; setup pages smaller and to the right.
-        const setup = SETUP_TABS.has(id);
-        return (
-          <Fragment key={id}>
-            {id === FIRST_SETUP_TAB && (
-              <span className="hidden shrink-0 self-center pl-3 text-[10px] font-semibold uppercase tracking-wider text-[#8fb6d8] lg:ml-auto lg:inline">
-                Setup
-              </span>
+      {CC_ADMIN_GROUPS.map((g, gi) => (
+        <Fragment key={g.label}>
+          <span
+            className={cn(
+              "shrink-0 self-center pr-1 text-[10px] font-semibold uppercase tracking-wider text-[#8fb6d8]",
+              gi > 0 && "ml-1 border-l border-white/15 pl-3",
             )}
+          >
+            {g.label}
+          </span>
+          {g.items.map(([id, label]) => (
             <button
+              key={id}
               type="button"
               onClick={() => go({ tab: id })}
               aria-current={nav.tab === id ? "page" : undefined}
               className={cn(
-                "shrink-0 rounded-full px-3.5 py-1.5 font-medium transition-colors",
-                setup ? "text-[13px]" : "text-sm",
+                "shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
                 nav.tab === id
                   ? "bg-white/15 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.18)]"
                   : "text-[#bcd7ee] hover:bg-white/10 hover:text-white",
               )}
             >
               {label}
-              {count ? (
-                <span className="ml-1.5 rounded-full bg-white/15 px-1.5 text-xs">{count}</span>
+              {counts[id] ? (
+                <span className="ml-1.5 rounded-full bg-white/15 px-1.5 text-xs">{counts[id]}</span>
               ) : null}
             </button>
-          </Fragment>
-        );
-      })}
+          ))}
+        </Fragment>
+      ))}
     </nav>
   );
 
@@ -190,7 +185,7 @@ export function CommandCentre() {
           tab: nav.tab,
           teamTab: nav.teamTab,
           isAdmin: data.isAdmin,
-          futureCount: model.scheduledTasks().length,
+          counts,
           go: (patch: CcPatch) => go(patch),
         }}
         tabs={mode === "admin" && !sidebarOn ? sectionTabs : undefined}
@@ -234,6 +229,7 @@ export function CommandCentre() {
         )}
         {mode === "admin" ? (
           <SelectionProvider key="admin">
+            <PageTip tab={nav.tab} />
             {nav.tab === "overview" && <Overview />}
             {nav.tab === "people" && <PeopleView />}
             {nav.tab === "projects" && <ProjectsView />}

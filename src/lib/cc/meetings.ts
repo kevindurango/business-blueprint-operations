@@ -39,9 +39,10 @@ export interface Meeting {
 
 export const MEETINGS_QUERY_KEY = ["command-centre-meetings"] as const;
 
-export function useMeetings() {
+export function useMeetings(enabled = true) {
   return useQuery({
     queryKey: MEETINGS_QUERY_KEY,
+    enabled,
     queryFn: async () => {
       const { data, error } = await db
         .from("cc_meetings")

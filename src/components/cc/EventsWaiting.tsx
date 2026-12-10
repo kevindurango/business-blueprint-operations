@@ -9,6 +9,20 @@ import { leaveByPerson } from "@/lib/cc/schedule";
 import { Section } from "./bits";
 import { useCc, useRun } from "./context";
 
+/** Upcoming calendar events with a workflow that haven't been approved yet (null while loading). */
+export function useEventsWaiting() {
+  const { m, actor } = useCc();
+  const q = useEventData(actor.isAdmin);
+  if (!actor.isAdmin || !q.data?.ref) return null;
+  return eventsWaiting(
+    q.data,
+    roleInfo(
+      q.data,
+      m.people.map((p) => p.id),
+    ),
+  );
+}
+
 /** New calendar events whose workflow is ready: each step already assigned by role. One click approves. */
 export function EventsWaiting() {
   const { m, actor, go } = useCc();
@@ -16,20 +30,14 @@ export function EventsWaiting() {
   const run = useRun();
   const qc = useQueryClient();
   const q = useEventData(actor.isAdmin);
-  if (!actor.isAdmin || !q.data?.ref) return null;
+  const waiting = useEventsWaiting();
+  if (!waiting?.length || !q.data?.ref) return null;
   const data = q.data;
   const ref = data.ref!;
-  const waiting = eventsWaiting(
-    data,
-    roleInfo(
-      data,
-      m.people.map((p) => p.id),
-    ),
-  );
-  if (!waiting.length) return null;
   const shown = showAll ? waiting : waiting.slice(0, 3);
   return (
     <Section
+      id="cc-events-waiting"
       title="New events ready to approve"
       count={waiting.length}
       description="Upcoming calendar events with a workflow. Steps are assigned by role; nothing reaches the team until you approve."
