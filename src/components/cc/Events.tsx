@@ -34,6 +34,7 @@ import {
   compactFieldClass,
 } from "./bits";
 import { PageHero } from "./Hero";
+import { WorkflowsPage } from "./WorkflowEditor";
 import { useCc, useRun } from "./context";
 
 type Sub = "calendar" | "types" | "workflows" | "confirm";
@@ -85,7 +86,7 @@ export function EventsView() {
       <div className="mt-6">
         {sub === "calendar" && <CalendarEvents data={data} />}
         {sub === "types" && <TypesAndTiers data={data} />}
-        {sub === "workflows" && <Workflows data={data} />}
+        {sub === "workflows" && <WorkflowsPage data={data} />}
         {sub === "confirm" && <ToConfirm data={data} />}
       </div>
     </div>
@@ -786,104 +787,6 @@ function TypesAndTiers({ data }: { data: EventData }) {
           </tbody>
         </table>
       </div>
-    </div>
-  );
-}
-
-function Workflows({ data }: { data: EventData }) {
-  const ref = data.ref!;
-  const { m } = useCc();
-  const run = useEventsRun();
-  const activeRoles = data.roles.filter((r) => r.active);
-  const roleOf = (wfId: string, stepId: string) =>
-    data.stepRoles.find((x) => x.workflow === wfId && x.step_id === stepId)?.role_id ?? "";
-  return (
-    <div className="space-y-6">
-      <p className="max-w-3xl text-sm text-muted-foreground">
-        Each step goes to the person in its role when an event's workflow is approved. Change a
-        step's role here; who fills each role is set under{" "}
-        <span className="font-medium">Roles</span>.
-      </p>
-      {Object.entries(ref.WF).map(([id, wf]) => (
-        <Card key={id}>
-          <h2 className="font-display text-lg font-semibold">
-            {wf.label}{" "}
-            <span className="text-sm font-normal text-muted-foreground">
-              {plural(
-                wf.stages.reduce((n, s) => n + s.steps.length, 0),
-                "step",
-              )}
-            </span>
-          </h2>
-          {wf.notes?.map((n, i) => (
-            <p key={i} className="mt-1 text-sm text-muted-foreground">
-              {n}
-            </p>
-          ))}
-          {wf.stages.map((s) => (
-            <div key={s.name} className="mt-3">
-              <h3 className="text-sm font-semibold">
-                {s.name}
-                {s.scope === "session"
-                  ? " (once per session)"
-                  : s.scope === "month"
-                    ? " (once per month)"
-                    : ""}
-              </h3>
-              <ul className="mt-1 space-y-1 text-sm">
-                {s.steps.map((st) => {
-                  const roleId = roleOf(id, st.id);
-                  const role = data.roles.find((r) => r.id === roleId);
-                  const holder = role
-                    ? (m.person(role.person_id) ?? m.person(role.backup_person_id))
-                    : undefined;
-                  return (
-                    <li key={st.id} className="grid gap-1 md:grid-cols-[1fr_260px] md:items-center">
-                      <div>
-                        <span className="font-medium">{st.t}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {" "}
-                          · {st.txt}
-                          {st.c && ` · ${ref.COMPS[st.c] ?? st.c}`}
-                          {st.owner && ` · owner in source: ${st.owner}`} · {srcLabel(ref, st.src)}
-                          {st.flag && ` · ⚠ ${st.flag}`}
-                        </span>
-                      </div>
-                      <div>
-                        <select
-                          className={cn(compactFieldClass, "w-full")}
-                          aria-label={`Role for ${st.t}`}
-                          value={roleId}
-                          onChange={(e) =>
-                            void run(
-                              () => ev.setStepRole(id, st.id, e.target.value || null),
-                              "Step role saved",
-                            )
-                          }
-                        >
-                          <option value="">No role (stays unassigned)</option>
-                          {activeRoles.map((r) => (
-                            <option key={r.id} value={r.id}>
-                              {r.title}
-                            </option>
-                          ))}
-                        </select>
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          {role
-                            ? holder
-                              ? `Goes to ${holder.name}`
-                              : "No one in this role yet"
-                            : "Unassigned"}
-                        </p>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </Card>
-      ))}
     </div>
   );
 }

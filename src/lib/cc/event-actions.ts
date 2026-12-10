@@ -11,6 +11,7 @@ import {
   type EventRef,
   type EventSettings,
   type Proposal,
+  type Workflow,
 } from "./events";
 import { leaveText, type LeaveByPerson } from "./schedule";
 import type { Task } from "./types";
@@ -444,4 +445,61 @@ export async function setStepRole(workflow: string, stepId: string, roleId: stri
     );
   else
     check(await db.from("cc_step_roles").delete().eq("workflow", workflow).eq("step_id", stepId));
+}
+
+// ----- Workflow editor (admins; every change is checked and logged by the database) -----
+
+export interface WorkflowChange {
+  id: number;
+  workflow: string;
+  action: "create" | "save" | "restore" | "delete" | "link";
+  summary: string;
+  previous: unknown;
+  by_label: string;
+  at: string;
+}
+
+/** Create (baseRev null) or save a workflow. Refused if someone else saved it since baseRev. */
+export async function saveWorkflow(
+  id: string,
+  wf: Workflow,
+  baseRev: number | null,
+  summary: string,
+  copyRolesFrom?: string,
+  /** step id → role id for every step; saved with the workflow, so a restore puts them back too. */
+  roles?: Record<string, string>,
+) {
+  const { data, error } = await db.rpc("cc_save_workflow", {
+    p_id: id,
+    p_workflow: wf,
+    p_base_rev: baseRev,
+    p_summary: summary,
+    p_copy_roles_from: copyRolesFrom ?? null,
+    p_roles: roles ?? null,
+  });
+  if (error) throw new Error(error.message);
+  return data as number;
+}
+
+export async function setTypeWorkflow(typeId: string, workflowId: string | null) {
+  check(await db.rpc("cc_set_type_workflow", { p_type: typeId, p_workflow: workflowId }));
+}
+
+export async function restoreWorkflow(historyId: number) {
+  check(await db.rpc("cc_restore_workflow", { p_history_id: historyId }));
+}
+
+export async function deleteWorkflow(id: string, baseRev: number) {
+  check(await db.rpc("cc_delete_workflow", { p_id: id, p_base_rev: baseRev }));
+}
+
+export async function workflowHistory(id: string): Promise<WorkflowChange[]> {
+  const { data, error } = await db
+    .from("cc_workflow_history")
+    .select("id,workflow,action,summary,previous,by_label,at")
+    .eq("workflow", id)
+    .order("at", { ascending: false })
+    .limit(25);
+  if (error) return [];
+  return (data ?? []) as WorkflowChange[];
 }
