@@ -142,6 +142,7 @@ const CATEGORY_TYPE: Record<string, string> = {
   fasttrack: "ft",
   nzfasttrack: "ft",
   ateam: "ateam",
+  nzateam: "ateam",
   conference: "intl",
   igrow: "igrow",
   tour: "tour",
