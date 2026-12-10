@@ -47,6 +47,8 @@ export interface WfStage {
 export interface Workflow {
   label: string;
   type: string;
+  /** Bumped on every save in the workflow editor (used to spot someone else's change). */
+  rev?: number;
   monthly?: boolean;
   /** "tour": events of this type a few days apart form one project (e.g. a multi-city sales tour). */
   group?: "tour";

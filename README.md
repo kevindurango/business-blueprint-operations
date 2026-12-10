@@ -42,7 +42,8 @@ security) and deployed on **Vercel** from the `main` branch.
 
 - **Team overview, People, Projects** (list, board, timeline), **Future work**, **Workload & delegate**, and each
   person's **Team view** (today's focus, daily check-in, their tasks and their projects).
-- **Events & workflows:** a calendar event of a type with a workflow can be reviewed and approved into a project with
+- **Events & workflows:** admins edit workflows in the app (steps, timings, roles, order, gates, which event types use
+  them, with a change history). A calendar event of a type with a workflow can be reviewed and approved into a project with
   milestones and dated, assigned tasks. Due dates avoid weekends and the assignee's approved leave.
 - **Steps and gates:** tasks can unlock in order; gates are outside dependencies an admin confirms.
 - **Roles:** each workflow step goes to a role, so work follows whoever holds the role.

@@ -141,3 +141,25 @@ Migration `db/migrations/20261209_01_cc_gates.sql`; workflow `db/seeds/20261209_
   - After each event day: Attendee gift sent by automation (day after) → Thank-you emails & Ontraport CRM tags.
   NZ-side steps (Josh, Dean, the marketing company, Candice, the tour team) aren't tasks. Assign the BBAU team's
   role to these steps under Events & workflows → Workflows so they're assigned on approval.
+
+## Editing workflows in the app
+
+Events & workflows › **Workflows** (admins). Pick a workflow on the left, change it, then **Save workflow**.
+
+- **Steps:** title, timing (days before / on the day / days after / before the first session / 1st of the month /
+  26th of the month before / Q4 of the year before / a date an admin sets), role, details, the step it waits for,
+  and a gate it waits for. Reorder or remove steps and stages; add new ones.
+- **How events become projects:** one per event, one per month, or one per tour.
+- **Used by these event types:** link or unlink event types (takes effect straight away).
+- **New workflow:** blank, or a copy of an existing one (its roles are copied too).
+- **Remove:** only when no event type uses it.
+- **Change history:** every save, link, restore and removal, with who and when. "Restore the version before this"
+  puts back the steps and the roles from before that change.
+
+Safety:
+- Only admins can change workflows; the database checks it (`cc_save_workflow`, `cc_set_type_workflow`,
+  `cc_restore_workflow`, `cc_delete_workflow` in `db/migrations/20261210_03_cc_workflow_editor.sql`).
+- If someone else saved the same workflow while you were editing, your save is refused: reload and redo your change.
+- Changes only apply to projects approved afterwards. Projects that already exist keep their tasks.
+- Running one of the older workflow SQL files in `db/seeds/` again replaces that workflow with the file's version,
+  undoing edits made in the app. Don't re-run them once you edit workflows in the app.
