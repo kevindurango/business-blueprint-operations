@@ -77,7 +77,7 @@ export function StartHere({ attention }: { attention: number }) {
       className="rounded-2xl bg-card p-4 shadow-[0_10px_30px_rgba(0,37,76,0.08)] sm:p-5"
     >
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-display text-xl font-semibold tracking-tight">Start here</h2>
+        <h2 className="bb-heading text-[22px] leading-tight">Start here</h2>
         <p className="text-sm text-muted-foreground">
           {todo.length
             ? "Work through these, then you're done for today."
@@ -149,7 +149,7 @@ function Item({
           ) : on ? (
             <>
               <span className="block text-sm font-semibold text-foreground">
-                <span className="font-display text-lg tabular-nums">{n}</span> {label}
+                <span className="bb-num text-xl tabular-nums">{n}</span> {label}
               </span>
               <span className="text-xs font-semibold text-[var(--bb-blue)]">{act} →</span>
             </>

@@ -80,7 +80,14 @@ export function Overview() {
     <div>
       <PageHero
         eyebrow={fmtDate(m.now)}
-        title={`${greeting()}, ${firstName(m.person(m.data.myPersonId)) || "team"}`}
+        title={
+          <>
+            {greeting()},{" "}
+            <span className="bb-script text-[1.15em]">
+              {firstName(m.person(m.data.myPersonId)) || "team"}
+            </span>
+          </>
+        }
         sub={
           <>
             {attention.length

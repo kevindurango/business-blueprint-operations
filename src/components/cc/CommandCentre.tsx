@@ -87,7 +87,7 @@ export function CommandCentre() {
     return (
       <Shell sidebar={sidebar}>
         <div className="mx-auto mt-10 max-w-md rounded-lg border border-border bg-card p-8 text-center shadow-sm">
-          <h2 className="font-display text-xl font-semibold">Your worklist</h2>
+          <h2 className="bb-heading text-2xl">Your worklist</h2>
           <p className="mt-2 text-sm text-muted-foreground">
             Sign in with your work email to see your tasks, projects and what's due next.
           </p>
@@ -284,7 +284,7 @@ function Shell({
                     className="h-6 w-auto brightness-0 invert"
                   />
                 )}
-                <span className="font-display text-lg font-medium tracking-tight text-[#cfe3f3]">
+                <span className="bb-heading text-xl text-[#cfe3f3]">
                   {sidebar.on ? "Command Centre" : "· Command Centre"}
                 </span>
               </div>

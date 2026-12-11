@@ -109,7 +109,7 @@ export function Section({
             className={cn("mt-1 h-5 w-1.5 shrink-0 rounded-full", ACCENT[accent])}
           />
           <div className="min-w-0">
-            <h2 className="font-display text-xl font-semibold tracking-tight">
+            <h2 className="bb-heading text-[22px] leading-tight">
               {title}
               {count !== undefined && <CountBadge n={count} />}
             </h2>

@@ -64,7 +64,11 @@ function PersonWork({ p }: { p: Person }) {
     <div>
       <PageHero
         eyebrow={fmtDate(m.now)}
-        title={`Hi ${firstName(p)}`}
+        title={
+          <>
+            Hi <span className="bb-script text-[1.15em]">{firstName(p)}</span>
+          </>
+        }
         sub={
           s.open ? (
             <>
@@ -249,7 +253,7 @@ function CheckIn({ p }: { p: Person }) {
   return (
     <Card className="mt-6 p-4 shadow-[0_10px_30px_rgba(0,37,76,0.08)] sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-3 font-display text-xl font-semibold tracking-tight">
+        <h2 className="bb-heading flex items-center gap-3 text-[22px] leading-tight">
           <span aria-hidden className="h-5 w-1.5 rounded-full bg-[var(--bb-green)]" />
           Daily check-in
         </h2>

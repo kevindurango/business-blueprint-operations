@@ -40,14 +40,8 @@ export function PageHero({
     <div className="pt-6 sm:pt-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          {eyebrow && (
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#9cc5e6]">
-              {eyebrow}
-            </p>
-          )}
-          <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight text-white sm:text-[34px]">
-            {title}
-          </h1>
+          {eyebrow && <p className="bb-heading mb-1 text-sm text-[#9cc5e6]">{eyebrow}</p>}
+          <h1 className="bb-title text-[34px] text-white sm:text-[46px]">{title}</h1>
           {sub && <div className="mt-1 text-sm text-[#bcd7ee] sm:text-[15px]">{sub}</div>}
         </div>
         {action && <div className="flex flex-wrap gap-2">{action}</div>}
@@ -73,7 +67,7 @@ export function HeroKpi({ label, value, tone }: { label: string; value: number; 
     >
       <div
         className={cn(
-          "font-display text-3xl font-semibold tabular-nums",
+          "bb-num text-4xl tabular-nums",
           value === 0 && !alert ? "text-white/45" : "text-white",
         )}
       >

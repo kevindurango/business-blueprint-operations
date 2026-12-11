@@ -35,7 +35,7 @@ export function EventChanges({ projectId }: { projectId?: string }) {
   if (!changes?.length) return null;
   return (
     <div id="cc-event-changes" className="mt-10 scroll-mt-4 space-y-3">
-      <h2 className="font-display text-xl font-semibold tracking-tight">
+      <h2 className="bb-heading text-[22px] leading-tight">
         Event changes to review
         <CountBadge n={changes.length} />
       </h2>

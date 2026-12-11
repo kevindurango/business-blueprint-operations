@@ -234,8 +234,8 @@
 @media (max-width: 639px) { .team-entry-bar { font-size: 11px; padding-inline: 2px; } .team-legend { gap: 6px 10px; } }
 
 /* ---- Command Centre: Business Blueprint Style Guide 2027 ----
-   Colours from the guide; headings in DIN Pro at normal width (the condensed cut is hard to read on screen),
-   with Barlow, a DIN-style font, where DIN Pro isn't installed.
+   Colours from the guide; body text and small headings in DIN Pro at normal width (Barlow where it isn't installed).
+   Page titles, section headings and big numbers use the condensed capitals (.bb-title / .bb-heading / .bb-num below).
    The calendar and sign-in page use the same navy and blue through the :root tokens above;
    this block adds the full palette and status tones the Command Centre needs. */
 .cc-brand {
@@ -336,3 +336,39 @@ html:not(.dark) .cc-brand {
 /* The sidebar shows the logo, so the page's own logo is hidden on screen (kept in PDF exports) */
 .screen-hide-for-sidebar { display: none; }
 .calendar-pdf-export .screen-hide-for-sidebar { display: block; }
+
+/* ---- 2027 style guide: type and accents used across the app ----
+   Headers in condensed capitals (Barlow Condensed stands in for DIN Pro Condensed), highlighted words in a brush
+   script (Caveat Brush for Better Times), outlined second lines, and four-point sparkles. Body text stays in the
+   normal-width font so lists and forms read easily. */
+.bb-title {
+  font-family: "Barlow Condensed", "DIN Pro Condensed", "DIN Condensed", sans-serif !important;
+  font-weight: 800; text-transform: uppercase; letter-spacing: 0.01em; line-height: 0.95;
+}
+.bb-heading {
+  font-family: "Barlow Condensed", "DIN Pro Condensed", "DIN Condensed", sans-serif !important;
+  font-weight: 700; text-transform: uppercase; letter-spacing: 0.025em;
+}
+.bb-num { font-family: "Barlow Condensed", "DIN Pro Condensed", sans-serif !important; font-weight: 700; }
+.bb-script {
+  font-family: "Caveat Brush", "Better Times", cursive !important;
+  font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--bb-aqua, #00bddd);
+}
+.bb-outline { color: transparent; -webkit-text-stroke: 1.5px currentColor; }
+/* Sparkles in the navy header band (top right, like the style guide cover) */
+.cc-hero {
+  background-color: #00254c;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2300BDDD'%3E%3Cpath d='M12 0C12.9 8 15.9 11.1 24 12C15.9 12.9 12.9 16 12 24C11.1 16 8 12.9 0 12C8 11.1 11.1 8 12 0Z'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23FF2F92'%3E%3Cpath d='M12 0C12.9 8 15.9 11.1 24 12C15.9 12.9 12.9 16 12 24C11.1 16 8 12.9 0 12C8 11.1 11.1 8 12 0Z'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2392CB73'%3E%3Cpath d='M12 0C12.9 8 15.9 11.1 24 12C15.9 12.9 12.9 16 12 24C11.1 16 8 12.9 0 12C8 11.1 11.1 8 12 0Z'/%3E%3C/svg%3E"),
+    radial-gradient(50rem 30rem at 90% 0%, rgba(0, 189, 221, 0.22), transparent 60%),
+    linear-gradient(120deg, #00254c 0%, #00254c 45%, #0077c1 100%);
+  background-repeat: no-repeat;
+  background-size: 34px 34px, 16px 16px, 12px 12px, auto, auto;
+  /* in the open middle of the band, clear of the title on the left and the buttons on the right */
+  background-position: right 30% top 128px, right calc(30% + 44px) top 170px, right calc(30% - 24px) top 178px, 0 0, 0 0;
+}
+@media (max-width: 1023px) { .cc-hero { background-size: 0 0, 0 0, 0 0, auto, auto; } }
+/* Sidebar group labels and the calendar's month/year headings */
+.bb-sidebar nav p { font-family: "Barlow Condensed", sans-serif; font-size: 12px; letter-spacing: 0.12em; }
