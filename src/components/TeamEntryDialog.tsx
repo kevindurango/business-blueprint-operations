@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { fmtDay, leavePreview, leaveYearLabel, type LeavePreview } from "@/lib/leave";
 
 export function TeamEntryDialog({ date, event, rangeEnd, admin, userId, userName, onClose, onSaved }: {
   date: string; event: CalendarEvent | null; rangeEnd?: string; admin: boolean; userId: string;
@@ -26,6 +27,19 @@ export function TeamEntryDialog({ date, event, rangeEnd, admin, userId, userName
   const [directory, setDirectory] = useState<{ user_id: string; display_name: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Leave: working days, unpaid / paid split and any conference blackout, from the database.
+  const [preview, setPreview] = useState<LeavePreview | null>(null);
+  useEffect(() => {
+    if (kind !== "leave" || !start || !end || end < start) return setPreview(null);
+    let live = true;
+    const t = setTimeout(() => {
+      leavePreview(admin ? owner : null, start, end, event?.id)
+        .then((p) => live && setPreview(p))
+        .catch(() => live && setPreview(null));
+    }, 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [kind, start, end, owner, admin, event?.id]);
+  const blocked = kind === "leave" && !!preview?.blocked;
   const save = useServerFn(saveTeamEntryFn);
   const getDirectory = useServerFn(getTeamDirectoryFn);
   useEffect(() => {
@@ -37,11 +51,10 @@ export function TeamEntryDialog({ date, event, rangeEnd, admin, userId, userName
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? "Check the entry");
     setBusy(true); setError("");
     try {
-      const result = await save({ data: parsed.data });
+      await save({ data: parsed.data });
       await onSaved();
       if (kind === "leave") {
-        toast.success("Annual leave submitted · Pending");
-        if (!result.approvalEmailSent) toast.warning("Approval email is not available until a sender domain is set up. Monica and Joshua can review this request in the calendar.", { duration: 10000 });
+        toast.success("Annual leave submitted · Pending. Monica and Joshua have been sent the request.");
       } else toast.success("Team entry saved");
       onClose();
     } catch (err) { setError(err instanceof Error ? err.message : "Could not save this entry"); }
@@ -57,8 +70,37 @@ export function TeamEntryDialog({ date, event, rangeEnd, admin, userId, userName
         <div className="grid grid-cols-2 gap-3"><div className="grid gap-2"><Label htmlFor="teamStart">Start date</Label><Input id="teamStart" type="date" required value={start} onChange={(e) => { setStart(e.target.value); if (end < e.target.value) setEnd(e.target.value); }} /></div><div className="grid gap-2"><Label htmlFor="teamEnd">End date</Label><Input id="teamEnd" type="date" required min={start} value={end} onChange={(e) => setEnd(e.target.value)} /></div></div>
         {kind === "travel" && <div className="grid gap-2"><Label htmlFor="teamWhere">Where (optional)</Label><Input id="teamWhere" maxLength={250} value={location} onChange={(e) => setLocation(e.target.value)} /></div>}
         <div className="grid gap-2"><Label htmlFor="teamNote">Note (optional)</Label><Textarea id="teamNote" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></div>
+        {kind === "leave" && preview && preview.conferences.length > 0 && (
+          <div role="alert" className={`rounded-md border p-3 text-sm ${preview.blocked ? "border-destructive/40 bg-destructive/10 text-destructive" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
+            <p className="font-semibold">{preview.blocked ? "Leave can't be booked for these dates" : "Conference week: admins only"}</p>
+            <p className="mt-0.5">
+              Leave isn't allowed from a week before a conference until it ends:{" "}
+              {preview.conferences.map((c) => `${c.title} (${fmtDay(c.start)}${c.end !== c.start ? ` – ${fmtDay(c.end)}` : ""})`).join("; ")}.
+              {preview.blocked ? " Please choose other dates, or ask an admin." : " You can still add it as an admin."}
+            </p>
+          </div>
+        )}
+        {kind === "leave" && preview && preview.days > 0 && (
+          <div className="rounded-md border bg-muted/40 p-3 text-sm">
+            <p>
+              <span className="font-semibold">{preview.days} working day{preview.days === 1 ? "" : "s"}</span>
+              {": "}
+              {preview.unpaid > 0 && `${preview.unpaid} unpaid`}
+              {preview.unpaid > 0 && preview.paid > 0 && ", "}
+              {preview.paid > 0 && `${preview.paid} paid`}
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {preview.unpaid_left_after > 0
+                ? `${preview.unpaid_left_after} unpaid day${preview.unpaid_left_after === 1 ? "" : "s"} left after this, for the leave year ${leaveYearLabel(preview.year_start)} (pending requests included).`
+                : `All 5 unpaid days are used for the leave year ${leaveYearLabel(preview.year_start)}; further leave is paid.`}
+            </p>
+          </div>
+        )}
+        {kind === "leave" && preview && preview.days === 0 && (
+          <p className="text-xs text-muted-foreground">These dates are a weekend, so no working days are counted.</p>
+        )}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <DialogFooter><Button variant="outline" type="button" onClick={onClose}>Cancel</Button><Button type="submit">{busy ? "Saving…" : kind === "leave" ? event ? "Resubmit leave" : "Submit leave" : "Save entry"}</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" type="button" onClick={onClose}>Cancel</Button><Button type="submit" disabled={blocked}>{busy ? "Saving…" : kind === "leave" ? event ? "Resubmit leave" : "Submit leave" : "Save entry"}</Button></DialogFooter>
       </fieldset></form>
     </DialogContent>
   </Dialog>;

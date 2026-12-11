@@ -119,6 +119,7 @@ import {
 import { CalendarAudienceTags } from "@/components/CalendarAudienceTags";
 import { PendingApprovals } from "@/components/PendingApprovals";
 import { TeamEntryDialog } from "@/components/TeamEntryDialog";
+import { LeaveTrackerButton } from "@/components/LeaveTracker";
 import { LeaveNotifications } from "@/components/LeaveNotifications";
 import { TeamFirstName, TeamMonthGrid } from "@/components/TeamMonthGrid";
 import { teamAppearance, teamDetailsHint } from "@/lib/team-presentation";
@@ -754,6 +755,9 @@ export function CalendarDashboard() {
                   <Plus className="size-4" />
                   {calendarView === "team" ? "Add team entry" : "Add event"}
                 </Button>
+              )}
+              {calendarView === "team" && (isTeamMember || canEdit || canReviewLeave) && (
+                <LeaveTrackerButton />
               )}
               {canReviewLeave && (
                 <PendingApprovals pending={pendingLeave} userId={user?.id} onDecide={decideLeave} />
