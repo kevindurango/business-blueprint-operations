@@ -17,11 +17,11 @@ with r(id, title, person, backup, sort) as (values
   ('member-concierge',   'Member Concierge',                           'Trisha Sia',          null,          8),
   ('member-comms',       'Member Communications Officer',              'Lyn Ybanez',          null,          9),
   ('crm-automations',    'CRM & Automations Champion',                 'Kevin Chris Durango', null,         10),
-  ('special-projects',   'Special Projects Developer',                 'Jerson Putis Jr.',    null,         11),
-  ('tech-infrastructure','Tech & Infrastructure Champion',             'Irvin Garcia',        null,         12),
+  ('special-projects',   'Development & Automation Specialist',        'Jerson Putis Jr.',    null,         11),
+  ('tech-infrastructure','Web & Infrastructure Developer',             'Irvin Garcia',        null,         12),
   ('onebrain-support',   '1Brain Support & Systems Champion',          'Florence Nonato',     null,         13),
   ('graphic-designer',   'Graphic Designer',                           'Albert Adalid',       null,         14),
-  ('content-coordinator','Content Coordinator & Photographer',         'Ryly Pontino',        null,         15),
+  ('content-coordinator','Multimedia Coordinator & Photographer',      'Ryly Pontino',        null,         15),
   ('video-editor',       'Video Editor',                               'Jeffrey Alipio',      null,         16),
   ('accounts-operations','Accounts & Operations Support Officer',      'Ali Cabalhin',        null,         17)
 )
