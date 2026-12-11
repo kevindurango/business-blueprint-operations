@@ -49,8 +49,8 @@ The n8n Code nodes have the same list (`APPROVERS`). Keep both in step.
      e.g. OpenRouter, OpenAI, Anthropic or Gemini, with its credential. A fast, low-cost model is enough.
    - *Record it in the calendar*: a **Header Auth** credential with name `apikey` and the Supabase **secret** key
      (`sb_secret_…`, Project Settings → API Keys). Keep it only in n8n.
-4. **Settings:** in the Code nodes *New leave to approve?* and *Read reviewer reply*, set `CALENDAR_URL` to the
-   Vercel address, and check `APPROVERS`.
+4. **Settings:** in the Code nodes *New leave to approve?* and *Read reviewer reply*, check `APPROVERS`. (The
+   emails contain no links, so no calendar address is needed.)
 5. **Activate** the workflow and copy the webhook's **Production URL**.
 6. **Supabase → Database → Webhooks → Create a new hook:** table `custom_events`, events **Insert** and **Update**,
    type HTTP Request, method POST, URL = the n8n Production URL, and an HTTP header with the same name and value as
@@ -60,7 +60,7 @@ The n8n Code nodes have the same list (`APPROVERS`). Keep both in step.
 
 ## Notes
 
-- Replies can approve or decline. A decline by mistake is changed in the calendar (the reply links to the request).
+- Replies can approve or decline. A decline by mistake is changed in the team calendar (Team view → the request).
 - Replies must keep the `[Leave …]` reference in the subject and come from a reviewer's own address.
 - Each classified reply is one small request to the chat model you attach. Anything the agent can't classify
   clearly counts as "unclear", so nothing is approved or declined by accident.
