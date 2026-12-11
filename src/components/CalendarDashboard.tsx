@@ -704,7 +704,7 @@ export function CalendarDashboard() {
                 </div>
               </div>
             </div>
-            <h1 className="screen-only sr-only bb-title text-center text-[40px] text-[#00254c] dark:text-white lg:not-sr-only">
+            <h1 className="screen-only sr-only text-center font-display text-3xl font-semibold tracking-tight lg:not-sr-only">
               {selectedViewName}
             </h1>
             <div className="pdf-export-only font-display text-3xl font-semibold">
