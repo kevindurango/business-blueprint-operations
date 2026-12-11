@@ -1,3 +1,4 @@
+import { UrgentPopup } from "./UrgentPopup";
 import { checkinLines } from "@/lib/cc/checkin";
 import { MeetingsView } from "./Meetings";
 import { useEffect, useMemo, useState } from "react";
@@ -63,6 +64,7 @@ function PersonWork({ p }: { p: Person }) {
   const overdue = s.overdue.length - toConfirm;
   return (
     <div>
+      <UrgentPopup p={p} />
       <PageHero
         eyebrow={fmtDate(m.now)}
         title={
@@ -148,6 +150,7 @@ function MyWork({ p }: { p: Person }) {
       <CheckIn p={p} />
       {/* 3. Everything assigned to me, with adding a task right here */}
       <Section
+        id="my-tasks"
         title="My tasks"
         count={all.filter((t) => t.status !== "done").length}
         action={
