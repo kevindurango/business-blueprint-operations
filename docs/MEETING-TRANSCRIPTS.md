@@ -33,14 +33,16 @@ credits). A cheaper model, such as `anthropic/claude-sonnet-5.5`, costs about ha
 ## Setting it up
 
 1. **Database:** run `db/migrations/20261211_01_cc_meeting_transcripts.sql`, then
-   `db/migrations/20261211_03_cc_meetings_sent_by_app.sql` (stops the database sending transcripts itself) in
-   Supabase → SQL Editor.
+   `db/migrations/20261211_03_cc_meetings_sent_by_app.sql` (stops the database sending transcripts itself) and
+   `db/migrations/20261211_04_cc_meeting_reply_token.sql` (lets n8n reply with a one-time code instead of the
+   secret key) in Supabase → SQL Editor.
 2. **n8n:** import `docs/n8n/n8n-meeting-transcript-tasks.json` (no credentials inside), then:
    - **Transcript from the Command Centre** (Webhook): Header Auth credential with name `x-webhook-secret` and a
      long random value (the webhook secret).
    - **OpenRouter Chat Model**: an *OpenRouter* credential with your OpenRouter API key; check the model.
-   - **Send the tasks to the Command Centre**: URL `https://<project>.supabase.co/rest/v1/rpc/cc_meeting_result`,
-     with the Supabase credential the leave workflow uses (header `apikey`, the secret key).
+   - **Send the tasks to the Command Centre** needs no credential: it calls `cc_meeting_reply` with the project's
+     publishable key (public) and the one-time reply code the app sent with the transcript. Change the URL and the
+     `apikey` header only if you use a different Supabase project.
    - Activate the workflow and copy the webhook's **Production URL**.
 3. **Vercel:** Project → Settings → Environment Variables, for Production:
    - `N8N_MEETING_WEBHOOK_URL` = the Production URL

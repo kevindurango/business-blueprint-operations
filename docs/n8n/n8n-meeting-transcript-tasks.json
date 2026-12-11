@@ -20,7 +20,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Turns what the Command Centre sent into the message for the AI Agent.\nconst m = $json.body;\nconst prompt = [\n  `Meeting: ${m.title}`,\n  `Meeting date: ${m.meeting_date}`,\n  `Team list (use these ids for person_id):`,\n  JSON.stringify(m.people, null, 1),\n  ``,\n  `Transcript:`,\n  m.transcript,\n].join('\\n');\nreturn [{ json: { meeting_id: m.meeting_id, prompt } }];"
+        "jsCode": "// Turns what the Command Centre sent into the message for the AI Agent.\nconst m = $json.body;\nconst prompt = [\n  `Meeting: ${m.title}`,\n  `Meeting date: ${m.meeting_date}`,\n  `Team list (use these ids for person_id):`,\n  JSON.stringify(m.people, null, 1),\n  ``,\n  `Transcript:`,\n  m.transcript,\n].join('\\n');\nreturn [{ json: { meeting_id: m.meeting_id, reply_token: m.reply_token, prompt } }];"
       },
       "id": "prep-meeting",
       "name": "Prepare the meeting",
@@ -90,7 +90,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Reads the agent's answer and prepares the call back to the Command Centre.\nconst meeting_id = $('Prepare the meeting').first().json.meeting_id;\nlet out = $json.output;\nif (typeof out === 'string') {\n  try { out = JSON.parse(out.replace(/^```(?:json)?\\s*|\\s*```$/g, '')); } catch (e) { out = null; }\n}\nif (!out || !Array.isArray(out.tasks)) {\n  return [{ json: { p_meeting: meeting_id, p_tasks: [], p_summary: null, p_error: 'Could not read the suggested tasks.' } }];\n}\nreturn [{ json: { p_meeting: meeting_id, p_tasks: out.tasks, p_summary: out.summary || null, p_error: null } }];"
+        "jsCode": "// Reads the agent's answer and prepares the call back to the Command Centre.\nconst { meeting_id, reply_token } = $('Prepare the meeting').first().json;\nlet out = $json.output;\nif (typeof out === 'string') {\n  try { out = JSON.parse(out.replace(/^```(?:json)?\\s*|\\s*```$/g, '')); } catch (e) { out = null; }\n}\nif (!out || !Array.isArray(out.tasks)) {\n  return [{ json: { p_meeting: meeting_id, p_token: reply_token, p_tasks: [], p_summary: null, p_error: 'Could not read the suggested tasks.' } }];\n}\nreturn [{ json: { p_meeting: meeting_id, p_token: reply_token, p_tasks: out.tasks, p_summary: out.summary || null, p_error: null } }];"
       },
       "id": "read-tasks",
       "name": "Read the suggested tasks",
@@ -103,7 +103,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// The agent or OpenRouter failed: tell the Command Centre why.\nconst meeting_id = $('Prepare the meeting').first().json.meeting_id;\nconst e = $json.error;\nconst msg = (e && (e.message || e.description)) || (typeof e === 'string' ? e : '') || 'The AI request failed.';\nreturn [{ json: { p_meeting: meeting_id, p_tasks: [], p_summary: null, p_error: String(msg).slice(0, 500) } }];"
+        "jsCode": "// The agent or OpenRouter failed: tell the Command Centre why.\nconst { meeting_id, reply_token } = $('Prepare the meeting').first().json;\nconst e = $json.error;\nconst msg = (e && (e.message || e.description)) || (typeof e === 'string' ? e : '') || 'The AI request failed.';\nreturn [{ json: { p_meeting: meeting_id, p_token: reply_token, p_tasks: [], p_summary: null, p_error: String(msg).slice(0, 500) } }];"
       },
       "id": "report-error",
       "name": "Report the error",
@@ -117,12 +117,14 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://YOUR-PROJECT.supabase.co/rest/v1/rpc/cc_meeting_result",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
+        "url": "https://vtditipbpnbrjefnsour.supabase.co/rest/v1/rpc/cc_meeting_reply",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
+            {
+              "name": "apikey",
+              "value": "sb_publishable_Qc0BABY_89YhuyYnXYuyuw_CZDsCCk_"
+            },
             {
               "name": "content-type",
               "value": "application/json"

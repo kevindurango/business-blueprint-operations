@@ -8,6 +8,8 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
      N8N_MEETING_WEBHOOK_URL     the webhook node's Production URL
      N8N_MEETING_WEBHOOK_SECRET  optional: the value of the webhook's Header Auth credential (header x-webhook-secret).
                                  Leave it out only if the webhook node's Authentication is None.
+   n8n sends the tasks back to cc_meeting_reply() with the one-time reply code included here, so it needs only the
+   project's publishable key, not the secret key.
    The caller's own Supabase session does the reads and writes, so only admins can send (cc_meetings is admins only).
    n8n's answer comes straight back: a wrong secret or address shows on the meeting at once. */
 
@@ -78,6 +80,17 @@ export const sendMeetingFn = createServerFn({ method: "POST" })
           .map((r) => r.title),
       }));
 
+    // One-time reply code: n8n sends it back with the tasks (cc_meeting_reply); only its hash is stored.
+    const replyToken = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
+    const hash = Array.from(
+      new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(replyToken))),
+      (b) => b.toString(16).padStart(2, "0"),
+    ).join("");
+    const saved = await mark({ reply_token_hash: hash });
+    if (saved.error) throw new Error(saved.error.message);
+
     let res: Response;
     try {
       res = await fetch(url, {
@@ -92,6 +105,7 @@ export const sendMeetingFn = createServerFn({ method: "POST" })
           meeting_date: meeting.data.meeting_date,
           transcript: meeting.data.transcript,
           people: team,
+          reply_token: replyToken,
         }),
         signal: AbortSignal.timeout(20000),
       });
