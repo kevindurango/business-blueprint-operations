@@ -1,3 +1,4 @@
+import { checkinLines } from "@/lib/cc/checkin";
 import { MeetingsView } from "./Meetings";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -207,9 +208,10 @@ function CheckIn({ p }: { p: Person }) {
       .filter((t) => isOpen(t) && t.status !== "blocked")
       .sort(order)
       .filter((t) => t.status === "in_progress" || (dayDiff(t.due) ?? 999) <= 7);
-    return (list.length ? list : focus).map((t) => `- ${t.title}`).join("\n");
+    return checkinLines((list.length ? list : focus).map((t) => t.title));
   }, [m, p.id, focus]);
-  const todayDefault = focus.map((t) => `- ${t.title}`).join("\n");
+  // Similar tasks (e.g. the same step for several sessions) become one line, without dates.
+  const todayDefault = checkinLines(focus.map((t) => t.title));
   const key = `${p.id}_${m.now}`;
   const [state, setState] = useState({
     key,

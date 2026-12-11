@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -181,6 +181,27 @@ function RuleForm({
   });
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
   const activeRoles = roles.filter((r) => r.active);
+  // One entry per person: role holders are chosen through their role (so the task follows the role if it changes
+  // hands), everyone else directly. Roles no one holds yet come last.
+  const whoOptions = useMemo(() => {
+    const opts: { value: string; label: string; sort: string }[] = [];
+    for (const p of m.people) {
+      const held = activeRoles.filter((r) => r.person_id === p.id);
+      if (held.length)
+        for (const r of held)
+          opts.push({ value: `role:${r.id}`, label: `${p.name} · ${r.title}`, sort: p.name });
+      else opts.push({ value: `person:${p.id}`, label: p.name, sort: p.name });
+    }
+    opts.sort((a, b) => a.sort.localeCompare(b.sort));
+    for (const r of activeRoles.filter((x) => !x.person_id || !m.person(x.person_id)))
+      opts.push({ value: `role:${r.id}`, label: `${r.title} (no one yet)`, sort: "~" });
+    // An older task set to a role holder directly: keep it selectable.
+    if (f.who && !opts.some((o) => o.value === f.who) && f.who.startsWith("person:")) {
+      const p = m.person(f.who.slice(7));
+      if (p) opts.unshift({ value: f.who, label: `${p.name} (directly, not by role)`, sort: "" });
+    }
+    return opts.map((o) => [o.value, o.label] as const);
+  }, [m, activeRoles, f.who]);
   return (
     <form
       className="mb-6 grid gap-3 rounded-2xl bg-card p-5 shadow-[0_10px_30px_rgba(0,37,76,0.08)] md:grid-cols-2"
@@ -244,21 +265,11 @@ function RuleForm({
           required
         >
           <option value="">Choose…</option>
-          <optgroup label="A role (follows whoever holds it)">
-            {activeRoles.map((r) => (
-              <option key={r.id} value={`role:${r.id}`}>
-                {r.title}
-                {r.person_id ? ` (${m.person(r.person_id)?.name ?? "someone"})` : " (no one yet)"}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="A person">
-            {m.people.map((p) => (
-              <option key={p.id} value={`person:${p.id}`}>
-                {p.name}
-              </option>
-            ))}
-          </optgroup>
+          {whoOptions.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
         </select>
       </div>
       <div>
