@@ -37,6 +37,9 @@ export interface Meeting {
   processed_at: string | null;
   created_by: string;
   created_at: string;
+  /** 'team': an admin's meeting (tasks for anyone). 'self': someone's own meeting (tasks only for them). */
+  scope?: "team" | "self";
+  owner_person?: string | null;
 }
 
 export const MEETINGS_QUERY_KEY = ["command-centre-meetings"] as const;
@@ -46,15 +49,19 @@ export function useMeetings(enabled = true) {
     queryKey: MEETINGS_QUERY_KEY,
     enabled,
     queryFn: async () => {
-      const { data, error } = await db
-        .from("cc_meetings")
-        .select(
-          "id,title,meeting_date,file_name,status,error,summary,suggestions,sent_at,processed_at,created_by,created_at",
-        )
-        .order("created_at", { ascending: false })
-        .limit(100);
-      // Until the migration has run there's no table: show the page with a note instead of an error.
-      return { ready: !error, meetings: (data ?? []) as Meeting[] };
+      const cols =
+        "id,title,meeting_date,file_name,status,error,summary,suggestions,sent_at,processed_at,created_by,created_at";
+      const load = (extra: string) =>
+        db
+          .from("cc_meetings")
+          .select(cols + extra)
+          .order("created_at", { ascending: false })
+          .limit(100);
+      // Before 20261211_05 has run there's no scope/owner: fall back to the admin-only columns.
+      let res = await load(",scope,owner_person");
+      if (res.error) res = await load("");
+      // Until the first migration has run there's no table: show the page with a note instead of an error.
+      return { ready: !res.error, meetings: (res.data ?? []) as unknown as Meeting[] };
     },
     // While a transcript is with n8n, check every few seconds for its suggestions.
     refetchInterval: (q) =>
@@ -76,10 +83,17 @@ async function send(id: string) {
 export async function addMeeting(
   a: Actor,
   m: { title: string; meeting_date: string; file_name: string; transcript: string },
+  own: { scope: "team" | "self"; ownerPerson: string | null },
 ) {
   const { data, error } = await db
     .from("cc_meetings")
-    .insert({ ...m, status: "processing", created_by: a.byLabel })
+    .insert({
+      ...m,
+      status: "processing",
+      created_by: a.byLabel,
+      scope: own.scope,
+      owner_person: own.ownerPerson,
+    })
     .select("id")
     .single();
   if (error) throw new Error(error.message);
@@ -120,6 +134,21 @@ export async function createMeetingTasks(
       continue;
     }
     const from = `From the meeting "${meeting.title}" (${meeting.meeting_date})${s.quote ? `: "${s.quote}"` : ""}`;
+    const description = [s.details.trim(), from].filter(Boolean).join("\n\n").slice(0, 4000);
+    if (meeting.scope === "self") {
+      // Your own meeting: the task can only be yours (checked in the database).
+      const res = await db.rpc("cc_add_my_meeting_task", {
+        p_meeting: meeting.id,
+        p_title: s.title.trim().slice(0, 300),
+        p_description: description,
+        p_due: s.due || null,
+        p_priority: s.priority,
+      });
+      check(res);
+      s.task_id = res.data as string;
+      s.skipped = false;
+      continue;
+    }
     s.task_id = await createTask(
       a,
       {

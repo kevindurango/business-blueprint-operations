@@ -8,7 +8,7 @@ updated: 2026-12-10
 
 # Meeting transcripts → tasks
 
-Command Centre › **Meetings** (admins only). Upload a transcript (.txt, .vtt, .srt, .docx or .pdf); an AI agent suggests
+Command Centre › **Meetings** (admins: team meetings) and **My work › Meetings** (everyone: their own meetings). Upload a transcript (.txt, .vtt, .srt, .docx or .pdf); an AI agent suggests
 the follow-up tasks and who should do them; an admin reviews, edits and creates them.
 
 ## How it works
@@ -64,3 +64,15 @@ Save the n8n workflow in `bb-hub/brands/business-blueprint/automations/n8n/` as 
 - The agent node's error output goes to **Report the error**, so an OpenRouter failure (wrong key, no credits, model
   unavailable) shows on the meeting as "Couldn't read it" with the reason.
 - Scanned PDFs have no text to read: export the transcript as text instead.
+
+## Team members' own meetings
+
+Migration: `db/migrations/20261211_05_cc_meetings_for_team.sql`.
+
+- Everyone on the team list has **Meetings** next to My work and Projects. They upload a transcript of a meeting
+  they were in; the AI is asked only for *their* action items (the app adds that note to the transcript and sends
+  only their name in the team list, so the n8n workflow doesn't change).
+- Every suggested task goes to them: there's no assignee to choose, and the database creates the task for the
+  signed-in person only (`cc_add_my_meeting_task`).
+- Team members see only the meetings they uploaded. Admins see every meeting; team members' own meetings are
+  marked "Own meeting".

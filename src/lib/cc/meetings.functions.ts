@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-/* Sends a meeting's transcript to the n8n workflow, from the app's server (never the browser, which would expose
+/* Sends a meeting's transcript (an admin's team meeting, or someone's own meeting) to the n8n workflow, from the app's server (never the browser, which would expose
    the webhook secret). The address and secret are Vercel environment variables:
      N8N_MEETING_WEBHOOK_URL     the webhook node's Production URL
      N8N_MEETING_WEBHOOK_SECRET  optional: the value of the webhook's Header Auth credential (header x-webhook-secret).
@@ -24,8 +24,7 @@ export const sendMeetingFn = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ id: z.string().min(1).max(100) }).parse(d))
   .handler(async ({ data, context }) => {
     const db = context.supabase as unknown as SupabaseClient;
-    const admin = await db.rpc("cc_is_admin");
-    if (!admin.data) throw new Error("Only admins can send meeting transcripts.");
+    const admin = !!(await db.rpc("cc_is_admin")).data;
 
     // Only touch a meeting that's waiting to be sent, so a fast answer from n8n is never overwritten.
     const mark = async (fields: Record<string, unknown>) =>
@@ -46,12 +45,17 @@ export const sendMeetingFn = createServerFn({ method: "POST" })
         "The app isn't connected to n8n yet: add N8N_MEETING_WEBHOOK_URL in Vercel (Settings → Environment Variables), then redeploy.",
       );
 
+    // Row-level security: admins read any meeting, team members only their own.
     const meeting = await db
       .from("cc_meetings")
-      .select("id,title,meeting_date,transcript")
+      .select("id,title,meeting_date,transcript,scope,owner_person")
       .eq("id", data.id)
-      .single();
+      .maybeSingle();
     if (meeting.error) throw new Error(meeting.error.message);
+    const mt = meeting.data;
+    if (!mt) throw new Error("Meeting not found.");
+    const own = mt.scope === "self";
+    if (!own && !admin) throw new Error("Only admins can send team meetings.");
     const [people, roles] = await Promise.all([
       db.from("cc_people").select("id,name,role_title,active"),
       db.from("cc_roles").select("title,sort,active,person_id,backup_person_id"),
@@ -69,7 +73,7 @@ export const sendMeetingFn = createServerFn({ method: "POST" })
       .sort((a, b) => a.sort - b.sort);
     type P = { id: string; name: string; role_title: string | null; active: boolean | null };
     const team = ((people.data ?? []) as P[])
-      .filter((p) => p.active !== false)
+      .filter((p) => p.active !== false && (!own || p.id === mt.owner_person))
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((p) => ({
         id: p.id,
@@ -91,6 +95,7 @@ export const sendMeetingFn = createServerFn({ method: "POST" })
     const saved = await mark({ reply_token_hash: hash });
     if (saved.error) throw new Error(saved.error.message);
 
+    const ownerName = team.find((p) => p.id === mt.owner_person)?.name ?? "The uploader";
     let res: Response;
     try {
       res = await fetch(url, {
@@ -100,10 +105,13 @@ export const sendMeetingFn = createServerFn({ method: "POST" })
           ...(secret ? { "x-webhook-secret": secret } : {}),
         },
         body: JSON.stringify({
-          meeting_id: meeting.data.id,
-          title: meeting.data.title,
-          meeting_date: meeting.data.meeting_date,
-          transcript: meeting.data.transcript,
+          meeting_id: mt.id,
+          title: mt.title,
+          meeting_date: mt.meeting_date,
+          // Someone's own meeting: ask only for their action items (the workflow's prompt is unchanged).
+          transcript: own
+            ? `[Note for the assistant: ${ownerName} uploaded this transcript to plan their own work. List only the action items ${ownerName} needs to do (things they agreed to or were asked to do), and give each one their id. Leave out everyone else's.]\n\n${mt.transcript}`
+            : mt.transcript,
           people: team,
           reply_token: replyToken,
         }),

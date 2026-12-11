@@ -22,7 +22,7 @@ export interface Nav {
   projectId: string | null;
   /** Admin previewing someone's worklist (team mode). */
   previewId: string | null;
-  teamTab: "mine" | "team";
+  teamTab: "mine" | "team" | "meetings";
   /** Calendar event to open on the Events & workflows tab. */
   eventKey?: string | null;
 }

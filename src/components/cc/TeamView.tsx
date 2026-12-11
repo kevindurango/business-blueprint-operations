@@ -1,3 +1,4 @@
+import { MeetingsView } from "./Meetings";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -89,6 +90,7 @@ function PersonWork({ p }: { p: Person }) {
             [
               ["mine", "My work"],
               ["team", "Projects"],
+              ["meetings", "Meetings"],
             ] as const
           ).map(([k, label]) => (
             <button
@@ -108,7 +110,13 @@ function PersonWork({ p }: { p: Person }) {
           ))}
         </div>
       </PageHero>
-      {nav.teamTab === "team" ? <MyProjects me={p.id} /> : <MyWork p={p} />}
+      {nav.teamTab === "team" ? (
+        <MyProjects me={p.id} />
+      ) : nav.teamTab === "meetings" ? (
+        <MeetingsView mine />
+      ) : (
+        <MyWork p={p} />
+      )}
     </div>
   );
 }

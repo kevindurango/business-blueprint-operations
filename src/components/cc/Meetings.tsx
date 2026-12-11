@@ -1,4 +1,6 @@
-// Meetings: upload a transcript, get suggested tasks back (n8n AI agent), review them and create the tasks. Admins only.
+// Meetings: upload a transcript, get suggested tasks back (n8n AI agent), review them and create the tasks.
+// Admins (Plan › Meetings): team meetings, tasks for anyone. Team members (My work › Meetings, `mine`): their own
+// meetings only, and tasks only for themselves.
 
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -50,31 +52,45 @@ function useMeetingsRun() {
     });
 }
 
-export function MeetingsView() {
+export function MeetingsView({ mine = false }: { mine?: boolean }) {
+  const { m } = useCc();
   const q = useMeetings();
   const [selected, setSelected] = useState<string | null>(null);
   if (q.isLoading) return <LoadingPage />;
-  const { ready = true, meetings = [] } = q.data ?? {};
-  const current = meetings.find((m) => m.id === selected) ?? meetings[0] ?? null;
+  const { ready = true, meetings: all = [] } = q.data ?? {};
+  // Your own meetings in "mine"; an admin's page lists every meeting.
+  const meetings = mine
+    ? all.filter((x) => x.scope === "self" && x.owner_person === m.data.myPersonId)
+    : all;
+  const current = meetings.find((x) => x.id === selected) ?? meetings[0] ?? null;
   return (
     <div>
-      <PageHero
-        title="Meetings"
-        sub={
-          <span className="block max-w-3xl">
-            Upload a meeting transcript and the AI suggests the follow-up tasks and who should do
-            them. Check them, adjust, then create the tasks. Only admins see transcripts; each
-            person sees just their own task and the line it came from.
-          </span>
-        }
-      />
+      {mine ? (
+        <p className="mb-4 rounded-2xl bg-card px-4 py-3 text-sm text-muted-foreground shadow-[0_10px_30px_rgba(0,37,76,0.08)]">
+          Upload a transcript of a meeting you were in. The AI picks out what you agreed to do, and
+          you choose which ones become tasks in your worklist. Only you (and the admins) can see
+          your transcripts.
+        </p>
+      ) : (
+        <PageHero
+          title="Meetings"
+          sub={
+            <span className="block max-w-3xl">
+              Upload a meeting transcript and the AI suggests the follow-up tasks and who should do
+              them. Check them, adjust, then create the tasks. Each person sees just their own task
+              and the line it came from. Team members' own meetings show here too, marked "Own
+              meeting".
+            </span>
+          }
+        />
+      )}
       {!ready && (
         <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Meetings need the database update (20261211_01_cc_meeting_transcripts.sql) before
           transcripts can be uploaded.
         </p>
       )}
-      <Upload onAdded={setSelected} />
+      <Upload onAdded={setSelected} mine={mine} />
       {meetings.length ? (
         <div className="mt-6 grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)] [&>*]:min-w-0">
           <nav
@@ -82,25 +98,30 @@ export function MeetingsView() {
             className="rounded-2xl bg-card p-2 shadow-[0_10px_30px_rgba(0,37,76,0.08)] lg:self-start"
           >
             <ul className="space-y-0.5">
-              {meetings.map((m) => {
-                const [label, tone] = STATUS[m.status];
-                const open = (m.suggestions ?? []).filter((s) => !s.task_id && !s.skipped).length;
+              {meetings.map((mt) => {
+                const [label, tone] = STATUS[mt.status];
+                const open = (mt.suggestions ?? []).filter((s) => !s.task_id && !s.skipped).length;
                 return (
-                  <li key={m.id}>
+                  <li key={mt.id}>
                     <button
                       type="button"
-                      onClick={() => setSelected(m.id)}
-                      aria-current={current?.id === m.id ? "page" : undefined}
+                      onClick={() => setSelected(mt.id)}
+                      aria-current={current?.id === mt.id ? "page" : undefined}
                       className={cn(
                         "w-full rounded-lg px-3 py-2 text-left transition-colors",
-                        current?.id === m.id ? "bg-[#E8F3FB]" : "hover:bg-muted",
+                        current?.id === mt.id ? "bg-[#E8F3FB]" : "hover:bg-muted",
                       )}
                     >
-                      <div className="truncate text-sm font-medium">{m.title}</div>
+                      <div className="truncate text-sm font-medium">{mt.title}</div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                        {fmtDate(m.meeting_date)}
+                        {fmtDate(mt.meeting_date)}
+                        {!mine && mt.scope === "self" && (
+                          <Pill className="border border-border text-muted-foreground">
+                            Own meeting
+                          </Pill>
+                        )}
                         <Pill className={tone}>
-                          {m.status === "ready" && open ? `${open} to review` : label}
+                          {mt.status === "ready" && open ? `${open} to review` : label}
                         </Pill>
                       </div>
                     </button>
@@ -118,7 +139,13 @@ export function MeetingsView() {
           )}
         </div>
       ) : (
-        ready && <Empty>No meetings yet. Upload a transcript to get started.</Empty>
+        ready && (
+          <Empty>
+            {mine
+              ? "No meetings yet. Upload a transcript to find your action items."
+              : "No meetings yet. Upload a transcript to get started."}
+          </Empty>
+        )
       )}
     </div>
   );
@@ -126,8 +153,8 @@ export function MeetingsView() {
 
 /* ---------- Upload ---------- */
 
-function Upload({ onAdded }: { onAdded: (id: string) => void }) {
-  const { actor } = useCc();
+function Upload({ onAdded, mine }: { onAdded: (id: string) => void; mine: boolean }) {
+  const { actor, m } = useCc();
   const run = useMeetingsRun();
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
@@ -153,12 +180,16 @@ function Upload({ onAdded }: { onAdded: (id: string) => void }) {
           let id = "";
           let sendError: string | null = null;
           const ok = await run(async () => {
-            ({ id, sendError } = await addMeeting(actor, {
-              title: title.trim().slice(0, 200),
-              meeting_date: date,
-              file_name: file.name,
-              transcript,
-            }));
+            ({ id, sendError } = await addMeeting(
+              actor,
+              {
+                title: title.trim().slice(0, 200),
+                meeting_date: date,
+                file_name: file.name,
+                transcript,
+              },
+              { scope: mine ? "self" : "team", ownerPerson: m.data.myPersonId },
+            ));
           });
           if (ok)
             if (sendError) toast.error(`Saved, but it couldn't be sent: ${sendError}`);
@@ -229,6 +260,9 @@ function Upload({ onAdded }: { onAdded: (id: string) => void }) {
 
 function MeetingDetail({ meeting, onDeleted }: { meeting: Meeting; onDeleted: () => void }) {
   const { m, actor } = useCc();
+  // Someone's own meeting: every task is for them, so there's no one to choose.
+  const own = meeting.scope === "self";
+  const owner = m.person(meeting.owner_person ?? null);
   const run = useMeetingsRun();
   const [items, setItems] = useState<Suggestion[]>(() =>
     (meeting.suggestions ?? []).map((s) => ({ ...s })),
@@ -323,7 +357,11 @@ function MeetingDetail({ meeting, onDeleted }: { meeting: Meeting; onDeleted: ()
         <Section
           title="Suggested tasks"
           count={items.length}
-          description="Untick anything that isn't needed. Change the wording, who it goes to, the due date or priority before creating."
+          description={
+            own
+              ? `Untick anything that isn't needed. Change the wording, due date or priority before creating. Every task goes to ${owner?.name ?? "the person who uploaded the meeting"}.`
+              : "Untick anything that isn't needed. Change the wording, who it goes to, the due date or priority before creating."
+          }
         >
           {!items.length ? (
             <Empty>The AI didn't find any action items in this meeting.</Empty>
@@ -362,23 +400,30 @@ function MeetingDetail({ meeting, onDeleted }: { meeting: Meeting; onDeleted: ()
                           )}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Avatar name={person?.name} size={22} />
-                            <select
-                              aria-label="Assign to"
-                              className={cn(compactFieldClass, "max-w-[14rem]")}
-                              value={s.person_id ?? ""}
-                              disabled={done}
-                              onChange={(e) => set(i, { person_id: e.target.value || null })}
-                            >
-                              <option value="">Unassigned</option>
-                              {people.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                  {p.name}
-                                </option>
-                              ))}
-                            </select>
-                          </span>
+                          {own ? (
+                            <span className="inline-flex items-center gap-1.5 text-sm">
+                              <Avatar name={owner?.name} size={22} />
+                              {owner ? `For ${owner.name}` : "For you"}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5">
+                              <Avatar name={person?.name} size={22} />
+                              <select
+                                aria-label="Assign to"
+                                className={cn(compactFieldClass, "max-w-[14rem]")}
+                                value={s.person_id ?? ""}
+                                disabled={done}
+                                onChange={(e) => set(i, { person_id: e.target.value || null })}
+                              >
+                                <option value="">Unassigned</option>
+                                {people.map((p) => (
+                                  <option key={p.id} value={p.id}>
+                                    {p.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </span>
+                          )}
                           <input
                             type="date"
                             aria-label="Due"
@@ -402,7 +447,7 @@ function MeetingDetail({ meeting, onDeleted }: { meeting: Meeting; onDeleted: ()
                               </option>
                             ))}
                           </select>
-                          {!s.person_id && s.owner_hint && (
+                          {!own && !s.person_id && s.owner_hint && (
                             <span className="text-xs text-[var(--bb-warn-ink)]">
                               Said in the meeting: {s.owner_hint}
                             </span>
@@ -432,7 +477,7 @@ function MeetingDetail({ meeting, onDeleted }: { meeting: Meeting; onDeleted: ()
             <div className="sticky bottom-3 z-20 mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-[0_10px_30px_rgba(0,37,76,0.15)] backdrop-blur">
               <span className="text-sm text-muted-foreground">
                 {toCreate} of {items.filter((s) => !s.task_id).length} selected
-                {items.some((s, i) => pending[i] && !s.person_id)
+                {!own && items.some((s, i) => pending[i] && !s.person_id)
                   ? " · some have no one assigned"
                   : ""}
               </span>

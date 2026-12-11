@@ -112,7 +112,7 @@ export const CC_ADMIN_GROUPS: { label: string; items: [CcTab, string, LucideIcon
 export interface CcPatch {
   mode?: "admin" | "team";
   tab?: CcTab;
-  teamTab?: "mine" | "team";
+  teamTab?: "mine" | "team" | "meetings";
   previewId?: string | null;
   projectId?: string | null;
 }
@@ -126,7 +126,7 @@ interface CalendarSide {
 interface CcSide {
   mode: "admin" | "team";
   tab: CcTab;
-  teamTab: "mine" | "team";
+  teamTab: "mine" | "team" | "meetings";
   isAdmin: boolean;
   /** Small counts beside page names, e.g. scheduled tasks or meetings to review. */
   counts?: Partial<Record<CcTab, number>>;
@@ -285,6 +285,7 @@ function SidebarNav({
   const teamItems: [string, LucideIcon, CcPatch][] = [
     ["My work", UserRound, { mode: "team", teamTab: "mine" }],
     ["My projects", FolderKanban, { mode: "team", teamTab: "team" }],
+    ["My meetings", MessagesSquare, { mode: "team", teamTab: "meetings" }],
   ];
 
   return (
