@@ -4,6 +4,7 @@ import {
   BadgeCheck,
   Briefcase,
   CalendarClock,
+  CalendarOff,
   CalendarRange,
   FolderKanban,
   KeyRound,
@@ -79,7 +80,8 @@ export type CcTab =
   | "team-list"
   | "roles"
   | "recurring"
-  | "meetings";
+  | "meetings"
+  | "leave";
 /** The admin pages in three groups, used by the sidebar and the Command Centre's tab row. */
 export const CC_ADMIN_GROUPS: { label: string; items: [CcTab, string, LucideIcon][] }[] = [
   {
@@ -103,6 +105,7 @@ export const CC_ADMIN_GROUPS: { label: string; items: [CcTab, string, LucideIcon
     items: [
       ["people", "People", Users],
       ["workload", "Workload & delegate", Scale],
+      ["leave", "Leave", CalendarOff],
       ["team-list", "Team list", ListChecks],
       ["roles", "Roles", BadgeCheck],
     ],

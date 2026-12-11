@@ -27,6 +27,8 @@ const TIPS: Record<AdminTab, string> = {
     "Check this before handing out new work. Heavy means well above the team's usual load; use Delegate to give work to someone lighter.",
   "team-list":
     "Add a new team member here first, with their work email, so they can sign in and receive tasks.",
+  leave:
+    "Approve leave here or from the email. The tracker shows each person's unpaid days (the first 5 each July–June year) and paid days.",
   roles:
     "Roles decide who gets each workflow step. When someone changes jobs, update the role here and future event tasks follow.",
 };

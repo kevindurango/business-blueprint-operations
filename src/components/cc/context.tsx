@@ -13,7 +13,8 @@ export type AdminTab =
   | "team-list"
   | "roles"
   | "recurring"
-  | "meetings";
+  | "meetings"
+  | "leave";
 
 export interface Nav {
   mode: "admin" | "team";

@@ -57,7 +57,7 @@ export function LeaveTrackerButton() {
                 </thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr key={r.owner_id} className="border-b last:border-0">
+                    <tr key={r.owner_id ?? r.person_name} className="border-b last:border-0">
                       <td className="py-2 pr-3 font-medium">{r.person_name}</td>
                       <td className="py-2 pr-3">
                         <div className="flex items-center gap-2">

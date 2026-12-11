@@ -18,6 +18,8 @@ import { TeamList } from "./TeamList";
 import { RolesView } from "./Roles";
 import { RecurringView } from "./Recurring";
 import { MeetingsView } from "./Meetings";
+import { LeaveView } from "./LeaveView";
+import { useLeaveAdmin } from "@/lib/leave";
 import { TeamView } from "./TeamView";
 import { PageTip } from "./PageTips";
 import { useMeetings } from "@/lib/cc/meetings";
@@ -74,6 +76,12 @@ export function CommandCentre() {
 
   const data = query.data;
   const meetings = useMeetings(!!data?.isAdmin);
+  // Leave requests waiting for approval, for the count beside "Leave" (this leave year).
+  const leaveOn = (() => {
+    const t = new Date();
+    return `${t.getMonth() >= 6 ? t.getFullYear() : t.getFullYear() - 1}-07-01`;
+  })();
+  const leaveAdmin = useLeaveAdmin(leaveOn, !!data?.isAdmin);
   const mode = data?.isAdmin ? nav.mode : "team";
   const model = useMemo(() => (data ? createModel(data, mode) : null), [data, mode]);
 
@@ -134,6 +142,7 @@ export function CommandCentre() {
   const counts: Partial<Record<AdminTab, number>> = {
     future: model.scheduledTasks().length,
     meetings: (meetings.data?.meetings ?? []).filter((x) => x.status === "ready").length,
+    leave: (leaveAdmin.data?.requests ?? []).filter((r) => r.status === "pending").length,
   };
 
   // The pages in three groups (Today, Plan, Team), each group headed by a small label.
@@ -239,6 +248,7 @@ export function CommandCentre() {
             {nav.tab === "team-list" && <TeamList />}
             {nav.tab === "recurring" && <RecurringView />}
             {nav.tab === "meetings" && <MeetingsView />}
+            {nav.tab === "leave" && <LeaveView />}
             {nav.tab === "roles" && <RolesView />}
             <BulkBar />
             {/* room so the selection bar never covers the last rows */}

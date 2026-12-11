@@ -2,6 +2,7 @@
 // Leave year: 1 July to 30 June. The first 5 working days (Mon–Fri) of leave in a year are unpaid; more is paid.
 // Leave can't be booked from 7 days before a conference until it ends (admins can still add it).
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
 const db = supabase as unknown as SupabaseClient;
@@ -18,7 +19,7 @@ export interface LeavePreview {
 }
 
 export interface LeaveTrackerRow {
-  owner_id: string;
+  owner_id: string | null;
   person_name: string;
   year_start: string;
   year_end: string;
@@ -29,7 +30,12 @@ export interface LeaveTrackerRow {
   paid_days: number;
 }
 
-export async function leavePreview(owner: string | null, start: string, end: string, exclude?: string) {
+export async function leavePreview(
+  owner: string | null,
+  start: string,
+  end: string,
+  exclude?: string,
+) {
   const { data, error } = await db.rpc("leave_preview", {
     p_owner: owner,
     p_start: start,
@@ -50,10 +56,73 @@ export async function leaveTracker(on?: string) {
 export function leaveYearLabel(start: string) {
   const s = new Date(start + "T00:00:00Z");
   const e = new Date(Date.UTC(s.getUTCFullYear() + 1, 5, 30));
-  const f = (d: Date) => d.toLocaleDateString("en-AU", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+  const f = (d: Date) =>
+    d.toLocaleDateString("en-AU", {
+      timeZone: "UTC",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
   return `${f(s)} – ${f(e)}`;
 }
 
 export function fmtDay(d: string) {
-  return new Date(d + "T00:00:00Z").toLocaleDateString("en-AU", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+  return new Date(d + "T00:00:00Z").toLocaleDateString("en-AU", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+// ----- Admin panel (Command Centre › Team › Leave): db/migrations/20261211_08_leave_admin.sql -----
+
+export interface LeaveRequestRow {
+  id: string;
+  owner_id: string | null;
+  person_name: string;
+  start_date: string;
+  end_date: string;
+  status: "pending" | "approved" | "declined";
+  note: string;
+  revision: number;
+  working_days: number;
+  unpaid: number;
+  paid: number;
+  created_at: string;
+}
+
+export const LEAVE_QUERY_KEY = ["leave-admin"] as const;
+
+/** Leave tracker and every request for the leave year containing `on`; ready:false until the migration has run. */
+export function useLeaveAdmin(on: string, enabled = true) {
+  return useQuery({
+    queryKey: [...LEAVE_QUERY_KEY, on],
+    enabled,
+    queryFn: async () => {
+      const [tracker, requests, reviewer] = await Promise.all([
+        db.rpc("leave_tracker", { p_on: on }),
+        db.rpc("leave_requests", { p_on: on }),
+        db.rpc("can_review_leave"),
+      ]);
+      return {
+        ready: !requests.error,
+        tracker: (tracker.data ?? []) as LeaveTrackerRow[],
+        requests: (requests.data ?? []) as LeaveRequestRow[],
+        canReview: !!reviewer.data,
+      };
+    },
+  });
+}
+
+/** Working days from `start` to `end` that fall on Mon–Fri. */
+export function workingDaysBetween(start: string, end: string) {
+  let n = 0;
+  for (
+    let t = new Date(start + "T00:00:00Z");
+    t <= new Date(end + "T00:00:00Z");
+    t = new Date(t.getTime() + 864e5)
+  )
+    if (t.getUTCDay() % 6) n++;
+  return n;
 }
