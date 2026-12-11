@@ -598,7 +598,7 @@ export function CalendarDashboard() {
         <span className="hidden sm:contents">
           {colors.slice(5, 9).map((color) => <ColorChip key={color.id} color={color} hidden={hidden} onToggle={toggleCategory} />)}
         </span>
-        <AllColors colors={colors} hidden={hidden} onToggle={toggleCategory} onShowAll={() => setHidden(new Set())} onToggleGroup={toggleColorGroup} side="bottom" {...(canEdit ? { onAddType: () => setTypeDialogOpen(true) } : {})} />
+        <AllColors colors={colors} hidden={hidden} onToggle={toggleCategory} onShowAll={() => setHidden(new Set())} onHideAll={() => setHidden((prev) => new Set([...prev, ...colors.map((c) => c.id)]))} onOnly={(id) => setHidden((prev) => new Set([...prev, ...colors.map((c) => c.id)].filter((x) => x !== id)))} onToggleGroup={toggleColorGroup} side="bottom" {...(canEdit ? { onAddType: () => setTypeDialogOpen(true) } : {})} />
       </div>
       <div className={`mt-3 ${PDF_HIDE_CLASS}`}><LeaveNotifications userId={user?.id} version={notificationVersion} /></div>
 
