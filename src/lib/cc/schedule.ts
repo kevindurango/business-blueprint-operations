@@ -1,5 +1,5 @@
 // Scheduling rules for generated work: weekdays only, and deadlines kept off the assignee's approved leave.
-import { addDays, fmtDate, isWeekend, today } from "./dates";
+import { addDays, fmtDate, isWeekend, toWeekday, today } from "./dates";
 import type { Person } from "./types";
 
 /** One approved leave entry from the team calendar (cc_approved_leave). */
@@ -78,8 +78,36 @@ export function avoidLeave(
     earlier = addDays(earlier, -1);
     while (unavailable(leave, personId, earlier)) earlier = addDays(earlier, -1);
   }
-  return { due: earlier >= now ? earlier : d, leave: hit };
+  return { due: avoidClosure(earlier >= now ? earlier : d), leave: hit };
 }
 
 export const leaveText = (name: string, l: Leave) =>
   `${name} is on approved leave ${fmtDate(l.start)}${l.end !== l.start ? ` – ${fmtDate(l.end)}` : ""}`;
+
+
+// ----- Office closures (e.g. the Christmas break) -----
+// No workflow task is due, or starts, while the office is closed: its date moves back to the last working day
+// before the closure. The dates come from the calendar's "Office closed" entries (category "teamaway"); they're set
+// once when the event data loads (loadEventData) and read by the date rules here and in events.ts.
+
+export interface Closure {
+  start: string;
+  end: string;
+  title?: string;
+}
+let officeClosures: Closure[] = [];
+export function setOfficeClosures(list: Closure[]) {
+  officeClosures = [...list].sort((a, b) => a.start.localeCompare(b.start));
+}
+export const officeClosureOn = (d: string): Closure | null =>
+  officeClosures.find((c) => d >= c.start && d <= c.end) ?? null;
+
+/** The date itself, or the last working day (Mon–Fri) before the office closure it falls in. */
+export function avoidClosure(d: string): string;
+export function avoidClosure(d: string | null): string | null;
+export function avoidClosure(d: string | null): string | null {
+  if (!d) return d;
+  let x = d;
+  for (let c = officeClosureOn(x); c; c = officeClosureOn(x)) x = toWeekday(addDays(c.start, -1));
+  return x;
+}

@@ -5,7 +5,16 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { categoryById, events as builtInEvents, groupOf } from "@/lib/events";
 import { addDays, fmtDate, toWeekday, today } from "./dates";
-import { avoidLeave, type LeaveByPerson, type LeaveMove, type LeaveRow } from "./schedule";
+import {
+  avoidClosure,
+  avoidLeave,
+  officeClosureOn,
+  setOfficeClosures,
+  type Closure,
+  type LeaveByPerson,
+  type LeaveMove,
+  type LeaveRow,
+} from "./schedule";
 import type { Project, Task } from "./types";
 
 const db = supabase as unknown as SupabaseClient;
@@ -279,7 +288,7 @@ export function roleHolder(info: RoleInfo | undefined, role: Role | null): strin
 }
 
 async function loadEventData() {
-  const [calendar, ref, types, drafts, roles, stepRoles, leave] = await Promise.all([
+  const [calendar, ref, types, drafts, roles, stepRoles, leave, closed] = await Promise.all([
     loadCalendarEvents(),
     db.from("cc_settings").select("value").eq("key", "eventref").maybeSingle(),
     db.from("cc_settings").select("value").eq("key", "eventtypes").maybeSingle(),
@@ -287,7 +296,13 @@ async function loadEventData() {
     db.from("cc_roles").select("*").order("sort").order("title"),
     db.from("cc_step_roles").select("workflow,step_id,role_id"),
     db.rpc("cc_approved_leave"),
+    // Office closures ("Office closed" entries on the calendar): no workflow task falls on them.
+    db.from("custom_events").select("title,date,end_date").eq("category", "teamaway"),
   ]);
+  const closures: Closure[] = ((closed.data ?? []) as { title: string; date: string; end_date: string | null }[]).map(
+    (c) => ({ title: c.title, start: c.date, end: c.end_date ?? c.date }),
+  );
+  setOfficeClosures(closures);
   if (ref.error) throw new Error(ref.error.message);
   const t = (types.data?.value ?? {}) as Partial<EventSettings>;
   return {
@@ -300,6 +315,7 @@ async function loadEventData() {
     stepRoles: (stepRoles.data ?? []) as StepRole[],
     // Approved leave from the team calendar (empty until the leave migration has run).
     leave: (leave.error ? [] : (leave.data ?? [])) as LeaveRow[],
+    closures,
   };
 }
 
@@ -342,6 +358,11 @@ export type EventData = Awaited<ReturnType<typeof loadEventData>>;
 
 // ----- Proposals: an event + its workflow → stages and dated tasks -----
 
+/** Whether a proposed task is included: the admin's choice, else every task except on-the-day steps on a day
+ *  the office is closed (excluded: true = left out; false = ticked back in). */
+export const isIncluded = (t: { key: string; closedDay?: boolean }, excluded: Record<string, boolean>) =>
+  t.key in excluded ? !excluded[t.key] : !t.closedDay;
+
 export interface ProposedTask {
   key: string;
   stepId: string;
@@ -366,6 +387,10 @@ export interface ProposedTask {
   needs: string[];
   /** The rule's date when it fell on a weekend and was moved back to the Friday. */
   weekendFrom: string | null;
+  /** Set when the date moved off an office closure (its name), rather than a weekend. */
+  closedFor: string | null;
+  /** An on-the-day step whose day the office is closed: left out unless an admin ticks it back in. */
+  closedDay: boolean;
 }
 export interface ProposedStage {
   name: string;
@@ -394,14 +419,15 @@ export const isEventDay = (when: WhenRule) =>
   when.k === "day" || ((when.k === "before" || when.k === "after") && !when.d);
 
 /** A step's due date for a session: the rule's date, moved back to the Friday when it falls on a weekend
- *  (work is scheduled Monday to Friday). Steps on the event day itself keep the event's date. */
+ *  (work is scheduled Monday to Friday) and to the last working day before an office closure when the office
+ *  is closed then. Steps on the event day itself keep the event's date. */
 export function dueFor(
   when: WhenRule,
   session: { start: string; end: string | null },
   first: string,
 ): string | null {
   const d = ruleDate(when, session, first);
-  return d && !isEventDay(when) ? toWeekday(d) : d;
+  return d && !isEventDay(when) ? avoidClosure(toWeekday(d)) : d;
 }
 
 /** Bring a task's deadline forward when its assignee is on approved leave that day. Event-day steps can't
@@ -524,6 +550,13 @@ export function proposal(
           weekendFrom: (() => {
             const raw = ruleDate(step.when, s, first);
             return raw && raw !== due ? raw : null;
+          })(),
+          closedDay: !!due && isEventDay(step.when) && !!officeClosureOn(due),
+          closedFor: (() => {
+            const raw = ruleDate(step.when, s, first);
+            if (!raw || raw === due || isEventDay(step.when)) return null;
+            const c = officeClosureOn(raw) ?? officeClosureOn(toWeekday(raw));
+            return c ? (c.title ?? "Office closed") : null;
           })(),
         });
       }

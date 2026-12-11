@@ -1,3 +1,4 @@
+import { avoidClosure } from "@/lib/cc/schedule";
 import { useMemo, useState } from "react";
 import { firstName } from "@/lib/cc/compute";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,6 +10,7 @@ import * as ev from "@/lib/cc/event-actions";
 import {
   EVENTS_QUERY_KEY,
   isEventDay,
+  isIncluded,
   leaveMove,
   proposal,
   roleInfo,
@@ -37,7 +39,7 @@ import { PageHero } from "./Hero";
 import { WorkflowsPage } from "./WorkflowEditor";
 import { useCc, useRun } from "./context";
 
-type Sub = "calendar" | "types" | "workflows" | "confirm";
+type Sub = "calendar" | "types" | "workflows";
 
 export function EventsView() {
   const q = useEventData(true);
@@ -56,7 +58,6 @@ export function EventsView() {
     ["calendar", "Calendar events"],
     ["types", "Event types & tiers"],
     ["workflows", "Workflows"],
-    ["confirm", "To confirm"],
   ];
   return (
     <div>
@@ -87,7 +88,6 @@ export function EventsView() {
         {sub === "calendar" && <CalendarEvents data={data} />}
         {sub === "types" && <TypesAndTiers data={data} />}
         {sub === "workflows" && <WorkflowsPage data={data} />}
-        {sub === "confirm" && <ToConfirm data={data} />}
       </div>
     </div>
   );
@@ -459,7 +459,10 @@ function ProposalPanel({
   });
   const leave = useMemo(() => leaveByPerson(data.leave, m.people), [data.leave, m.people]);
   const lead = local.lead_days;
-  const included = (k: string) => !local.excluded[k];
+  const included = (k: string) => {
+    const t = p.stages.flatMap((s) => s.tasks).find((x) => x.key === k);
+    return t ? isIncluded(t, local.excluded) : !local.excluded[k];
+  };
   const all = p.stages.flatMap((s) => s.tasks);
   const inc = all.filter((t) => included(t.key));
   const ownerOf = (t: ProposedTask) =>
@@ -500,12 +503,6 @@ function ProposalPanel({
             <p className="text-sm text-muted-foreground">
               {p.tier.label} · lead time {p.tier.leadText}
               {p.prepStart && ` → prep starts ${fmtDateYear(p.prepStart)}`}
-            </p>
-          )}
-          {p.leadConflict && (
-            <p className="text-sm text-[var(--bb-warn-ink)]">
-              ⚠ The earliest step ({fmtDateYear(p.earliest)}) is before the tier's prep start: lead
-              time to confirm.
             </p>
           )}
         </div>
@@ -572,7 +569,7 @@ function ProposalPanel({
 
       <div className="mt-4 space-y-4">
         {p.stages.map((s) => {
-          const activeFrom = s.workStart ? toWeekday(addDays(s.workStart, -lead)) : null;
+          const activeFrom = s.workStart ? avoidClosure(toWeekday(addDays(s.workStart, -lead))) : null;
           return (
             <div key={s.index}>
               <h3 className="text-sm font-semibold">
@@ -608,8 +605,11 @@ function ProposalPanel({
                           const checked = e.target.checked;
                           setLocal((x) => {
                             const excluded = { ...x.excluded };
-                            if (checked) delete excluded[t.key];
-                            else excluded[t.key] = true;
+                            // Ticking an office-closed day back in is remembered explicitly (false).
+                            if (checked) {
+                              if (t.closedDay) excluded[t.key] = false;
+                              else delete excluded[t.key];
+                            } else excluded[t.key] = true;
                             return { ...x, excluded };
                           });
                         }}
@@ -630,9 +630,16 @@ function ProposalPanel({
                           {sc.due && sc.due < m.now && (
                             <Pill className="cc-tone-bad">Past · needs confirmation</Pill>
                           )}
+                          {t.closedDay && (
+                            <Pill className="bg-slate-200 text-slate-800">
+                              Office closed on the day: left out (tick to include)
+                            </Pill>
+                          )}
                           {t.weekendFrom && (
                             <Pill className="bg-slate-100 text-slate-800">
-                              Moved off the weekend ({fmtDate(t.weekendFrom)})
+                              {t.closedFor
+                                ? `Office closed ${fmtDate(t.weekendFrom)}: moved to the last working day before`
+                                : `Moved off the weekend (${fmtDate(t.weekendFrom)})`}
                             </Pill>
                           )}
                           {sc.leave && t.due && (
@@ -662,7 +669,6 @@ function ProposalPanel({
                                 .join(", ")}
                             </Pill>
                           )}
-                          {t.flag && <Pill className="cc-tone-warn">⚠ {t.flag}</Pill>}
                         </div>
                       </div>
                       <select
@@ -791,35 +797,3 @@ function TypesAndTiers({ data }: { data: EventData }) {
   );
 }
 
-function ToConfirm({ data }: { data: EventData }) {
-  const ref = data.ref!;
-  const flags = useMemo(() => {
-    const out: { where: string; text: string }[] = [];
-    for (const wf of Object.values(ref.WF)) {
-      for (const s of wf.stages)
-        for (const st of s.steps)
-          if (st.flag) out.push({ where: `${wf.label} · ${st.t}`, text: st.flag });
-      for (const n of wf.notes ?? [])
-        if (/confirm|differ|longer/i.test(n)) out.push({ where: wf.label, text: n });
-    }
-    const unclassified = ref.ETYPES.filter((e) => !tierOf(ref, data.settings, e.id)).map(
-      (e) => e.label,
-    );
-    if (unclassified.length)
-      out.push({ where: "Event types", text: `No tier yet: ${unclassified.join(", ")}` });
-    out.push({
-      where: "Owners",
-      text: "Most workflow steps have no named owner; assign them when approving each event.",
-    });
-    return out;
-  }, [ref, data.settings]);
-  return (
-    <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-      {flags.map((f, i) => (
-        <li key={i} className="px-4 py-2 text-sm">
-          <span className="font-medium">{f.where}:</span> {f.text}
-        </li>
-      ))}
-    </ul>
-  );
-}

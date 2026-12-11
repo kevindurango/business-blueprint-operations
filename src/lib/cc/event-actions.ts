@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Actor } from "./data";
 import { fmtDate, today } from "./dates";
 import {
+  isIncluded,
   leaveMove,
   srcLabel,
   type CalEvent,
@@ -89,10 +90,9 @@ export async function approveEvent(
   const milestones: Record<string, unknown>[] = [];
   const tasks: Record<string, unknown>[] = [];
   const leaveNotes = new Map<string, string>();
-  const included = (key: string) => !draft.excluded[key];
   const today_ = today();
   for (const stage of p.stages) {
-    const inc = stage.tasks.filter((t) => included(t.key));
+    const inc = stage.tasks.filter((t) => isIncluded(t, draft.excluded));
     if (!inc.length) continue;
     const msId = `${projectId}-m${stage.index + 1}`;
     const dated = inc
@@ -146,7 +146,7 @@ export async function approveEvent(
         component: t.comp || null,
         source_ref: t.src || null,
         source_label: srcLabel(ref, t.src) || null,
-        source_flag: t.flag || null,
+        source_flag: null, // workflows win over the old sheet notes
         rule: t.rule,
         due_rule: { ...t.when, session: t.session },
         source: "workflow",
@@ -163,7 +163,7 @@ export async function approveEvent(
   if (tasks.length)
     check(await db.from("cc_tasks").upsert(tasks, { onConflict: "id", ignoreDuplicates: true }));
   // Our own prerequisites become task links; another team's steps become gates (not tasks).
-  const made = p.stages.flatMap((s) => s.tasks).filter((t) => included(t.key));
+  const made = p.stages.flatMap((s) => s.tasks).filter((t) => isIncluded(t, draft.excluded));
   const madeKeys = new Set(made.map((t) => t.key));
   const tid = (key: string) => `${projectId}-${key}`;
   const neededGates = new Set(made.flatMap((t) => t.needs));
