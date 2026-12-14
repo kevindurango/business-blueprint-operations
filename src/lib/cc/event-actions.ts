@@ -726,7 +726,9 @@ export async function syncEventWorkflows(a: Actor): Promise<SyncReport> {
 
   // Months and tours whose every session is gone (2027 on): cancel their open future tasks.
   for (const d of approved.values()) {
-    const m = d.key.match(/-month-(\d{4}-\d{2})$/) ?? d.key.match(/^nztour-(\d{4}-\d{2}-\d{2})$/);
+    const m =
+      d.key.match(/-month-(\d{4}-\d{2})$/) ??
+      d.key.match(/^(?:nztour|austour)-(\d{4}-\d{2}-\d{2})$/);
     if (!m || m[1] < WORKFLOWS_FROM.slice(0, m[1].length) || props.has(d.key)) continue;
     const gone = (byProject.get(`wf-${d.key}`) ?? []).filter(
       (t) => !t.removed && t.status !== "done" && (sessionOf(t) ?? t.due ?? "") >= now,

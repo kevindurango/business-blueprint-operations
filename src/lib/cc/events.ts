@@ -200,6 +200,9 @@ export function typeOfEvent(ev: CalEvent, settings: EventSettings): string | nul
   // In-person NZ sales events are tour days; the online ones aren't.
   if (ev.category === "nzevents" && !/\bonline\b/i.test(`${ev.location} ${ev.title}`))
     return "nztour";
+  // In-person AUS sales events are AUS tour days (the AUS Sales Tour workflow); online ones aren't.
+  if (ev.category === "ausevents" && !/\bonline\b/i.test(`${ev.location} ${ev.title}`))
+    return "austour";
   const days = ev.dayCategories ?? [];
   if (
     ev.end &&
@@ -744,6 +747,7 @@ export function eventChange(
     !pr.event?.key ||
     /-month-\d{4}-\d{2}$/.test(pr.event.key) ||
     pr.event.key.startsWith("nztour-") ||
+    pr.event.key.startsWith("austour-") ||
     pr.event.key.startsWith("removed:")
   )
     return null;
