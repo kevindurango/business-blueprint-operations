@@ -576,7 +576,7 @@ async function removeForCalendar(a: Actor, ts: Task[], why: string) {
 export interface SyncReport {
   /** Event projects created automatically. */
   created: string[];
-  /** Tasks added to approved projects (a new session in the month, or a tour stop). */
+  /** Tasks added to approved projects (a new session or tour stop, or a step added to an automatic workflow). */
   added: number;
   /** Projects whose event moved (open task dates moved with it). */
   moved: string[];
@@ -691,16 +691,22 @@ export async function syncEventWorkflows(a: Actor): Promise<SyncReport> {
       );
       report.added += back.length;
     }
-    // Only sessions with no tasks yet (new ones). Steps added to the workflow after approval are not added to
-    // projects already approved.
+    // Sessions with no tasks yet (new ones) get theirs. Steps added to the workflow after approval are only
+    // added to automatic projects (small and medium 2027 events whose workflow is approved for automatic tasks),
+    // and only where the step's date is still to come; reviewed projects (big events, 2026) are never changed.
     const have = new Set(mine.map((t) => t.id));
     const covered = new Set(mine.map(sessionOf).filter(Boolean));
     const proposed = new Map(
       p.stages.flatMap((st) => st.tasks).map((t) => [`${projectId}-${t.key}`, t]),
     );
+    const typeId = typeOfEvent(p.event, data.settings);
+    const tier = typeId ? tierOf(ref, data.settings, typeId) : null;
+    const automatic = autoApproved(p.wf) && !!tier && AUTO_TIERS.includes(tier);
     const missing = [...expected].filter((id) => {
       const t = proposed.get(id);
-      return !have.has(id) && !!t?.session && t.session >= now && !covered.has(t.session);
+      if (have.has(id) || !t) return false;
+      if (t.session && t.session >= now && !covered.has(t.session)) return true;
+      return automatic && !!t.due && t.due >= now;
     });
     if (missing.length) {
       await approveEvent(

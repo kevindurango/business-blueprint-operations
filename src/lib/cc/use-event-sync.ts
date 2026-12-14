@@ -30,7 +30,7 @@ export function useEventSync(actor: Actor | null, trigger?: unknown) {
           const parts = [
             r.created.length &&
               `${plural(r.created.length, "event project")} created with their tasks`,
-            r.added && `${plural(r.added, "task")} added for new sessions`,
+            r.added && `${plural(r.added, "task")} added (new sessions or new workflow steps)`,
             r.moved.length && `${plural(r.moved.length, "event")} moved (task dates moved too)`,
             r.cancelled.length &&
               `${plural(r.cancelled.length, "event")} cancelled (open tasks cancelled)`,

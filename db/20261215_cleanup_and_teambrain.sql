@@ -49,7 +49,11 @@ SET value = jsonb_set(s.value, '{WF}', (
                SELECT 1 FROM jsonb_array_elements(w.value->'stages') sg, jsonb_array_elements(sg->'steps') st
                WHERE st->>'t' ILIKE 'Update the TeamBrain database%')
              THEN w.value
-             ELSE jsonb_set(w.value, '{rev}', to_jsonb(coalesce((w.value->>'rev')::int, 0) + 1)) || jsonb_build_object('stages', (
+             ELSE jsonb_set(w.value, '{rev}', to_jsonb(coalesce((w.value->>'rev')::int, 0) + 1))
+               -- an approval for automatic tasks stays approved (this change was asked for)
+               || CASE WHEN w.value ? 'auto' THEN jsonb_build_object('auto', (w.value->'auto')
+                       || jsonb_build_object('rev', coalesce((w.value->>'rev')::int, 0) + 1)) ELSE '{}'::jsonb END
+               || jsonb_build_object('stages', (
                SELECT jsonb_agg(jsonb_set(sg, '{steps}', coalesce((
                  SELECT jsonb_agg(
                           -- steps that waited for it no longer do
