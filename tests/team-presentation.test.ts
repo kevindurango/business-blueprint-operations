@@ -23,3 +23,11 @@ describe("team calendar names and date segments", () => {
     expect(result.lanes).toBe(2);
   });
 });
+import { birthdayDates } from "../src/lib/team-presentation";
+test("birthdays repeat on the same day every year; 29 Feb falls on the 28th in other years", () => {
+  const d = birthdayDates("2026-05-28", 3);
+  expect(d[0]).toBe("2025-05-28");
+  expect(d).toContain("2027-05-28");
+  expect(birthdayDates("2028-02-29", 1)).toContain("2027-02-28");
+  expect(birthdayDates("2028-02-29", 1)).toContain("2028-02-29");
+});

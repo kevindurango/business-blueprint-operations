@@ -15,10 +15,24 @@ export function teamAppearance(event: CalendarEvent): string {
   return "team-approved";
 }
 
+/** The days a birthday falls on, every year from the year it was added to 10 years ahead (and from 2025, so
+ *  this year's shows too). 29 February falls on the 28th in other years. */
+export function birthdayDates(date: string, years = 10): string[] {
+  const [y, m, d] = date.split("-").map(Number);
+  const out: string[] = [];
+  for (let year = Math.min(y, 2025); year <= Math.max(y, new Date().getFullYear()) + years; year++) {
+    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    const day = m === 2 && d === 29 && !leap ? 28 : d;
+    out.push(`${year}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`);
+  }
+  return out;
+}
+
 export function teamDetailsHint(event: CalendarEvent): string {
   const kind = teamKindOf(event);
   const type = kind === "birthday" ? "Birthday" : kind === "travel" ? "Travel" : "Annual Leave";
-  const start = format(parseISO(event.date), "d MMM yyyy");
+  // A birthday repeats every year, so no year is shown.
+  const start = format(parseISO(event.date), kind === "birthday" ? "d MMMM" : "d MMM yyyy");
   const end = event.endDate && event.endDate !== event.date ? ` – ${format(parseISO(event.endDate), "d MMM yyyy")}` : "";
   const status = kind === "leave" ? event.leaveStatus ?? "approved" : "No approval required";
   return `${event.personName || event.title} · ${type}\n${start}${end}\nStatus: ${status}`;

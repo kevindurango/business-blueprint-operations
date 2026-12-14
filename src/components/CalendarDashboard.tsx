@@ -124,7 +124,7 @@ import { TeamEntryDialog } from "@/components/TeamEntryDialog";
 import { LeaveTrackerButton } from "@/components/LeaveTracker";
 import { LeaveNotifications } from "@/components/LeaveNotifications";
 import { TeamFirstName, TeamMonthGrid } from "@/components/TeamMonthGrid";
-import { teamAppearance, teamDetailsHint } from "@/lib/team-presentation";
+import { birthdayDates, teamAppearance, teamDetailsHint } from "@/lib/team-presentation";
 import { deleteTeamEntryFn, reviewTeamLeaveFn } from "@/lib/team-calendar.functions";
 
 // Served from public/ so the logo works on any host, not only Lovable.
@@ -319,6 +319,14 @@ export function CalendarDashboard() {
       if (visible.length) map[d] = visible;
     }
     for (const e of customEvents) {
+      // Birthdays repeat every year: one saved entry shows on the same day and month each year.
+      if (teamKindOf(e) === "birthday") {
+        for (const d of birthdayDates(e.date)) {
+          if (isOccurrenceDeleted(deletedIds, e.id, d)) continue;
+          map[d] = [...(map[d] ?? []), e];
+        }
+        continue;
+      }
       for (const day of eachDayOfInterval({
         start: parseISO(e.date),
         end: parseISO(e.endDate ?? e.date),
