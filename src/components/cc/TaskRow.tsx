@@ -300,6 +300,21 @@ export function TaskRow({
               {t.status === "done" && t.completed_by && <> · Marked done by {t.completed_by}</>}
             </span>
           </div>
+          {steps.length > 0 && (
+            // The steps as bullets, so a main task shows who has each part at a glance.
+            <ul
+              className="mt-2 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground"
+              aria-label="Steps"
+            >
+              {steps.map((x) => (
+                <li key={x.id} className={cn(x.status === "done" && "line-through")}>
+                  <span className="text-foreground/80">{x.title}</span> ·{" "}
+                  {firstName(m.person(x.person_id)) || "unassigned"} ·{" "}
+                  {stepState(m, x).label.toLowerCase()}
+                </li>
+              ))}
+            </ul>
+          )}
         </button>
         {quick && t.status !== "done" && (
           <select

@@ -683,6 +683,31 @@ function ProposalPanel({
                             </Pill>
                           )}
                         </div>
+                        {t.subtasks > 0 && (
+                          // Its steps as bullets: who does each part. The main task's holder's own steps
+                          // wait until everyone else's steps are done.
+                          <ul
+                            className="mt-1.5 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground"
+                            aria-label={`Steps of ${t.title}`}
+                          >
+                            {all
+                              .filter((x) => x.parentKey === t.key)
+                              .map((x) => {
+                                const who = ownerOf(x);
+                                const mine = !!who && who === ownerOf(t);
+                                return (
+                                  <li
+                                    key={x.key}
+                                    className={cn(!included(x.key) && "line-through")}
+                                  >
+                                    <span className="text-foreground/80">{x.title}</span> ·{" "}
+                                    {who ? nameOf(who) : "unassigned"}
+                                    {mine ? " · after everyone else's steps" : ""}
+                                  </li>
+                                );
+                              })}
+                          </ul>
+                        )}
                       </div>
                       <select
                         className={cn(compactFieldClass, "w-full")}
