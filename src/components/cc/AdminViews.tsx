@@ -17,12 +17,13 @@ import {
   Section,
   StatusBar,
   fieldClass,
+  compactFieldClass,
 } from "./bits";
 import { HeroKpi, PageHero } from "./Hero";
 import { RepeatField } from "./Recurring";
 import { saveRecurring, type Cadence } from "@/lib/cc/recurring";
 import { useCc, useRun } from "./context";
-import { TaskGroups, TaskList, TaskRow } from "./TaskRow";
+import { TaskGroups, TaskList } from "./TaskRow";
 import { StartHere } from "./StartHere";
 
 // ---------------- Team overview ----------------
@@ -535,88 +536,140 @@ export function PeopleView() {
 
 // ---------------- Future work ----------------
 
+/** Home › Coming up: tasks that already exist and join people's worklists on their start date, grouped by that
+ *  date. A project's several tasks on the same date show as one line (click to see them). */
 export function FutureWork() {
   const { m } = useCc();
-  const list = m.scheduledTasks();
+  const [who, setWho] = useState("");
+  const [shown, setShown] = useState(10);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const all = m.scheduledTasks();
+  const list = who ? all.filter((t) => t.person_id === who) : all;
   const groups = new Map<string, Task[]>();
   for (const t of list) {
     const d = m.activation(t)!.date;
     groups.set(d, [...(groups.get(d) ?? []), t]);
   }
+  const dates = [...groups.keys()].sort();
+  const people = m.people
+    .filter((p) => all.some((t) => t.person_id === p.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const dueText = (t: Task) =>
+    `${firstName(m.person(t.person_id)) || "Unassigned"}${t.due ? ` · due ${fmtDate(t.due)}` : ""}`;
   return (
     <div>
       <PageHero
         title="Coming up"
         sub={
           <span className="block max-w-3xl">
-            Tasks that aren't active yet. They join people's worklists on their active-from date:
-            the milestone's work start minus the project's activation lead (7 days unless set), or a
-            date set on the task. Overdue, blocked, decision and due-within-7-days work is never
-            held back.
+            Tasks that already exist and join people's worklists on their start date. Nothing to do
+            here most days.
           </span>
         }
       />
-      {!list.length ? (
+      {!all.length ? (
         <div className="mt-4">
-          <Empty>
-            No scheduled work. Set Work starts or Active from on a milestone (Projects → milestone →
-            Edit) to schedule its tasks.
-          </Empty>
+          <Empty>Nothing coming up: every task is already on someone's worklist.</Empty>
         </div>
       ) : (
-        <>
-          <div className="mt-4 overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs text-muted-foreground">
-                <tr>
-                  {["Activates", "In", "Project", "Milestone", "Task", "Owner", "Original due"].map(
-                    (h) => (
-                      <th key={h} className="px-3 py-2 font-medium">
-                        {h}
-                      </th>
-                    ),
-                  )}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {list.map((t) => {
-                  const a = m.activation(t)!;
-                  return (
-                    <tr
-                      key={t.id}
-                      className="cursor-pointer hover:bg-muted/50"
-                      onClick={() =>
-                        document
-                          .getElementById(`task-${t.id}`)
-                          ?.scrollIntoView({ behavior: "smooth", block: "center" })
-                      }
-                    >
-                      <td className="px-3 py-2">{fmtDate(a.date)}</td>
-                      <td className="px-3 py-2">{plural(dayDiff(a.date) ?? 0, "day")}</td>
-                      <td className="px-3 py-2">{m.project(t.project_id)?.name ?? "Day-to-day"}</td>
-                      <td className="px-3 py-2">{m.milestone(t.milestone_id)?.name ?? "—"}</td>
-                      <td className="px-3 py-2 font-medium">{t.title}</td>
-                      <td className="px-3 py-2">{m.person(t.person_id)?.name ?? "Unassigned"}</td>
-                      <td className="px-3 py-2">{t.due ? fmtDate(t.due) : "No due date"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        <div className="mt-4 rounded-2xl bg-card p-4 shadow-[0_10px_30px_rgba(0,37,76,0.08)] sm:p-5">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">
+              {plural(list.length, "task")} starting on {plural(dates.length, "date")}
+            </p>
+            <select
+              aria-label="Whose tasks"
+              className={compactFieldClass}
+              value={who}
+              onChange={(e) => {
+                setWho(e.target.value);
+                setShown(10);
+              }}
+            >
+              <option value="">Everyone</option>
+              {people.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
           </div>
-          {[...groups].map(([d, ts]) => (
-            <Section key={d} title={`Activates ${fmtDate(d)}`} count={ts.length}>
-              <p className="-mt-2 mb-2 text-xs text-muted-foreground">
-                in {plural(dayDiff(d) ?? 0, "day")}
-              </p>
-              <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-                {ts.map((t) => (
-                  <TaskRow key={t.id} t={t} showPerson />
-                ))}
-              </ul>
-            </Section>
-          ))}
-        </>
+          {dates.slice(0, shown).map((d) => {
+            // Per project: several tasks on one date become one line.
+            const byProject = new Map<string, Task[]>();
+            for (const t of groups.get(d)!) {
+              const k = t.project_id ?? "";
+              byProject.set(k, [...(byProject.get(k) ?? []), t]);
+            }
+            return (
+              <div key={d} className="border-t border-border py-3 first-of-type:border-t-0">
+                <h3 className="bb-heading text-[17px] leading-tight">
+                  Activates {fmtDate(d)}
+                  <span className="ml-2 font-sans text-xs font-normal normal-case tracking-normal text-muted-foreground">
+                    in {plural(dayDiff(d) ?? 0, "day")}
+                  </span>
+                </h3>
+                <ul className="mt-1.5 space-y-1 text-sm">
+                  {[...byProject].map(([pid, ts]) => {
+                    const name = m.project(pid)?.name ?? "Day-to-day";
+                    if (ts.length < 3)
+                      return ts.map((t) => (
+                        <li key={t.id} className="flex flex-wrap justify-between gap-x-4">
+                          <span>
+                            {t.title}
+                            {pid && <span className="text-muted-foreground"> · {name}</span>}
+                          </span>
+                          <span className="text-muted-foreground">{dueText(t)}</span>
+                        </li>
+                      ));
+                    const key = `${d}:${pid}`;
+                    const owners = [
+                      ...new Set(ts.map((t) => firstName(m.person(t.person_id)) || "Unassigned")),
+                    ];
+                    return (
+                      <li key={key}>
+                        <button
+                          type="button"
+                          aria-expanded={openKey === key}
+                          className="flex w-full flex-wrap justify-between gap-x-4 text-left hover:text-[var(--bb-blue)]"
+                          onClick={() => setOpenKey(openKey === key ? null : key)}
+                        >
+                          <span>
+                            {openKey === key ? "▾" : "▸"} {name}: {plural(ts.length, "task")}
+                          </span>
+                          <span className="text-muted-foreground">
+                            {owners.slice(0, 3).join(", ")}
+                            {owners.length > 3 ? ` +${owners.length - 3}` : ""}
+                          </span>
+                        </button>
+                        {openKey === key && (
+                          <ul className="ml-4 mt-1 space-y-1 border-l border-border pl-3">
+                            {ts.map((t) => (
+                              <li key={t.id} className="flex flex-wrap justify-between gap-x-4">
+                                <span>{t.title}</span>
+                                <span className="text-muted-foreground">{dueText(t)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+          {shown < dates.length && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-2 rounded-full"
+              onClick={() => setShown(shown + 10)}
+            >
+              Show later dates ({dates.length - shown} more)
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );
