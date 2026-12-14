@@ -10,7 +10,7 @@ import * as ev from "@/lib/cc/event-actions";
 import {
   EVENTS_QUERY_KEY,
   isEventDay,
-  isIncluded,
+  includedKeys,
   leaveMove,
   proposal,
   roleInfo,
@@ -459,11 +459,11 @@ function ProposalPanel({
   });
   const leave = useMemo(() => leaveByPerson(data.leave, m.people), [data.leave, m.people]);
   const lead = local.lead_days;
-  const included = (k: string) => {
-    const t = p.stages.flatMap((s) => s.tasks).find((x) => x.key === k);
-    return t ? isIncluded(t, local.excluded) : !local.excluded[k];
-  };
-  const all = p.stages.flatMap((s) => s.tasks);
+  const all = useMemo(() => p.stages.flatMap((s) => s.tasks), [p]);
+  // A subtask is only created with its main task.
+  const keep = useMemo(() => includedKeys(all, local.excluded), [all, local.excluded]);
+  const included = (k: string) => (all.some((x) => x.key === k) ? keep.has(k) : !local.excluded[k]);
+  const titleOf = (k: string) => all.find((x) => x.key === k)?.title ?? k;
   const inc = all.filter((t) => included(t.key));
   const ownerOf = (t: ProposedTask) =>
     t.key in local.owners ? local.owners[t.key] || null : t.defaultOwner;
@@ -569,7 +569,9 @@ function ProposalPanel({
 
       <div className="mt-4 space-y-4">
         {p.stages.map((s) => {
-          const activeFrom = s.workStart ? avoidClosure(toWeekday(addDays(s.workStart, -lead))) : null;
+          const activeFrom = s.workStart
+            ? avoidClosure(toWeekday(addDays(s.workStart, -lead)))
+            : null;
           return (
             <div key={s.index}>
               <h3 className="text-sm font-semibold">
@@ -600,7 +602,7 @@ function ProposalPanel({
                         type="checkbox"
                         aria-label={`Include ${t.title}`}
                         checked={included(t.key)}
-                        disabled={approved}
+                        disabled={approved || (!!t.parentKey && !included(t.parentKey))}
                         onChange={(e) => {
                           const checked = e.target.checked;
                           setLocal((x) => {
@@ -652,6 +654,17 @@ function ProposalPanel({
                             <Pill className="cc-tone-bad">
                               {nameOf(sc.owner!)} is on approved leave on the event day: assign
                               someone else
+                            </Pill>
+                          )}
+                          {t.subtasks > 0 && (
+                            <Pill className="cc-tone-progress">
+                              Main task · {t.subtasks} step{t.subtasks === 1 ? "" : "s"} · done when
+                              they're all done
+                            </Pill>
+                          )}
+                          {t.parentKey && (
+                            <Pill className="bg-slate-100 text-slate-800">
+                              Step of: {titleOf(t.parentKey)}
                             </Pill>
                           )}
                           {t.gate && <Pill className="cc-tone-progress">Gate: {t.gate}</Pill>}
@@ -796,4 +809,3 @@ function TypesAndTiers({ data }: { data: EventData }) {
     </div>
   );
 }
-

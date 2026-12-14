@@ -41,6 +41,9 @@ export interface WfStep {
   after?: string[];
   /** Gates (another team's steps) that must be confirmed first. */
   needs?: string[];
+  /** This step is a subtask of that main step (a step id in this workflow). The main step becomes a task with
+   *  steps: it's done when all its subtasks are done. */
+  parent?: string;
 }
 /** A prerequisite done by another team: only a name and pending/confirmed, never a task. */
 export interface WfGate {
@@ -299,9 +302,9 @@ async function loadEventData() {
     // Office closures ("Office closed" entries on the calendar): no workflow task falls on them.
     db.from("custom_events").select("title,date,end_date").eq("category", "teamaway"),
   ]);
-  const closures: Closure[] = ((closed.data ?? []) as { title: string; date: string; end_date: string | null }[]).map(
-    (c) => ({ title: c.title, start: c.date, end: c.end_date ?? c.date }),
-  );
+  const closures: Closure[] = (
+    (closed.data ?? []) as { title: string; date: string; end_date: string | null }[]
+  ).map((c) => ({ title: c.title, start: c.date, end: c.end_date ?? c.date }));
   setOfficeClosures(closures);
   if (ref.error) throw new Error(ref.error.message);
   const t = (types.data?.value ?? {}) as Partial<EventSettings>;
@@ -360,8 +363,21 @@ export type EventData = Awaited<ReturnType<typeof loadEventData>>;
 
 /** Whether a proposed task is included: the admin's choice, else every task except on-the-day steps on a day
  *  the office is closed (excluded: true = left out; false = ticked back in). */
-export const isIncluded = (t: { key: string; closedDay?: boolean }, excluded: Record<string, boolean>) =>
-  t.key in excluded ? !excluded[t.key] : !t.closedDay;
+export const isIncluded = (
+  t: { key: string; closedDay?: boolean },
+  excluded: Record<string, boolean>,
+) => (t.key in excluded ? !excluded[t.key] : !t.closedDay);
+
+/** The keys of the tasks that will be created: included, and (for a subtask) its main task is included too. */
+export function includedKeys(
+  tasks: { key: string; closedDay?: boolean; parentKey?: string | null }[],
+  excluded: Record<string, boolean>,
+) {
+  const own = new Set(tasks.filter((t) => isIncluded(t, excluded)).map((t) => t.key));
+  return new Set(
+    tasks.filter((t) => own.has(t.key) && (!t.parentKey || own.has(t.parentKey))).map((t) => t.key),
+  );
+}
 
 export interface ProposedTask {
   key: string;
@@ -391,6 +407,10 @@ export interface ProposedTask {
   closedFor: string | null;
   /** An on-the-day step whose day the office is closed: left out unless an admin ticks it back in. */
   closedDay: boolean;
+  /** For a subtask: its main task's key (same session). */
+  parentKey: string | null;
+  /** For a main task: how many subtasks it has (0 otherwise). */
+  subtasks: number;
 }
 export interface ProposedStage {
   name: string;
@@ -514,6 +534,14 @@ export function proposal(
     name = `${wf.label} · ${fmtDate(a)}${b !== a ? ` – ${fmtDate(b)}` : ""} ${b.slice(0, 4)}`;
   }
   const first = sessions[0].start;
+  // Main steps and their subtasks: which stage scope each step is in, and how many subtasks each main step has.
+  const scopeOf = new Map(
+    wf.stages.flatMap((st) => st.steps.map((x) => [x.id, st.scope] as const)),
+  );
+  const subCount = new Map<string, number>();
+  for (const st of wf.stages)
+    for (const x of st.steps)
+      if (x.parent) subCount.set(x.parent, (subCount.get(x.parent) ?? 0) + 1);
   const stages: ProposedStage[] = wf.stages.map((stage, index) => {
     const targets = stage.scope === "session" ? sessions : [sessions[0]];
     const tasks: ProposedTask[] = [];
@@ -551,7 +579,14 @@ export function proposal(
             const raw = ruleDate(step.when, s, first);
             return raw && raw !== due ? raw : null;
           })(),
-          closedDay: !!due && isEventDay(step.when) && !!officeClosureOn(due),
+          // (A main task is never left out this way: it only collects its steps.)
+          closedDay:
+            !!due && isEventDay(step.when) && !!officeClosureOn(due) && !subCount.has(step.id),
+          // A subtask's main task is the same session's (or the month's, when the main step is once a month).
+          parentKey: step.parent
+            ? step.parent + (scopeOf.get(step.parent) === "session" ? suffix : "")
+            : null,
+          subtasks: subCount.get(step.id) ?? 0,
           closedFor: (() => {
             const raw = ruleDate(step.when, s, first);
             if (!raw || raw === due || isEventDay(step.when)) return null;

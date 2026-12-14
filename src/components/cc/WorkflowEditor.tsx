@@ -801,6 +801,9 @@ function StageCard({
                         for (const s of w.stages)
                           for (const x of s.steps)
                             if (x.after) x.after = x.after.filter((a) => a !== st.id);
+                        // Its subtasks become plain steps.
+                        for (const s of w.stages)
+                          for (const x of s.steps) if (x.parent === st.id) delete x.parent;
                       })
                     }
                   >
@@ -816,6 +819,10 @@ function StageCard({
                 {st.after?.length ? ` · waits for: ${st.after.map(stepLabel).join(", ")}` : ""}
                 {st.needs?.length
                   ? ` · waits for gate: ${st.needs.map((g) => wf.gates?.find((x) => x.id === g)?.name ?? g).join(", ")}`
+                  : ""}
+                {st.parent ? ` · step of: ${stepLabel(st.parent)}` : ""}
+                {allSteps.some((x) => x.parent === st.id)
+                  ? ` · main task (${allSteps.filter((x) => x.parent === st.id).length} steps)`
                   : ""}
               </p>
               {isOpen && (
@@ -882,6 +889,25 @@ function StageCard({
                           {g.name}
                         </option>
                       ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label>Step of (main task)</Label>
+                    <select
+                      className={fieldClass}
+                      aria-label="Step of"
+                      value={st.parent ?? ""}
+                      onChange={(e) => set((s) => void (s.parent = e.target.value || undefined))}
+                      disabled={allSteps.some((x) => x.parent === st.id)}
+                    >
+                      <option value="">Not a step: a task of its own</option>
+                      {allSteps
+                        .filter((x) => x.id !== st.id && !x.parent)
+                        .map((x) => (
+                          <option key={x.id} value={x.id}>
+                            {x.t}
+                          </option>
+                        ))}
                     </select>
                   </div>
                   {st.src && (

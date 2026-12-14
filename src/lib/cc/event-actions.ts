@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Actor } from "./data";
 import { fmtDate, today } from "./dates";
 import {
-  isIncluded,
+  includedKeys,
   leaveMove,
   srcLabel,
   type CalEvent,
@@ -91,8 +91,14 @@ export async function approveEvent(
   const tasks: Record<string, unknown>[] = [];
   const leaveNotes = new Map<string, string>();
   const today_ = today();
+  // A subtask is only made when its main task is too.
+  const keep = includedKeys(
+    p.stages.flatMap((s) => s.tasks),
+    draft.excluded,
+  );
+  const stepOrder = new Map<string, number>();
   for (const stage of p.stages) {
-    const inc = stage.tasks.filter((t) => isIncluded(t, draft.excluded));
+    const inc = stage.tasks.filter((t) => keep.has(t.key));
     if (!inc.length) continue;
     const msId = `${projectId}-m${stage.index + 1}`;
     const dated = inc
@@ -149,6 +155,14 @@ export async function approveEvent(
         source_flag: null, // workflows win over the old sheet notes
         rule: t.rule,
         due_rule: { ...t.when, session: t.session },
+        ...(t.parentKey
+          ? {
+              parent_id: `${projectId}-${t.parentKey}`,
+              step_order: stepOrder
+                .set(t.parentKey, (stepOrder.get(t.parentKey) ?? 0) + 1)
+                .get(t.parentKey),
+            }
+          : {}),
         source: "workflow",
         updated_by: a.byLabel,
       });
@@ -163,7 +177,7 @@ export async function approveEvent(
   if (tasks.length)
     check(await db.from("cc_tasks").upsert(tasks, { onConflict: "id", ignoreDuplicates: true }));
   // Our own prerequisites become task links; another team's steps become gates (not tasks).
-  const made = p.stages.flatMap((s) => s.tasks).filter((t) => isIncluded(t, draft.excluded));
+  const made = p.stages.flatMap((s) => s.tasks).filter((t) => keep.has(t.key));
   const madeKeys = new Set(made.map((t) => t.key));
   const tid = (key: string) => `${projectId}-${key}`;
   const neededGates = new Set(made.flatMap((t) => t.needs));
