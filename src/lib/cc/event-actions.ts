@@ -217,11 +217,32 @@ export async function approveEvent(
         .from("cc_task_gates")
         .upsert(gateLinks, { onConflict: "task_id,gate_id", ignoreDuplicates: true }),
     );
-  const taskLinks = made.flatMap((t) =>
-    t.after
-      .filter((k) => madeKeys.has(k))
-      .map((k) => ({ task_id: tid(t.key), depends_on: tid(k) })),
-  );
+  // Links between the tasks made now, and (when only some are added, e.g. a new session's) between them and
+  // the project's existing tasks: a new session's step waits for an existing once-a-month step, and an
+  // existing once-a-month step (e.g. the month's reminder) also waits for the new session's step.
+  const existing = new Set<string>();
+  if (only) {
+    const rows = await fetchAll<{ id: string }>((from, to) =>
+      db.from("cc_tasks").select("id").eq("project_id", projectId).order("id").range(from, to),
+    );
+    check(rows);
+    for (const r of rows.data) existing.add(r.id.slice(projectId.length + 1));
+  }
+  const present = (k: string) => madeKeys.has(k) || (keepAll.has(k) && existing.has(k));
+  const taskLinks = p.stages
+    .flatMap((s) => s.tasks)
+    .filter((t) => present(t.key))
+    .flatMap((t) =>
+      t.after
+        // An existing task only gains a link to a new session's task (never to a step newly added to the
+        // workflow, so editing a workflow doesn't make work already under way wait).
+        .filter(
+          (k) =>
+            present(k) &&
+            (madeKeys.has(t.key) || (madeKeys.has(k) && /-\d{4}-\d{2}-\d{2}$/.test(k))),
+        )
+        .map((k) => ({ task_id: tid(t.key), depends_on: tid(k) })),
+    );
   if (taskLinks.length)
     check(
       await db
