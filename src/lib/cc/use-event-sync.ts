@@ -1,7 +1,7 @@
 // Runs the calendar → event projects sync (automatic tasks, moved and cancelled events) for Command Centre admins:
 // when the Command Centre or the calendar opens, and again after calendar events change. Throttled, and only one
 // run at a time per browser tab.
-import { useEffect } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -13,6 +13,35 @@ import { plural } from "./dates";
 
 let running = false;
 let lastRun = 0;
+// Whether a sync is running, for the "Updating tasks from the calendar…" note.
+const listeners = new Set<() => void>();
+function setRunning(on: boolean) {
+  running = on;
+  listeners.forEach((l) => l());
+}
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+
+/** True while the calendar sync runs (after a short delay, so a quick check doesn't flash the note). */
+export function useSyncRunning(delayMs = 1500) {
+  const on = useSyncExternalStore(
+    subscribe,
+    () => running,
+    () => false,
+  );
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!on) {
+      setShown(false);
+      return;
+    }
+    const t = setTimeout(() => setShown(true), delayMs);
+    return () => clearTimeout(t);
+  }, [on, delayMs]);
+  return shown;
+}
 const MIN_GAP_MS = 60_000;
 
 /** `actor`: who's signed in (null until known; only admins sync). `trigger`: changes when calendar events change. */
@@ -23,7 +52,7 @@ export function useEventSync(actor: Actor | null, trigger?: unknown) {
     const wait = Math.max(0, lastRun + (trigger === undefined ? MIN_GAP_MS : 5_000) - Date.now());
     const timer = setTimeout(() => {
       if (running) return;
-      running = true;
+      setRunning(true);
       lastRun = Date.now();
       syncEventWorkflows(actor)
         .then(async (r) => {
@@ -44,9 +73,7 @@ export function useEventSync(actor: Actor | null, trigger?: unknown) {
           }
         })
         .catch((e) => console.error("Calendar sync failed", e))
-        .finally(() => {
-          running = false;
-        });
+        .finally(() => setRunning(false));
     }, wait);
     return () => clearTimeout(timer);
   }, [actor?.isAdmin, actor?.byLabel, trigger, qc]);

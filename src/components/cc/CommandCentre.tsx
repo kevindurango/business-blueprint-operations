@@ -1,3 +1,4 @@
+import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -5,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { createModel } from "@/lib/cc/compute";
 import { useCcData, useRefresh } from "@/lib/cc/data";
-import { useEventSync } from "@/lib/cc/use-event-sync";
+import { useEventSync, useSyncRunning } from "@/lib/cc/use-event-sync";
 import { firstName } from "@/lib/cc/compute";
 import { Empty, LoadingPage } from "./bits";
 import { BulkBar, SelectionProvider } from "./Bulk";
@@ -64,6 +65,7 @@ export function CommandCentre() {
   useEventSync(
     query.data?.isAdmin ? { isAdmin: true, byLabel: query.data.byLabel, onBehalfOf: null } : null,
   );
+  const syncing = useSyncRunning();
   const [nav, setNav] = useState<Nav>(DEFAULT_NAV);
   const [sidebarOn, setSidebarOn] = useSidebarPref();
   const sidebar = { on: sidebarOn, set: setSidebarOn };
@@ -247,9 +249,23 @@ export function CommandCentre() {
           go: (patch: CcPatch) => go(patch),
         }}
         tabs={mode === "admin" && !sidebarOn ? sectionTabs : undefined}
-        note={`Signed in as ${actor.byLabel}.${data.isAdmin ? " Restricted projects and management notes are visible to admins only." : ""}`}
+        note={
+          nav.tab !== "overview" && mode === "admin"
+            ? undefined
+            : `Signed in as ${actor.byLabel}.${data.isAdmin ? " Restricted projects and management notes are visible to admins only." : ""}`
+        }
         right={
           <>
+            {syncing && (
+              <span
+                role="status"
+                className="flex items-center gap-1.5 rounded-full border border-white/20 bg-white/5 px-3 py-1 text-xs text-[#cfe3f3]"
+                title="Creating and moving event tasks to match the calendar. You can keep working; please keep this page open until it's done."
+              >
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                Updating tasks from the calendar…
+              </span>
+            )}
             <SearchButton />
             {data.isAdmin && !sidebarOn && (
               <div className="flex items-center gap-0.5 rounded-full border border-white/20 bg-white/5 p-1">

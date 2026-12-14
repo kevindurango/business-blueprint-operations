@@ -435,6 +435,7 @@ export function PeopleView() {
       </nav>
       <div>
         <PageHero
+          compact
           eyebrow={p.role_title || "Person"}
           title={p.name}
           action={
@@ -694,6 +695,7 @@ export function Workload() {
   return (
     <div>
       <PageHero
+        compact
         title="Workload"
         sub={
           <span className="block max-w-3xl">

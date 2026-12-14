@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { dayDiff, fmtDate, fmtDateYear, fmtTime, plural } from "@/lib/cc/dates";
-import { firstName, isOpen, late, msDone, order } from "@/lib/cc/compute";
+import { isEventProjectName } from "@/lib/cc/events";
+import { firstName, isAutoEventProject, isOpen, late, msDone, order } from "@/lib/cc/compute";
 import * as act from "@/lib/cc/data";
 import {
   HEALTH_LABEL,
@@ -58,6 +59,8 @@ const GAP_SHORT: Record<string, string> = {
 };
 
 function HealthPill({ pr, compact }: { pr: Project; compact?: boolean }) {
+  // Automatic event projects run by their tasks: on the cards, a status only shows once someone has set it.
+  if (compact && isAutoEventProject(pr) && !(pr.health && pr.health_reviewed)) return null;
   if (!pr.health)
     return <Pill className="border border-border text-muted-foreground">Status not set</Pill>;
   // On the cards an unreviewed default is shown as unreviewed, not as a confident green.
@@ -124,6 +127,7 @@ export function ProjectsView() {
   return (
     <div>
       <PageHero
+        compact
         title="Projects"
         sub={
           incomplete > 0
@@ -188,6 +192,22 @@ export function ProjectsView() {
           const ts = m.projTasks(p.id);
           const c = m.counts(ts);
           const sched = ts.filter(m.isScheduled).length;
+          // Automatic event projects: a name like "Deep Dive · Wed, 20 Jan 2027" already has the dates, and a lead
+          // only shows once set.
+          const auto = isAutoEventProject(p);
+          const info = [
+            (p.lead_id || !auto) && `Lead: ${m.person(p.lead_id)?.name ?? "No lead"}`,
+            !(auto && isEventProjectName(p.name)) &&
+              (p.start && p.start === p.target
+                ? `Date: ${fmtDateYear(p.start)}`
+                : `Dates: ${p.start ? fmtDateYear(p.start) : "No start"} → ${p.target ? fmtDateYear(p.target) : "no end date"}`),
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          // The first open task by due date (what has to happen next).
+          const next = ts
+            .filter((t) => isOpen(t) && t.due)
+            .sort((a, b) => a.due!.localeCompare(b.due!) || a.title.localeCompare(b.title))[0];
           // The status pill already says when the status isn't reviewed.
           const gaps = m.gaps(p).filter((g) => g !== "Status not reviewed");
           return (
@@ -204,17 +224,11 @@ export function ProjectsView() {
                   <Pill className="cc-tone-solid-bad font-bold">{overdueOf(p.id)} overdue</Pill>
                 )}
                 {p.event && (
-                  <Pill className="cc-tone-progress dark:bg-sky-950 dark:text-sky-200">
-                    Event · {fmtDate(p.event.start)}
-                  </Pill>
+                  <Pill className="cc-tone-progress dark:bg-sky-950 dark:text-sky-200">Event</Pill>
                 )}
               </div>
               <div className="mt-2 font-semibold">{p.name}</div>
-              <div className="mt-1 text-xs text-muted-foreground">
-                Lead: {m.person(p.lead_id)?.name ?? "No lead"} · Dates:{" "}
-                {p.start ? fmtDateYear(p.start) : "No start"} →{" "}
-                {p.target ? fmtDateYear(p.target) : "no end date"}
-              </div>
+              {info && <div className="mt-1 text-xs text-muted-foreground">{info}</div>}
               <div className="mt-3">
                 <StatusBar c={c} />
               </div>
@@ -228,9 +242,19 @@ export function ProjectsView() {
                   {plural(m.projMs(p.id).length, "milestone")}
                   {c.in_progress ? ` · ${c.in_progress} in progress` : ""}
                   {c.blocked ? ` · ${c.blocked} blocked` : ""}
-                  {sched ? ` · ${sched} scheduled` : ""}
+                  {sched ? ` · ${sched} not active yet` : ""}
                 </span>
               </div>
+              {next && (
+                <div className="mt-1.5 truncate text-xs">
+                  <span className="font-medium">Next:</span> {next.title}
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · due {fmtDate(next.due)}
+                    {next.person_id ? ` (${firstName(m.person(next.person_id))})` : ""}
+                  </span>
+                </div>
+              )}
               {gaps.length > 0 && (
                 <div className="mt-3 border-t border-border pt-2 text-xs text-muted-foreground">
                   <span className="font-medium text-[var(--bb-warn-ink)]">To fill in:</span>{" "}

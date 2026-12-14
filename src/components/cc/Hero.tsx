@@ -27,6 +27,7 @@ export function PageHero({
   sub,
   action,
   children,
+  compact,
 }: {
   eyebrow?: ReactNode;
   title: ReactNode;
@@ -34,15 +35,33 @@ export function PageHero({
   action?: ReactNode;
   /** Extra content in the band, e.g. the numbers on Team overview. */
   children?: ReactNode;
+  /** Working pages (tables and lists): a smaller title so the content starts higher up. */
+  compact?: boolean;
 }) {
   const el = useContext(SlotCtx);
   const content = (
-    <div className="pt-6 sm:pt-8">
+    <div className={compact ? "pt-3 sm:pt-4" : "pt-6 sm:pt-8"}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           {eyebrow && <p className="bb-heading mb-1 text-sm text-[#9cc5e6]">{eyebrow}</p>}
-          <h1 className="bb-title text-[34px] text-white sm:text-[46px]">{title}</h1>
-          {sub && <div className="mt-1 text-sm text-[#bcd7ee] sm:text-[15px]">{sub}</div>}
+          <h1
+            className={cn(
+              "bb-title text-white",
+              compact ? "text-[26px] sm:text-[32px]" : "text-[34px] sm:text-[46px]",
+            )}
+          >
+            {title}
+          </h1>
+          {sub && (
+            <div
+              className={cn(
+                "mt-1 text-sm text-[#bcd7ee]",
+                compact ? "sm:text-sm" : "sm:text-[15px]",
+              )}
+            >
+              {sub}
+            </div>
+          )}
         </div>
         {action && <div className="flex flex-wrap gap-2">{action}</div>}
       </div>

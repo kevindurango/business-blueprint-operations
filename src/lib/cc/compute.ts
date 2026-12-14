@@ -10,6 +10,8 @@ export const LOAD_DAYS = 7;
 export const HEAVY_LOAD = 10;
 /** That many or fewer (but some) is a light load. */
 export const LIGHT_LOAD = 2;
+/** An event project made from a workflow (its tasks come from the workflow and follow the calendar). */
+export const isAutoEventProject = (pr: Project) => pr.source === "workflow" && !!pr.event;
 export const WEIGHT: Record<Priority, number> = { critical: 3, high: 2, normal: 1, low: 0.5 };
 const STATUS_RANK = { blocked: 0, in_progress: 1, not_started: 2, done: 3 } as const;
 
@@ -234,9 +236,10 @@ export function createModel(data: CcData, mode: Mode) {
   // included). Heavy: HEAVY_LOAD or more; light: LIGHT_LOAD or fewer.
   const loadLabel = (l: number): [string, "none" | "light" | "mod" | "heavy"] => {
     if (l === 0) return ["Nothing due this week", "none"];
-    if (l >= HEAVY_LOAD) return ["Heavy load", "heavy"];
-    if (l <= LIGHT_LOAD) return ["Light load", "light"];
-    return ["Normal load", "mod"];
+    const due = `${l} due`;
+    if (l >= HEAVY_LOAD) return [`Heavy · ${due}`, "heavy"];
+    if (l <= LIGHT_LOAD) return [`Light · ${due}`, "light"];
+    return [`Normal · ${due}`, "mod"];
   };
   const maxLoad = () => Math.max(HEAVY_LOAD, ...people.map((p) => stats(p.id).load));
 
@@ -327,13 +330,15 @@ export function createModel(data: CcData, mode: Mode) {
   };
   const gaps = (pr: Project) => {
     const g: string[] = [];
-    if (!pr.goal) g.push("No outcome written");
-    if (!pr.lead_id) g.push("No lead");
+    // Event projects made from a workflow run by their tasks: no outcome, lead or status review to fill in.
+    const auto = isAutoEventProject(pr);
+    if (!pr.goal && !auto) g.push("No outcome written");
+    if (!pr.lead_id && !auto) g.push("No lead");
     if (!pr.start) g.push("No start date");
     if (!pr.target) g.push("No end date");
     if (!projMs(pr.id).length) g.push("No milestones");
     if (!projTasks(pr.id).length) g.push("No tasks");
-    if (!pr.health || !pr.health_reviewed) g.push("Status not reviewed");
+    if ((!pr.health || !pr.health_reviewed) && !auto) g.push("Status not reviewed");
     return g;
   };
   const msTasks = (mid: string) => tasks.filter((t) => t.milestone_id === mid);

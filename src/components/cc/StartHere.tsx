@@ -57,7 +57,7 @@ export function StartHere({ attention }: { attention: number }) {
       n: waiting ? waiting.length : null,
       label: waiting?.length === 1 ? "big event to approve" : "big events to approve",
       none: "No big events to approve",
-      act: "Open Events",
+      act: "Open To approve",
       onClick: () => go({ tab: "approve" }),
     },
     {
@@ -65,7 +65,7 @@ export function StartHere({ attention }: { attention: number }) {
       n: changes ? changes.length : null,
       label: "event changes to check",
       none: "No calendar changes to check",
-      act: "Open Events",
+      act: "Check changes",
       onClick: () => go({ tab: "approve" }),
     },
     {
@@ -73,7 +73,7 @@ export function StartHere({ attention }: { attention: number }) {
       n: leave.data ? leaveWaiting : null,
       label: leaveWaiting === 1 ? "leave request waiting" : "leave requests waiting",
       none: "No leave requests waiting",
-      act: "Open Team",
+      act: "Open Who's away",
       onClick: () => go({ tab: "leave" }),
     },
     {
@@ -89,7 +89,7 @@ export function StartHere({ attention }: { attention: number }) {
       n: heavy.length,
       label: heavy.length === 1 ? "person with a heavy load" : "people with a heavy load",
       none: "Nobody has a heavy load",
-      act: "Open Team",
+      act: "Open Workload",
       onClick: () => go({ tab: "workload" }),
     },
   ];
