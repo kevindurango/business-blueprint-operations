@@ -4,7 +4,16 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { dayDiff, fmtDate, fmtTime, plural } from "@/lib/cc/dates";
-import { firstName, isOpen, late, order, type Model } from "@/lib/cc/compute";
+import {
+  firstName,
+  HEAVY_LOAD,
+  isOpen,
+  late,
+  LIGHT_LOAD,
+  LOAD_DAYS,
+  order,
+  type Model,
+} from "@/lib/cc/compute";
 import * as act from "@/lib/cc/data";
 import { PRIORITIES, PRIORITY_LABEL, type Task } from "@/lib/cc/types";
 import {
@@ -680,7 +689,7 @@ export function Workload() {
     n ? <span className={cls}>{n}</span> : <span className="text-muted-foreground/50">–</span>;
   const fewest = m.people.filter((p) => {
     const s = m.stats(p.id);
-    return s.open > 0 && s.load < 4;
+    return s.open > 0 && s.load <= LIGHT_LOAD;
   });
   return (
     <div>
@@ -688,9 +697,8 @@ export function Workload() {
         title="Workload"
         sub={
           <span className="block max-w-3xl">
-            Task load = open tasks weighted by priority (critical 3, high 2, normal 1, low ½), plus
-            1 for each overdue task. Compared with the team (typical load {m.medianLoad()}): heavy
-            is well above it, light is well below.
+            Load = open tasks due in the next {LOAD_DAYS} days, overdue ones included. The same
+            limit for everyone: {HEAVY_LOAD} or more is heavy, {LIGHT_LOAD} or fewer is light.
           </span>
         }
       />
@@ -816,9 +824,7 @@ export function Workload() {
         </p>
       )}
       {fewest.length > 0 && (
-        <p className="mt-2 text-sm">
-          Fewest open tasks right now: {fewest.map((p) => p.name).join(", ")}
-        </p>
+        <p className="mt-2 text-sm">Lightest next 7 days: {fewest.map((p) => p.name).join(", ")}</p>
       )}
       <Section title="Delegate a new task">
         <DelegateForm />

@@ -4,6 +4,12 @@ import { addDays, dayDiff, fmtDate, manilaDate, plural, toWeekday, today } from 
 import { avoidClosure } from "./schedule";
 import type { CcData, Focus, Gate, Milestone, Person, Priority, Project, Task } from "./types";
 
+/** Workload: tasks due in the next LOAD_DAYS days (overdue included) per person. */
+export const LOAD_DAYS = 7;
+/** That many or more is a heavy load (about 2 a working day). */
+export const HEAVY_LOAD = 10;
+/** That many or fewer (but some) is a light load. */
+export const LIGHT_LOAD = 2;
 export const WEIGHT: Record<Priority, number> = { critical: 3, high: 2, normal: 1, low: 0.5 };
 const STATUS_RANK = { blocked: 0, in_progress: 1, not_started: 2, done: 3 } as const;
 
@@ -217,30 +223,22 @@ export function createModel(data: CcData, mode: Mode) {
       overdue: open.filter(late),
       week: open.filter((t) => within(t, 7)),
       hi: open.filter((t) => t.priority === "critical" || t.priority === "high"),
-      load: open.reduce((s, t) => s + (WEIGHT[t.priority] ?? 1) + (late(t) ? 1 : 0), 0),
+      // Load: open tasks due in the next 7 days, overdue ones included (they're due now).
+      load: open.filter((t) => {
+        const n = dayDiff(t.due);
+        return n !== null && n <= LOAD_DAYS;
+      }).length,
     };
   };
-  // Load is judged against the team, so red means "much more than everyone else", not just "busy".
-  // Heavy: at least 1.4× the team's middle load (and 8+); light: under ¾ of it (or under 4).
-  let teamMedian: number | null = null;
-  const medianLoad = () => {
-    if (teamMedian === null) {
-      const loads = people
-        .map((p) => stats(p.id).load)
-        .filter((l) => l > 0)
-        .sort((a, b) => a - b);
-      teamMedian = loads.length ? loads[Math.floor((loads.length - 1) / 2)] : 0;
-    }
-    return teamMedian;
-  };
+  // Load is a fixed number per person, the same for everyone: what's due in the next 7 days (overdue
+  // included). Heavy: HEAVY_LOAD or more; light: LIGHT_LOAD or fewer.
   const loadLabel = (l: number): [string, "none" | "light" | "mod" | "heavy"] => {
-    if (l === 0) return ["No open tasks", "none"];
-    const med = medianLoad();
-    if (l >= Math.max(8, med * 1.4)) return ["Heavy load", "heavy"];
-    if (l < Math.max(4, med * 0.75)) return ["Light load", "light"];
+    if (l === 0) return ["Nothing due this week", "none"];
+    if (l >= HEAVY_LOAD) return ["Heavy load", "heavy"];
+    if (l <= LIGHT_LOAD) return ["Light load", "light"];
     return ["Normal load", "mod"];
   };
-  const maxLoad = () => Math.max(8, ...people.map((p) => stats(p.id).load));
+  const maxLoad = () => Math.max(HEAVY_LOAD, ...people.map((p) => stats(p.id).load));
 
   // ----- Today's focus -----
   const score = (t: Task) => {
@@ -394,7 +392,6 @@ export function createModel(data: CcData, mode: Mode) {
     scheduledTasks,
     stats,
     loadLabel,
-    medianLoad,
     maxLoad,
     suggested,
     chosenFocus,

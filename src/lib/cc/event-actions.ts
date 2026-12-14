@@ -8,6 +8,7 @@ import {
   AUTO_TIERS,
   autoApproved,
   eventChange,
+  eventProjectRename,
   includedKeys,
   leaveMove,
   loadEventData,
@@ -386,6 +387,7 @@ export async function applyEventChange(
         target: ev.end || ev.start,
         updated_by: a.byLabel,
         event: { ...ch.project.event, title: ev.title, start: ev.start, end: ev.end },
+        ...newName(ch.project, ev),
       })
       .eq("id", ch.project.id),
   );
@@ -394,6 +396,12 @@ export async function applyEventChange(
     ch.project.id,
     `Calendar event moved from ${fmtDate(ch.from.start)}${ch.from.end ? `–${fmtDate(ch.from.end)}` : ""} to ${fmtDate(ev.start)}${ev.end ? `–${fmtDate(ev.end)}` : ""}: ${ch.recalc.length} task date(s) recalculated, ${ch.flagged.length} left as they were`,
   );
+}
+
+/** The project's new name when its event moved or was renamed (only automatic "title · date" names). */
+function newName(pr: Project, ev: { title: string; start: string; end?: string | null }) {
+  const name = pr.event ? eventProjectRename(pr, { ...ev, key: pr.event.key }) : null;
+  return name ? { name } : {};
 }
 
 /** Accept the calendar's new event details without changing any task dates. */
@@ -406,6 +414,7 @@ export async function acknowledgeEventChange(a: Actor, ch: EventChange) {
       .update({
         event: { ...ch.project.event, title: ev.title, start: ev.start, end: ev.end },
         updated_by: a.byLabel,
+        ...newName(ch.project, ev),
       })
       .eq("id", ch.project.id),
   );
@@ -765,6 +774,14 @@ export async function syncEventWorkflows(a: Actor): Promise<SyncReport> {
   const open = tasks.filter((t) => !t.removed);
   for (const pr of projects) {
     if (!pr.event || pr.status === "completed" || pr.status === "cancelled") continue;
+    // A name still showing an old date (the event moved before names followed it): bring it up to date.
+    const fixed = eventProjectRename(pr, pr.event);
+    if (fixed) {
+      check(
+        await db.from("cc_projects").update({ name: fixed, updated_by: a.byLabel }).eq("id", pr.id),
+      );
+      pr.name = fixed;
+    }
     const ch = eventChange(pr, open, byKey, leave);
     if (!ch) continue;
     if (ch.kind === "moved") {

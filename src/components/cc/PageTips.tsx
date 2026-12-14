@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Lightbulb } from "lucide-react";
+import { HEAVY_LOAD, LOAD_DAYS } from "@/lib/cc/compute";
 import type { AdminTab } from "./context";
 
 /* One short tip per admin page, shown until the viewer clicks "Got it". Which tips were dismissed is a
@@ -27,8 +28,7 @@ const TIPS: Record<AdminTab, string> = {
     "For work that comes back on a schedule, such as a weekly report. Set it up once and each repeat lands in the person's worklist by itself.",
   people:
     "Pick a person to see their tasks and load, or preview exactly what they see in their own worklist.",
-  workload:
-    "Check this before handing out new work. Heavy means well above the team's usual load; use Delegate to give work to someone lighter.",
+  workload: `Check this before handing out new work. Heavy means ${HEAVY_LOAD} or more tasks due in the next ${LOAD_DAYS} days (overdue included); use Delegate to give work to someone lighter.`,
   "team-list":
     "Add a new team member here first, with their work email, so they can sign in and receive tasks.",
   leave:

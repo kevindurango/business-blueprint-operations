@@ -540,6 +540,26 @@ function ruleDate(
 }
 
 /** Whether a workflow's current version is approved for automatic tasks. */
+/** A single event's project name: "Deep Dive · Wed, 20 Jan 2027" (or "… · Mon, 1 Feb – Thu, 4 Feb 2027"). */
+export const eventProjectName = (ev: { title: string; start: string; end?: string | null }) =>
+  `${ev.title} · ${fmtDate(ev.start)}${ev.end && ev.end !== ev.start ? ` – ${fmtDate(ev.end)}` : ""} ${ev.start.slice(0, 4)}`;
+
+/** Whether a project name is still the automatic "title · date year" one (not typed in by someone). */
+export const isEventProjectName = (name: string) =>
+  /^.+ · [A-Z][a-z]{2}, \d{1,2} [A-Z][a-z]{2,3}( – [A-Z][a-z]{2}, \d{1,2} [A-Z][a-z]{2,3})? \d{4}$/.test(
+    name,
+  );
+
+/** The name a single event's project should have now, or null to leave it (monthly/tour project, or named by hand). */
+export function eventProjectRename(
+  pr: { id: string; name: string },
+  ev: { key: string; title: string; start: string; end?: string | null },
+): string | null {
+  if (pr.id !== `wf-${ev.key}` || !isEventProjectName(pr.name)) return null;
+  const want = eventProjectName(ev);
+  return want === pr.name ? null : want;
+}
+
 export const autoApproved = (wf: Workflow | undefined) =>
   !!wf?.auto && wf.auto.rev === (wf.rev ?? 0);
 /** Tiers whose events may get tasks automatically (big events always wait for review). */
@@ -582,7 +602,7 @@ export function proposal(
   const now = today();
   let sessions = [ev];
   let key = ev.key;
-  let name = `${ev.title} · ${fmtDate(ev.start)}${ev.end && ev.end !== ev.start ? ` – ${fmtDate(ev.end)}` : ""} ${ev.start.slice(0, 4)}`;
+  let name = eventProjectName(ev);
   if (wf.monthly) {
     const ym = ev.start.slice(0, 7);
     sessions = calendar
