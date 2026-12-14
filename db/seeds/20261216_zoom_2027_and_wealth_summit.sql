@@ -4,7 +4,7 @@
 --
 -- ZOOM: Jerson (Development & Automation Specialist) sets up every Zoom meeting once a year; each workflow then
 -- only double-checks it before the event. Wayne keeps his on-the-day testing and running steps.
---   1. One-off task for Jerson: set up all 2027 Zoom meetings, due Tue 22 Dec 2026.
+--   1. One-off task for Jerson: set up all 2027 Zoom meetings, due Mon 21 Dec 2026 (last day before the closure).
 --   2. Yearly repeating task (Development & Automation Specialist), due 1 December, for the next year.
 --   3. The old "A-Team Zoom rooms for the year" repeating task (Wayne) is stopped; its open task is removed.
 --   4. Double-check step "Double-check the Zoom set-up: correct date, time (Sydney), link, registration, recording"
@@ -95,21 +95,21 @@ BEGIN
    {"id": "WBS03", "t": "Summit theme and brand kit", "c": "GFX", "when": {"k": "before", "d": 60}, "owner": "Graphic Designer"},
    {"id": "WBS04", "t": "Registration form in Ontraport", "when": {"k": "before", "d": 60}, "owner": "Development & Automation Specialist"},
    {"id": "WBS05", "t": "Set up the event in Zoom: one session per summit day, registration linked", "when": {"k": "before", "d": 60}, "owner": "Development & Automation Specialist"},
-   {"id": "WBS06", "t": "Create and share the links: attendee join, host, speaker, breakout rooms", "when": {"k": "before", "d": 60}, "after": ["WBS05"], "owner": "Development & Automation Specialist"}
+   {"id": "WBS06", "t": "Create and share the one Zoom link for everyone (attendees, host and speakers), with breakout rooms", "when": {"k": "before", "d": 60}, "after": ["WBS05"], "owner": "Development & Automation Specialist"}
   ]},
   {"name": "45 days out: build the promotion", "steps": [
    {"id": "WBS07", "t": "Speaker bios and session descriptions for the website", "when": {"k": "before", "d": 45}, "owner": "Management Assistant"},
    {"id": "WBS08", "t": "Landing page with the day-by-day agenda", "when": {"k": "before", "d": 45}, "owner": "Web & Infrastructure Developer"},
-   {"id": "WBSEM", "t": "Emails: Wealth Building Summit emails", "c": "EML", "when": {"k": "before", "d": 45}, "owner": "CRM & Automations Champion", "desc": "Main task for the summit's emails. Albert makes the banners, Lyn writes the copy, then Kevin schedules them in Ontraport with the Zoom links. It is done by itself once all its steps are done."},
+   {"id": "WBSEM", "t": "Emails: Wealth Building Summit emails", "c": "EML", "when": {"k": "before", "d": 45}, "owner": "CRM & Automations Champion", "desc": "Main task for the summit's emails. Albert makes the banners, Lyn writes the copy, then Kevin schedules them in Ontraport with the Zoom link. It is done by itself once all its steps are done."},
    {"id": "WBS09", "t": "Main banner, email banners, holding slides", "c": "GFX", "when": {"k": "before", "d": 45}, "owner": "Graphic Designer", "parent": "WBSEM"},
    {"id": "WBS10", "t": "All email copy: promo (30, 14, 7 and 3 days out), confirmation, reminders", "c": "EML", "when": {"k": "before", "d": 45}, "owner": "Member Communications Officer", "parent": "WBSEM"},
-   {"id": "WBS11", "t": "Schedule all emails in Ontraport with the Zoom links, test, then report", "c": "EML", "when": {"k": "before", "d": 45}, "after": ["WBS10"], "owner": "CRM & Automations Champion", "parent": "WBSEM"}
+   {"id": "WBS11", "t": "Schedule all emails in Ontraport with the Zoom link, test, then report", "c": "EML", "when": {"k": "before", "d": 45}, "after": ["WBS10"], "owner": "CRM & Automations Champion", "parent": "WBSEM"}
   ]},
   {"name": "30 to 3 days out: sell and prepare", "steps": [
    {"id": "WBS12", "t": "Social posts weekly, plus a speaker reveal", "when": {"k": "before", "d": 30}, "owner": "Multimedia Coordinator & Photographer", "desc": "With the Video Editor (Jeff)."},
    {"id": "WBS13", "t": "Confirmation calls and unregistered member chase-up", "when": {"k": "before", "d": 14}, "owner": "Member Concierge"},
    {"id": "WBS14", "t": "Collect speaker slides and handouts", "when": {"k": "before", "d": 21}, "owner": "Management Assistant"},
-   {"id": "WBS15", "t": "Zoom test: host and speaker links, breakout rooms, recording", "when": {"k": "before", "d": 7}, "owner": "Outbound Connections & Support Officer"}
+   {"id": "WBS15", "t": "Zoom test: the Zoom link, breakout rooms, recording", "when": {"k": "before", "d": 7}, "owner": "Outbound Connections & Support Officer"}
   ]},
   {"name": "Each summit day: run the sessions", "steps": [
    {"id": "WBS16", "t": "Speaker check-in: send their Zoom link, confirm handouts", "when": {"k": "before", "d": 1}, "owner": "Management Assistant", "desc": "The day before each summit day."},
@@ -201,7 +201,7 @@ BEGIN
   VALUES ('zoom-setup-2027',
           'Set up all 2027 Zoom meetings: Workshop Wednesday, Dale Direct, Fun with AI Friday, Deep Dive, A-Team, Conference (in-person)',
           'Use the 2027 dates in the calendar. For each event, set the correct date, start and end time (Sydney time), registration and recording, and create one Zoom link for everyone. Put the link where the workflows and emails can find it. Reference times (Sydney): Deep Dive 9:00 AM–12:00 PM; Workshop Wednesday 10:00–11:30 AM; Fun with AI Friday 10:00–11:30 AM (to be confirmed).',
-          jerson, '2026-12-22', '2026-12-22', 'high', 'admin', 'Development & Automation Specialist', '', 'Command Centre')
+          jerson, '2026-12-21', '2026-12-21', 'high', 'admin', 'Development & Automation Specialist', '', 'Command Centre')
   ON CONFLICT (id) DO NOTHING;
 
   RAISE NOTICE 'Workflows changed: %', CASE WHEN cardinality(changed) = 0 THEN 'none (already done)' ELSE array_to_string(changed, ', ') END;
