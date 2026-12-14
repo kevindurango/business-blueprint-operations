@@ -182,8 +182,6 @@ const CATEGORY_TYPE: Record<string, string> = {
   wealth: "wbs",
   roundtable: "rtd",
   onlineroundtable: "ortd",
-  masterclass: "masterclass",
-  blueprint: "masterclass",
   workweek: "workweek",
   charity: "bike",
   adventureclub: "adventure",
@@ -281,9 +279,13 @@ async function loadCalendarEvents(): Promise<CalEvent[]> {
       description: r.description ?? "",
       speaker: r.speaker ?? "",
     }));
-  return [...fromCode, ...fromDb].sort(
-    (a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title),
-  );
+  // Masterclass and Business Blueprint days are part of the in-person Conference (the Masterclass Day is for
+  // Platinum members only), not events of their own: only the multi-day Conference counts.
+  const partOfConference = (e: CalEvent) =>
+    (e.category === "masterclass" || e.category === "blueprint") && (!e.end || e.end === e.start);
+  return [...fromCode, ...fromDb]
+    .filter((e) => !partOfConference(e))
+    .sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
 }
 
 export interface Role {
