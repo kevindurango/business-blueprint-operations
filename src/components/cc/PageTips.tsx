@@ -14,9 +14,13 @@ const TIPS: Record<AdminTab, string> = {
   future:
     "Nothing to do here most days. These tasks already exist and join people's worklists on their start date. Check it when planning ahead.",
   projects:
-    "Open a project to see its tasks by milestone, or switch to Board or Timeline to see progress at a glance. Event projects are made when you approve an event on Home.",
+    "Open a project to see its tasks by milestone, or switch to Board or Timeline to see progress at a glance. Event projects are made from the calendar: automatically for small and medium events, or when you approve a big one in Events.",
   events:
-    "New events are approved from Home. Come here to look ahead at the calendar's events, or open Workflows to change the steps an event type follows.",
+    "Events come straight from the calendar. Small and medium events with a finished workflow create their tasks by themselves; if an event moves or is cancelled, its tasks follow. Only big events wait for you, under To approve.",
+  approve:
+    "The one place to approve events. Only big events land here; each one's steps are already assigned by role.",
+  "setup-workflows":
+    "How each event type is handled: its tier, its workflow (or no workflow needed), and the steps that workflow creates. You come here when something changes, not every week.",
   meetings:
     "After a team meeting, upload the transcript. Check the suggested tasks, fix who and when, then create them.",
   recurring:

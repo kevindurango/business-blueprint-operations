@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { CalendarCheck2, CalendarSync, CircleAlert, MessagesSquare, Scale } from "lucide-react";
+import { CalendarCheck2, CalendarOff, CalendarSync, CircleAlert, Scale } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useMeetings } from "@/lib/cc/meetings";
+import { today } from "@/lib/cc/dates";
+import { useLeaveAdmin } from "@/lib/leave";
 import { useCc } from "./context";
 import { useEventChanges } from "./EventChanges";
 import { useEventsWaiting } from "./EventsWaiting";
@@ -12,8 +13,13 @@ export function StartHere({ attention }: { attention: number }) {
   const { m, actor, go } = useCc();
   const waiting = useEventsWaiting();
   const changes = useEventChanges();
-  const meetings = useMeetings(actor.isAdmin);
-  const toReview = (meetings.data?.meetings ?? []).filter((x) => x.status === "ready").length;
+  // This leave year (1 July – 30 June), as the Leave page and the Team count use.
+  const t = today();
+  const leave = useLeaveAdmin(
+    `${+t.slice(5, 7) >= 7 ? +t.slice(0, 4) : +t.slice(0, 4) - 1}-07-01`,
+    actor.isAdmin,
+  );
+  const leaveWaiting = (leave.data?.requests ?? []).filter((r) => r.status === "pending").length;
   const heavy = m.people.filter((p) => m.loadLabel(m.stats(p.id).load)[1] === "heavy");
   const scrollTo = (id: string) =>
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -39,33 +45,33 @@ export function StartHere({ attention }: { attention: number }) {
     {
       icon: CalendarCheck2,
       n: waiting ? waiting.length : null,
-      label: "new events to approve",
-      none: "No new events to approve",
-      act: "Review",
-      onClick: () => scrollTo("cc-events-waiting"),
+      label: waiting?.length === 1 ? "big event to approve" : "big events to approve",
+      none: "No big events to approve",
+      act: "Open Events",
+      onClick: () => go({ tab: "approve" }),
     },
     {
       icon: CalendarSync,
       n: changes ? changes.length : null,
       label: "event changes to check",
       none: "No calendar changes to check",
-      act: "Review",
-      onClick: () => scrollTo("cc-event-changes"),
+      act: "Open Events",
+      onClick: () => go({ tab: "approve" }),
     },
     {
-      icon: MessagesSquare,
-      n: meetings.data ? toReview : null,
-      label: "meetings with tasks to review",
-      none: "No meeting tasks to review",
-      act: "Open Meetings",
-      onClick: () => go({ tab: "meetings" }),
+      icon: CalendarOff,
+      n: leave.data ? leaveWaiting : null,
+      label: leaveWaiting === 1 ? "leave request waiting" : "leave requests waiting",
+      none: "No leave requests waiting",
+      act: "Open Team",
+      onClick: () => go({ tab: "leave" }),
     },
     {
       icon: Scale,
       n: heavy.length,
       label: heavy.length === 1 ? "person with a heavy load" : "people with a heavy load",
       none: "Nobody has a heavy load",
-      act: "Open Workload",
+      act: "Open Team",
       onClick: () => go({ tab: "workload" }),
     },
   ];
@@ -90,8 +96,8 @@ export function StartHere({ attention }: { attention: number }) {
         ))}
       </ul>
       <p className="mt-3 text-xs text-muted-foreground">
-        New to the Command Centre? Pages are grouped into Today, Plan and Team, and each page has a
-        short tip at the top.{" "}
+        New to the Command Centre? Where you work: Home, Projects, Events and Team; where you
+        configure: Setup. Each page has a short tip at the top.{" "}
         <button
           type="button"
           onClick={resetTips}

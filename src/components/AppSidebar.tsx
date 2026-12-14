@@ -24,6 +24,8 @@ import {
   Workflow,
   ListChecks,
   type LucideIcon,
+  CalendarCheck2,
+  CalendarDays,
 } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toast } from "sonner";
@@ -77,40 +79,62 @@ export type CcTab =
   | "future"
   | "workload"
   | "events"
+  | "approve"
+  | "setup-workflows"
   | "team-list"
   | "roles"
   | "recurring"
   | "meetings"
   | "leave";
-/** The admin pages in three groups, used by the sidebar and the Command Centre's tab row. */
-export const CC_ADMIN_GROUPS: { label: string; items: [CcTab, string, LucideIcon][] }[] = [
+/** The admin pages in five sections: where you work (Home, Projects, Events, Team) and where you configure
+ *  (Setup). Each section's pages show as its sub-tabs; the sidebar lists them under the section. Meetings is
+ *  hidden until someone needs it. */
+export const CC_SECTIONS: {
+  id: "home" | "projects" | "events" | "team" | "setup";
+  label: string;
+  items: [CcTab, string, LucideIcon][];
+}[] = [
   {
-    label: "Today",
+    id: "home",
+    label: "Home",
     items: [
-      ["overview", "Home", LayoutDashboard],
-      ["future", "Future work", CalendarClock],
+      ["overview", "Today", LayoutDashboard],
+      ["future", "Coming up", CalendarClock],
+    ],
+  },
+  { id: "projects", label: "Projects", items: [["projects", "Projects", FolderKanban]] },
+  {
+    id: "events",
+    label: "Events",
+    items: [
+      ["events", "Upcoming", CalendarDays],
+      ["approve", "To approve", CalendarCheck2],
     ],
   },
   {
-    label: "Plan",
-    items: [
-      ["projects", "Projects", FolderKanban],
-      ["events", "Events & workflows", Workflow],
-      ["meetings", "Meetings", MessagesSquare],
-      ["recurring", "Repeating tasks", Repeat],
-    ],
-  },
-  {
+    id: "team",
     label: "Team",
     items: [
-      ["people", "People", Users],
-      ["workload", "Workload & delegate", Scale],
-      ["leave", "Leave", CalendarOff],
-      ["team-list", "Team list", ListChecks],
+      ["workload", "Workload", Scale],
+      ["people", "Worklists", Users],
+      ["leave", "Who's away", CalendarOff],
+    ],
+  },
+  {
+    id: "setup",
+    label: "Setup",
+    items: [
+      ["setup-workflows", "Workflows & event types", Workflow],
+      ["recurring", "Repeating tasks", Repeat],
       ["roles", "Roles", BadgeCheck],
+      ["team-list", "Team list", ListChecks],
     ],
   },
 ];
+/** The section a page belongs to (hidden pages, like Meetings, belong to none). */
+export const sectionOf = (tab: CcTab) => CC_SECTIONS.find((s) => s.items.some(([t]) => t === tab));
+/** The sidebar's groups: one per section. */
+export const CC_ADMIN_GROUPS = CC_SECTIONS.map((s) => ({ label: s.label, items: s.items }));
 
 export interface CcPatch {
   mode?: "admin" | "team";

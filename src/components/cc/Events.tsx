@@ -1,4 +1,6 @@
 import { avoidClosure } from "@/lib/cc/schedule";
+import { EventChanges } from "./EventChanges";
+import { EventsWaiting, EventsWaitingEmpty } from "./EventsWaiting";
 import { useMemo, useState } from "react";
 import { firstName } from "@/lib/cc/compute";
 import { useQueryClient } from "@tanstack/react-query";
@@ -41,11 +43,13 @@ import { PageHero } from "./Hero";
 import { WorkflowsPage } from "./WorkflowEditor";
 import { useCc, useRun } from "./context";
 
-type Sub = "calendar" | "types" | "workflows";
+type Sub = "types" | "workflows";
 
-export function EventsView() {
+/** Events: Upcoming (the calendar's events and where each stands) or To approve (big events waiting for you).
+ *  Setup: workflows & event types. */
+export function EventsView({ part = "upcoming" }: { part?: "upcoming" | "approve" | "setup" }) {
   const q = useEventData(true);
-  const [sub, setSub] = useState<Sub>("calendar");
+  const [sub, setSub] = useState<Sub>("types");
   if (q.isLoading) return <LoadingPage label="Loading the calendar and workflow reference" />;
   if (q.isError) return <Empty>Couldn't load events ({(q.error as Error).message}).</Empty>;
   const data = q.data!;
@@ -56,40 +60,74 @@ export function EventsView() {
         and event types).
       </Empty>
     );
-  const subs: [Sub, string][] = [
-    ["calendar", "Calendar events"],
-    ["types", "Event types & tiers"],
-    ["workflows", "Workflows"],
-  ];
+  if (part === "approve")
+    return (
+      <div>
+        <PageHero
+          title="To approve"
+          sub={
+            <span className="block max-w-3xl">
+              Only big events land here now. This is the one place to approve events. Small and
+              medium events with a finished workflow create their tasks by themselves.
+            </span>
+          }
+        />
+        <EventsWaiting all />
+        <EventChanges />
+        <EventsWaitingEmpty />
+      </div>
+    );
+  if (part === "setup") {
+    const subs: [Sub, string][] = [
+      ["types", "Event types & tiers"],
+      ["workflows", "Workflows"],
+    ];
+    return (
+      <div>
+        <PageHero
+          title="Workflows & event types"
+          sub={
+            <span className="block max-w-3xl">
+              Each event type's tier and workflow (or no workflow needed), and the steps each
+              workflow creates. You come here when something changes, not every week.
+            </span>
+          }
+        />
+        <div className="mt-4 flex flex-wrap gap-1">
+          {subs.map(([id, label]) => (
+            <Button
+              key={id}
+              size="sm"
+              variant={sub === id ? "default" : "outline"}
+              className="rounded-full"
+              onClick={() => setSub(id)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+        <div className="mt-6">
+          {sub === "types" && <TypesAndTiers data={data} />}
+          {sub === "workflows" && <WorkflowsPage data={data} />}
+        </div>
+      </div>
+    );
+  }
   return (
     <div>
       <PageHero
-        title="Events & workflows"
+        title="Upcoming events"
         sub={
           <span className="block max-w-3xl">
-            Events come straight from the calendar. Event types with a workflow can be turned into a
-            project: review the generated workflow, adjust it, then approve to create the project
-            with its milestones and dated tasks.
+            Events come straight from the calendar. Small and medium events with a finished workflow
+            create their tasks as soon as they're in the calendar; if an event moves or is
+            cancelled, its tasks move or cancel with it. Only big events wait for you, under To
+            approve.
           </span>
         }
       />
-      <div className="mt-4 flex flex-wrap gap-1">
-        {subs.map(([id, label]) => (
-          <Button
-            key={id}
-            size="sm"
-            variant={sub === id ? "default" : "outline"}
-            className="rounded-full"
-            onClick={() => setSub(id)}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
       <div className="mt-6">
-        {sub === "calendar" && <CalendarEvents data={data} />}
-        {sub === "types" && <TypesAndTiers data={data} />}
-        {sub === "workflows" && <WorkflowsPage data={data} />}
+        <CalendarEvents data={data} />
       </div>
     </div>
   );

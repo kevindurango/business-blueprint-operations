@@ -23,8 +23,6 @@ import { RepeatField } from "./Recurring";
 import { saveRecurring, type Cadence } from "@/lib/cc/recurring";
 import { useCc, useRun } from "./context";
 import { TaskGroups, TaskList, TaskRow } from "./TaskRow";
-import { EventChanges } from "./EventChanges";
-import { EventsWaiting } from "./EventsWaiting";
 import { StartHere } from "./StartHere";
 
 // ---------------- Team overview ----------------
@@ -102,7 +100,7 @@ export function Overview() {
                   className="font-semibold text-white underline-offset-2 hover:underline"
                   onClick={() => go({ tab: "future" })}
                 >
-                  Future work →
+                  Coming up →
                 </button>
               </>
             )}
@@ -147,10 +145,6 @@ export function Overview() {
           ]}
         />
       </Section>
-
-      {/* 2. Decisions waiting for an admin */}
-      <EventsWaiting />
-      <EventChanges />
 
       {/* 3. Everything else */}
       {m.mainTasks.some(isOpen) && (
@@ -552,7 +546,7 @@ export function FutureWork() {
   return (
     <div>
       <PageHero
-        title="Future work"
+        title="Coming up"
         sub={
           <span className="block max-w-3xl">
             Tasks that aren't active yet. They join people's worklists on their active-from date:
@@ -648,7 +642,7 @@ export function Workload() {
   return (
     <div>
       <PageHero
-        title="Workload & delegate"
+        title="Workload"
         sub={
           <span className="block max-w-3xl">
             Task load = open tasks weighted by priority (critical 3, high 2, normal 1, low ½), plus

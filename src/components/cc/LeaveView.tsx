@@ -92,7 +92,7 @@ export function LeaveView() {
     <div>
       <PageHero
         eyebrow={`Leave year ${leaveYearLabel(yearStart)}${isCurrent ? " (this year)" : ""}`}
-        title="Leave"
+        title="Who's away"
         sub={
           <span className="block max-w-3xl">
             Each person's first {UNPAID_DAYS} working days of leave in a leave year (1 July – 30

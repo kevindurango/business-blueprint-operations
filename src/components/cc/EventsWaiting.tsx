@@ -7,6 +7,7 @@ import { firstName } from "@/lib/cc/compute";
 import { EVENTS_QUERY_KEY, eventsWaiting, roleInfo, useEventData } from "@/lib/cc/events";
 import { leaveByPerson } from "@/lib/cc/schedule";
 import { Section } from "./bits";
+import { useEventChanges } from "./EventChanges";
 import { useCc, useRun } from "./context";
 
 /** Upcoming calendar events with a workflow that haven't been approved yet (null while loading). */
@@ -24,9 +25,9 @@ export function useEventsWaiting() {
 }
 
 /** New calendar events whose workflow is ready: each step already assigned by role. One click approves. */
-export function EventsWaiting() {
+export function EventsWaiting({ all = false }: { all?: boolean }) {
   const { m, actor, go } = useCc();
-  const [showAll, setShowAll] = useState(false);
+  const [showAll, setShowAll] = useState(all);
   const run = useRun();
   const qc = useQueryClient();
   const q = useEventData(actor.isAdmin);
@@ -38,9 +39,9 @@ export function EventsWaiting() {
   return (
     <Section
       id="cc-events-waiting"
-      title="New events ready to approve"
+      title="Big events ready to approve"
       count={waiting.length}
-      description="Upcoming calendar events with a workflow. Steps are assigned by role; nothing reaches the team until you approve."
+      description="Big events from the calendar. Steps are already assigned by role; nothing reaches the team until you approve."
     >
       <ul className="divide-y divide-border overflow-hidden rounded-xl border border-[var(--bb-aqua)]/50 bg-card ">
         {shown.map((p) => {
@@ -97,5 +98,17 @@ export function EventsWaiting() {
         </Button>
       )}
     </Section>
+  );
+}
+
+/** To approve, when there's nothing to approve and no calendar change to check. */
+export function EventsWaitingEmpty() {
+  const waiting = useEventsWaiting();
+  const changes = useEventChanges();
+  if (waiting === null || changes === null || waiting.length || changes.length) return null;
+  return (
+    <p className="mt-6 rounded-2xl bg-card p-5 text-sm text-muted-foreground shadow-[0_10px_30px_rgba(0,37,76,0.08)]">
+      Nothing to approve. Big events appear here once they're in the calendar.
+    </p>
   );
 }

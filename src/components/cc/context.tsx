@@ -8,6 +8,8 @@ export type AdminTab =
   | "people"
   | "projects"
   | "events"
+  | "approve"
+  | "setup-workflows"
   | "future"
   | "workload"
   | "team-list"

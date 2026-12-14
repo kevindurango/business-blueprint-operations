@@ -25,7 +25,7 @@ export function RolesView() {
           <span className="block max-w-3xl">
             When an event's workflow is approved, each step goes to the person in its role, or to
             the backup if that person isn't on the team list. Which role does each step is set in
-            Events & workflows → Workflows.
+            Setup → Workflows & event types.
           </span>
         }
         action={

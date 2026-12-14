@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -23,14 +23,15 @@ import { LeaveView } from "./LeaveView";
 import { useLeaveAdmin } from "@/lib/leave";
 import { TeamView } from "./TeamView";
 import { PageTip } from "./PageTips";
-import { useMeetings } from "@/lib/cc/meetings";
 import {
-  CC_ADMIN_GROUPS,
+  CC_SECTIONS,
   SidebarLayout,
   SidebarToggle,
   useSidebarPref,
+  sectionOf,
   type CcPatch,
 } from "@/components/AppSidebar";
+import { eventsWaiting, roleInfo, useEventData } from "@/lib/cc/events";
 
 const NAV_KEY = "cc.nav";
 const DEFAULT_NAV: Nav = {
@@ -45,7 +46,9 @@ const DEFAULT_NAV: Nav = {
 function loadNav(): Nav {
   try {
     const raw = localStorage.getItem(NAV_KEY);
-    return raw ? { ...DEFAULT_NAV, ...(JSON.parse(raw) as Partial<Nav>) } : DEFAULT_NAV;
+    const saved = raw ? { ...DEFAULT_NAV, ...(JSON.parse(raw) as Partial<Nav>) } : DEFAULT_NAV;
+    // Pages that are now hidden (Meetings) open Home instead.
+    return sectionOf(saved.tab) ? saved : { ...saved, tab: DEFAULT_NAV.tab };
   } catch {
     return DEFAULT_NAV;
   }
@@ -80,13 +83,14 @@ export function CommandCentre() {
   }, []);
 
   const data = query.data;
-  const meetings = useMeetings(!!data?.isAdmin);
   // Leave requests waiting for approval, for the count beside "Leave" (this leave year).
   const leaveOn = (() => {
     const t = new Date();
     return `${t.getMonth() >= 6 ? t.getFullYear() : t.getFullYear() - 1}-07-01`;
   })();
   const leaveAdmin = useLeaveAdmin(leaveOn, !!data?.isAdmin);
+  // Big events waiting for approval, for the count beside Events.
+  const eventData = useEventData(!!data?.isAdmin);
   const mode = data?.isAdmin ? nav.mode : "team";
   const model = useMemo(() => (data ? createModel(data, mode) : null), [data, mode]);
 
@@ -146,48 +150,84 @@ export function CommandCentre() {
   const previewName = actor.onBehalfOf ? model.person(actor.onBehalfOf)?.name : null;
   const counts: Partial<Record<AdminTab, number>> = {
     future: model.scheduledTasks().length,
-    meetings: (meetings.data?.meetings ?? []).filter((x) => x.status === "ready").length,
+    approve:
+      eventData.data?.ref && data.isAdmin
+        ? eventsWaiting(
+            eventData.data,
+            roleInfo(
+              eventData.data,
+              model.people.map((p) => p.id),
+            ),
+          ).length
+        : 0,
     leave: (leaveAdmin.data?.requests ?? []).filter((r) => r.status === "pending").length,
   };
 
-  // The pages in three groups (Today, Plan, Team), each group headed by a small label.
+  // Five sections (Home, Projects, Events, Team, Setup); the current section's pages show as sub-tabs below.
+  const current = sectionOf(nav.tab);
+  const sectionCount = (sec: (typeof CC_SECTIONS)[number]) =>
+    sec.id === "home"
+      ? 0
+      : sec.items.reduce((n, [id]) => n + (id === "future" ? 0 : (counts[id] ?? 0)), 0);
+  const pill = (active: boolean) =>
+    cn(
+      "shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
+      active
+        ? "bg-white text-[var(--bb-navy)] shadow-sm"
+        : "text-[#bcd7ee] hover:bg-white/10 hover:text-white",
+    );
   const sectionTabs = (
-    <nav
-      className="flex gap-1 overflow-x-auto whitespace-nowrap pb-1 [scrollbar-width:none]"
-      aria-label="Command Centre sections"
-    >
-      {CC_ADMIN_GROUPS.map((g, gi) => (
-        <Fragment key={g.label}>
-          <span
-            className={cn(
-              "shrink-0 self-center pr-1 text-[10px] font-semibold uppercase tracking-wider text-[#8fb6d8]",
-              gi > 0 && "ml-1 border-l border-white/15 pl-3",
-            )}
-          >
-            {g.label}
-          </span>
-          {g.items.map(([id, label]) => (
+    <div className="space-y-2">
+      <nav
+        className="flex gap-1 overflow-x-auto whitespace-nowrap pb-1 [scrollbar-width:none]"
+        aria-label="Command Centre sections"
+      >
+        {CC_SECTIONS.map((sec) => {
+          const n = sectionCount(sec);
+          const active = current?.id === sec.id;
+          return (
+            <button
+              key={sec.id}
+              type="button"
+              onClick={() => go({ tab: sec.items[0][0] })}
+              aria-current={active ? "page" : undefined}
+              className={pill(active)}
+            >
+              {sec.label}
+              {n ? (
+                <span className="ml-1.5 rounded-full bg-[var(--bb-aqua)] px-1.5 text-xs font-bold text-[var(--bb-navy)]">
+                  {n}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </nav>
+      {current && current.items.length > 1 && (
+        <nav
+          className="flex gap-1.5 overflow-x-auto whitespace-nowrap pb-1 [scrollbar-width:none]"
+          aria-label={`${current.label} pages`}
+        >
+          {current.items.map(([id, label]) => (
             <button
               key={id}
               type="button"
               onClick={() => go({ tab: id })}
               aria-current={nav.tab === id ? "page" : undefined}
               className={cn(
-                "shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
+                "shrink-0 rounded-full border px-3 py-1 text-[13px] font-bold transition-colors",
                 nav.tab === id
-                  ? "bg-white/15 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.18)]"
-                  : "text-[#bcd7ee] hover:bg-white/10 hover:text-white",
+                  ? "border-[var(--bb-aqua)] bg-[var(--bb-aqua)] text-[var(--bb-navy)]"
+                  : "border-white/30 bg-white/5 text-[#e6f0fa] hover:bg-white/10",
               )}
             >
               {label}
-              {counts[id] ? (
-                <span className="ml-1.5 rounded-full bg-white/15 px-1.5 text-xs">{counts[id]}</span>
-              ) : null}
+              {counts[id] ? ` (${counts[id]})` : ""}
             </button>
           ))}
-        </Fragment>
-      ))}
-    </nav>
+        </nav>
+      )}
+    </div>
   );
 
   return (
@@ -247,7 +287,9 @@ export function CommandCentre() {
             {nav.tab === "overview" && <Overview />}
             {nav.tab === "people" && <PeopleView />}
             {nav.tab === "projects" && <ProjectsView />}
-            {nav.tab === "events" && <EventsView />}
+            {nav.tab === "events" && <EventsView part="upcoming" />}
+            {nav.tab === "approve" && <EventsView part="approve" />}
+            {nav.tab === "setup-workflows" && <EventsView part="setup" />}
             {nav.tab === "future" && <FutureWork />}
             {nav.tab === "workload" && <Workload />}
             {nav.tab === "team-list" && <TeamList />}
