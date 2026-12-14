@@ -422,6 +422,14 @@ export function CalendarDashboard() {
     [allByDate, calendarView, hidden],
   );
 
+  // Year view on the Team calendar: public holidays are drawn as ordinary (yellow) holiday blocks.
+  const yearByDate = useMemo<ByDate>(() => {
+    if (calendarView !== "team") return byDate;
+    const merged: ByDate = { ...byDate };
+    for (const [d, list] of Object.entries(teamHolidays)) merged[d] = [...list, ...(merged[d] ?? [])];
+    return merged;
+  }, [byDate, teamHolidays, calendarView]);
+
   const toggleCategory = (id: string) =>
     setHidden((prev) => {
       const next = new Set(prev);
@@ -915,7 +923,7 @@ export function CalendarDashboard() {
             ) : (
               <YearPlanner
                 year={cursor.getFullYear()}
-                byDate={byDate}
+                byDate={yearByDate}
                 absences={absences}
                 travelLines={travelLines}
                 closures={closures}
