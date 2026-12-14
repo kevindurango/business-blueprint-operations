@@ -2,7 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { categories, categoryOn, seriesIdOf, type CalendarEvent } from "@/lib/events";
-import { AUDIENCES, type Audience, type LeaveStatus, type TeamKind } from "@/lib/calendar-views";
+import { AUDIENCES, showInOf, type Audience, type LeaveStatus, type TeamKind } from "@/lib/calendar-views";
+
+/** The calendars saved with an event: the ones its type shows in. Only the names the database accepts are saved
+ *  (Emerging Leaders isn't one; where an event shows is worked out from its type anyway). */
+const STORED_CALENDARS = ["members", "aus", "nz"];
+const storedShowIn = (e: CalendarEvent) => showInOf(e).filter((a) => STORED_CALENDARS.includes(a));
 
 /** Event types offered in the add-event form — optionally filtered by category group. */
 export const getEventTypes = (group?: string) =>
@@ -67,7 +72,7 @@ const toEvent = (r: Row): CalendarEvent => ({
 
 const toRow = (e: CalendarEvent, userId?: string) => ({
   id: e.id,
-  show_in: e.showIn ?? [...AUDIENCES],
+  show_in: storedShowIn(e),
   series_id: seriesIdOf(e),
   title: e.title,
   date: e.date,
@@ -115,7 +120,7 @@ const toOccurrences = (event: CalendarEvent): CalendarEvent[] => {
 };
 
 const seriesUpdateRow = (event: CalendarEvent) => ({
-  show_in: event.showIn ?? [...AUDIENCES],
+  show_in: storedShowIn(event),
   title: event.title,
   time: event.time ?? "",
   location: event.location ?? "Team",
