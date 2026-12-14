@@ -22,8 +22,11 @@ describe("calendar views", () => {
     ]);
   });
   test("member events show in Members, Aus and NZ", () => {
-    for (const c of ["deepdive", "dale", "onlineroundtable", "igrow", "conference", "workweek", "holiday", "marketingmonday", "funwithai", "wealth"])
+    for (const c of ["deepdive", "dale", "onlineroundtable", "igrow", "conference", "workweek", "holiday", "funwithai", "wealth"])
       expect(views(ev(c))).toEqual(c === "holiday" ? ["master", "members", "aus", "nz", "team"] : ["master", "members", "aus", "nz"]);
+  });
+  test("Marketing Monday is on hold: on no calendar", () => {
+    expect(views(ev("marketingmonday"))).toEqual([]);
   });
   test("conference days (multi-day, changing type) show in member calendars", () => {
     expect(views(ev("masterclass", { dayCategories: ["masterclass", "blueprint", "roundtable"] }))).toEqual(["master", "members", "aus", "nz"]);

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { categories, categoryOn, seriesIdOf, type CalendarEvent } from "@/lib/events";
-import { AUDIENCES, showInOf, type Audience, type LeaveStatus, type TeamKind } from "@/lib/calendar-views";
+import { AUDIENCES, isOnHold, showInOf, type Audience, type LeaveStatus, type TeamKind } from "@/lib/calendar-views";
 
 /** The calendars saved with an event: the ones its type shows in. Only the names the database accepts are saved
  *  (Emerging Leaders isn't one; where an event shows is worked out from its type anyway). */
@@ -12,7 +12,7 @@ const storedShowIn = (e: CalendarEvent) => showInOf(e).filter((a) => STORED_CALE
 /** Event types offered in the add-event form — optionally filtered by category group. */
 export const getEventTypes = (group?: string) =>
   categories
-    .filter((c) => c.label.toLowerCase() !== "events" && !["teambirthday", "teamonleave", "teamtravel", "teamaway", "daletravel", "deantravel"].includes(c.id) && (!group || (c.group ?? "live") === group))
+    .filter((c) => c.label.toLowerCase() !== "events" && !["teambirthday", "teamonleave", "teamtravel", "teamaway", "daletravel", "deantravel"].includes(c.id) && !isOnHold(c.id) && (!group || (c.group ?? "live") === group))
     .map((c) => ({ value: c.label, category: c.id }));
 
 export type EventTypeValue = string;

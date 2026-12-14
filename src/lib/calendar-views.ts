@@ -38,6 +38,11 @@ export const VIEW_TYPES: Record<Audience, string[]> = {
 /** The Team calendar: annual leave, birthdays, office closures, main public holidays and Dale's travel. */
 const TEAM_HOLIDAY_TYPES = ["holiday", "publicholiday"];
 
+/** Event types on hold: not shown on any calendar, not offered in Add event, and no workflow. Saved events are
+ *  kept, so taking a type off this list brings them back. */
+export const ON_HOLD_TYPES = ["marketingmonday"]; // Marketing Monday (on hold, Dec 2026)
+export const isOnHold = (category: string) => ON_HOLD_TYPES.includes(category);
+
 /** Every event type an event uses (a multi-day event can change type from day to day). */
 const typesOf = (event: CalendarEvent) => [event.category, ...(event.dayCategories ?? [])];
 
@@ -93,6 +98,7 @@ export const isTeamHoliday = (event: CalendarEvent) => TEAM_HOLIDAY_TYPES.includ
 
 export function visibleIn(event: CalendarEvent, view: CalendarView): boolean {
   const kind = teamKindOf(event);
+  if (isOnHold(event.category)) return false;
   // Master: every event; team entries are drawn there as absences, travel lines and closures instead.
   if (view === "master") return !kind;
   if (view === "team") {
