@@ -76,6 +76,8 @@ import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
 import { supabase } from "@/integrations/supabase/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { useQuery } from "@tanstack/react-query";
 import { LogOut, Lock } from "lucide-react";
 
 import { toast } from "sonner";
@@ -149,6 +151,9 @@ function initialCursor() {
     ? new Date(now.getFullYear(), now.getMonth(), 1)
     : new Date(CALENDAR_YEAR, 0, 1);
 }
+
+/** The Team calendar's colour chip for email send-outs. */
+const EMAIL_SENDOUT_COLOR = "team-email";
 
 export function CalendarDashboard() {
   const [calendarView, setCalendarView] = useState<CalendarView>("master");
@@ -454,13 +459,48 @@ export function CalendarDashboard() {
     [allByDate, calendarView, hidden],
   );
 
-  // Year view on the Team calendar: public holidays are drawn as ordinary (yellow) holiday blocks.
+  // Email send-outs on the Team calendar (newsletters, members update, event promo emails), for the year shown.
+  const sendoutYear = cursor.getFullYear();
+  const sendoutsQ = useQuery({
+    queryKey: ["email-sendouts", sendoutYear],
+    enabled: calendarView === "team" && !!user,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await (supabase as unknown as SupabaseClient).rpc("email_sendouts", {
+        p_from: `${sendoutYear - 1}-12-01`,
+        p_to: `${sendoutYear + 1}-01-31`,
+      });
+      return error ? [] : ((data ?? []) as { day: string; title: string }[]);
+    },
+  });
+  const emailSendouts = useMemo<ByDate>(() => {
+    if (calendarView !== "team" || hidden.has(EMAIL_SENDOUT_COLOR)) return {};
+    const out: ByDate = {};
+    for (const r of sendoutsQ.data ?? [])
+      out[r.day] = [
+        ...(out[r.day] ?? []),
+        {
+          id: `email-${r.day}-${r.title}`,
+          title: r.title,
+          date: r.day,
+          time: "",
+          location: "",
+          category: "weeklynewsletter",
+          description: "Email send-out",
+        },
+      ];
+    return out;
+  }, [sendoutsQ.data, calendarView, hidden]);
+
+  // Year view on the Team calendar: public holidays are drawn as ordinary (yellow) holiday blocks, email send-outs
+  // as green ones.
   const yearByDate = useMemo<ByDate>(() => {
     if (calendarView !== "team") return byDate;
     const merged: ByDate = { ...byDate };
     for (const [d, list] of Object.entries(teamHolidays)) merged[d] = [...list, ...(merged[d] ?? [])];
+    for (const [d, list] of Object.entries(emailSendouts)) merged[d] = [...(merged[d] ?? []), ...list];
     return merged;
-  }, [byDate, teamHolidays, calendarView]);
+  }, [byDate, teamHolidays, emailSendouts, calendarView]);
 
   const toggleCategory = (id: string) =>
     setHidden((prev) => {
@@ -698,10 +738,22 @@ export function CalendarDashboard() {
     setView("month");
   };
 
-  const colors = useMemo(
-    () => calendarColors(allByDate, calendarView, cursor.getFullYear()),
-    [allByDate, calendarView, cursor, categoriesVersion],
-  );
+  const colors = useMemo(() => {
+    const list = calendarColors(allByDate, calendarView, cursor.getFullYear());
+    const sendouts = (sendoutsQ.data ?? []).filter((r) => r.day.startsWith(`${cursor.getFullYear()}-`));
+    // The Team calendar's email send-outs get their own chip (to show or hide them).
+    return calendarView === "team" && sendouts.length
+      ? [
+          ...list,
+          {
+            id: EMAIL_SENDOUT_COLOR,
+            label: "Email send-outs",
+            color: categoryById.weeklynewsletter?.color,
+            count: sendouts.length,
+          },
+        ]
+      : list;
+  }, [allByDate, calendarView, cursor, categoriesVersion, sendoutsQ.data]);
   const selectedViewName =
     calendarView === "master"
       ? "Master"
@@ -917,6 +969,7 @@ export function CalendarDashboard() {
                   travelLines={travelLines}
                   closures={closures}
                   holidays={teamHolidays}
+                  emails={emailSendouts}
                   onSelect={openDay}
                   onSelectEvent={(e, d) => {
                     setSelectedDay(d);

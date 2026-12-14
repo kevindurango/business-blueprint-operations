@@ -26,7 +26,7 @@ export function TeamFirstName({ event }: { event: CalendarEvent }) {
   return <span ref={ref} className="team-entry-name">{name}</span>;
 }
 
-export function TeamMonthGrid({ month, byDate, travelLines = {}, closures = {}, holidays = {}, onSelect, onSelectEvent }: {
+export function TeamMonthGrid({ month, byDate, travelLines = {}, closures = {}, holidays = {}, emails = {}, onSelect, onSelectEvent }: {
   month: Date;
   byDate: ByDate;
   /** Dale's and Dean's travel: a black line along the bottom of each day, as on the Master calendar. */
@@ -35,6 +35,8 @@ export function TeamMonthGrid({ month, byDate, travelLines = {}, closures = {}, 
   closures?: ByDate;
   /** Main public holidays: the holiday's name on the day. */
   holidays?: ByDate;
+  /** Email send-outs: a small "✉" label with what goes out that day. */
+  emails?: ByDate;
   onSelect: (date: string) => void;
   onSelectEvent: (event: CalendarEvent, date: string) => void;
 }) {
@@ -57,7 +59,8 @@ export function TeamMonthGrid({ month, byDate, travelLines = {}, closures = {}, 
               <span className={`team-day-number ${isToday(day) ? "bg-primary text-primary-foreground" : ""}`}>{format(day, "d")}</span>
               {closures[date]?.length ? <span title="Office closed" className="office-closed pointer-events-none absolute inset-x-0 bottom-0 flex h-1/2 items-end px-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide">Office closed</span> : null}
               {travel.length ? <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-foreground" /> : null}
-              {holidays[date]?.length ? <span title={holidays[date].map((h) => h.title).join(", ")} className="team-holiday pointer-events-none absolute right-1 top-1 max-w-[70%] truncate rounded px-1.5 py-0.5 text-[10px] font-semibold">{holidays[date][0].title}</span> : null}
+              {emails[date]?.length ? <span title={emails[date].map((m) => `Email: ${m.title}`).join("\n")} className={`team-email pointer-events-none absolute left-7 top-1 truncate rounded px-1.5 py-0.5 text-[10px] font-semibold ${holidays[date]?.length ? "max-w-[38%]" : "max-w-[80%]"}`}>✉ {emails[date].length > 1 ? `${emails[date].length} emails` : emails[date][0].title}</span> : null}
+                            {holidays[date]?.length ? <span title={holidays[date].map((h) => h.title).join(", ")} className={`team-holiday pointer-events-none absolute right-1 top-1 truncate rounded px-1.5 py-0.5 text-[10px] font-semibold ${emails[date]?.length ? "max-w-[45%]" : "max-w-[70%]"}`}>{holidays[date][0].title}</span> : null}
             </Button>;
           })}
         </div>

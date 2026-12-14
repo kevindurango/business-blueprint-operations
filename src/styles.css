@@ -377,3 +377,5 @@ html:not(.dark) .cc-brand {
 /* Team calendar legend: office closure (grey half day) and Dale's travel (black line along the day). */
 .team-legend-swatch.team-closed { background: linear-gradient(to bottom, transparent 50%, #6b6b6b 50%); }
 .team-legend-swatch.team-dale { background: linear-gradient(to bottom, transparent calc(100% - 2px), var(--foreground) calc(100% - 2px)); }
+/* Email send-out on the Team calendar: what goes out that day, in the newsletter green. */
+.team-email { background: #e3f5ee; color: #0b6b4a; }
