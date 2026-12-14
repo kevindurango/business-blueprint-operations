@@ -55,10 +55,17 @@ export function createModel(data: CcData, mode: Mode) {
     }
     return null;
   };
+  // Repeating tasks (e.g. annual ones, made up to a year ahead) only become work 7 days before they're due.
+  const REPEAT_LEAD = 7;
+  const repeatActiveFrom = (t: Task): { date: string; src: string } | null => {
+    if (!t.recurring_id || !t.due) return null;
+    const raw = addDays(t.due, -REPEAT_LEAD);
+    return { date: toWeekday(raw), src: `Repeating task: ${REPEAT_LEAD} days before it's due` };
+  };
   const activation = (t: Task) =>
     t.active_from
       ? { date: t.active_from, src: "Set on this task" }
-      : msActiveFrom(milestone(t.milestone_id));
+      : (repeatActiveFrom(t) ?? msActiveFrom(milestone(t.milestone_id)));
   const mustShow = (t: Task) => {
     const n = dayDiff(t.due);
     return (

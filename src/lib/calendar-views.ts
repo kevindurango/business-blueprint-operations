@@ -23,7 +23,7 @@ const MEMBER_TYPES = [
   "igrow", // iGrow in the Philippines
   "conference", // Int'l Conference
   "workweek", // Work Week @ WrkPod
-  "holiday", // Main Public Holiday
+  "holiday", "publicholiday", // Main Public Holiday (and holidays saved as "Public Holiday")
   "marketingmonday", // Marketing Monday
   "funwithai", // AI Friday
   "wealth", // Wealth Building Summit
@@ -36,7 +36,7 @@ export const VIEW_TYPES: Record<Audience, string[]> = {
   emerging: ["workshop", "emergingleaders", "elmastermind", "elhotseat", "elplanning"],
 };
 /** The Team calendar: annual leave, birthdays, office closures, main public holidays and Dale's travel. */
-const TEAM_HOLIDAY_TYPES = ["holiday"];
+const TEAM_HOLIDAY_TYPES = ["holiday", "publicholiday"];
 
 /** Every event type an event uses (a multi-day event can change type from day to day). */
 const typesOf = (event: CalendarEvent) => [event.category, ...(event.dayCategories ?? [])];
