@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAll } from "@/lib/fetch-all";
 import type {
   Activity,
   CcData,
@@ -25,15 +26,23 @@ const db = supabase as unknown as SupabaseClient;
 
 export const CC_QUERY_KEY = ["command-centre"] as const;
 
-async function rows<T>(table: string): Promise<T[]> {
-  const { data, error } = await db.from(table).select("*");
+/** Every row of a table (read in pages: the database returns at most 1,000 rows per request). `order`: a column
+ *  that gives a stable order (its id), when the table has one. */
+async function rows<T>(table: string, order: string | null = "id"): Promise<T[]> {
+  const { data, error } = await fetchAll<T>((from, to) => {
+    const q = db.from(table).select("*");
+    return (order ? q.order(order) : q).range(from, to);
+  });
   if (error) throw new Error(error.message);
-  return (data ?? []) as T[];
+  return data;
 }
 /** For tables added by a later migration: empty until it has run. */
-async function optionalRows<T>(table: string): Promise<T[]> {
-  const { data, error } = await db.from(table).select("*");
-  return error ? [] : ((data ?? []) as T[]);
+async function optionalRows<T>(table: string, order: string | null = "id"): Promise<T[]> {
+  try {
+    return await rows<T>(table, order);
+  } catch {
+    return [];
+  }
 }
 
 export interface CcLoad extends CcData {
@@ -71,12 +80,13 @@ async function loadAll(): Promise<CcLoad | null> {
     rows<Task>("cc_tasks"),
     rows<Note>("cc_notes"),
     rows<Activity>("cc_activity"),
-    rows<Focus>("cc_focus"),
-    optionalRows<TaskDep>("cc_task_deps"),
+    rows<Focus>("cc_focus", null),
+    optionalRows<TaskDep>("cc_task_deps", null),
     optionalRows<Evidence>("cc_task_evidence"),
     optionalRows<Gate>("cc_gates"),
-    optionalRows<TaskGate>("cc_task_gates"),
+    optionalRows<TaskGate>("cc_task_gates", null),
   ]);
+  const removedIds = new Set(tasks.filter((t) => t.removed).map((t) => t.id));
   return {
     isAdmin,
     myPersonId,
@@ -84,7 +94,8 @@ async function loadAll(): Promise<CcLoad | null> {
     people,
     projects,
     milestones,
-    tasks: tasks.filter((t) => !t.removed),
+    // Steps of a removed task are gone with it (they don't count on milestones, lists or workloads).
+    tasks: tasks.filter((t) => !t.removed && !(t.parent_id && removedIds.has(t.parent_id))),
     removed: tasks
       .filter((t) => t.removed)
       .sort((a, b) => (b.removed_at ?? "").localeCompare(a.removed_at ?? "")),
@@ -208,11 +219,20 @@ export async function createTask(a: Actor, fields: Partial<Task>, logText: strin
 
 export async function removeTask(a: Actor, t: Task) {
   if (!a.isAdmin) return check(await db.rpc("cc_remove_my_task", { p_task: t.id }));
+  const at = new Date().toISOString();
   await updateTask(
     a,
     t.id,
-    { removed: true, removed_at: new Date().toISOString(), removed_by: a.byLabel },
+    { removed: true, removed_at: at, removed_by: a.byLabel },
     "Removed this task",
+  );
+  // Its steps go with it (same time stamp, so restoring the task brings back exactly these).
+  check(
+    await db
+      .from("cc_tasks")
+      .update({ removed: true, removed_at: at, removed_by: a.byLabel })
+      .eq("parent_id", t.id)
+      .eq("removed", false),
   );
 }
 
@@ -223,6 +243,14 @@ export async function restoreTask(a: Actor, t: Task) {
     { removed: false, removed_at: null, removed_by: "" },
     "Restored this task",
   );
+  if (t.removed_at)
+    check(
+      await db
+        .from("cc_tasks")
+        .update({ removed: false, removed_at: null, removed_by: "" })
+        .eq("parent_id", t.id)
+        .eq("removed_at", t.removed_at),
+    );
 }
 
 export async function editTaskText(a: Actor, t: Task, title: string, description: string) {

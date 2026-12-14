@@ -4,6 +4,7 @@ import { isOnHold } from "@/lib/calendar-views";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAll } from "@/lib/fetch-all";
 import { categoryById, events as builtInEvents, groupOf } from "@/lib/events";
 import { addDays, fmtDate, toWeekday, today } from "./dates";
 import {
@@ -62,6 +63,9 @@ export interface Workflow {
   type: string;
   /** Bumped on every save in the workflow editor (used to spot someone else's change). */
   rev?: number;
+  /** Approved for automatic tasks (small and medium events): counts while auto.rev equals rev, so saving a change
+   *  to the workflow means approving it again. */
+  auto?: { rev: number; at: string; by: string };
   monthly?: boolean;
   /** "tour": events of this type a few days apart form one project (e.g. a multi-city sales tour). */
   group?: "tour";
@@ -105,7 +109,13 @@ export interface EventSettings {
   /** Admin overrides: tier per event type, and event type per calendar event. */
   tiers: Record<string, string>;
   eventTypes: Record<string, string>;
+  /** Event types marked "No workflow needed": never reviewed, no tasks. */
+  noWorkflow?: string[];
 }
+
+/** Whether an event type is marked "No workflow needed". */
+export const noWorkflowNeeded = (settings: EventSettings, typeId: string | null | undefined) =>
+  !!typeId && (settings.noWorkflow ?? []).includes(typeId);
 export interface Draft {
   key: string;
   status: "draft" | "approved";
@@ -144,6 +154,10 @@ export interface CalEvent {
   dayCategories: string[] | null;
   location: string;
   source: "Calendar";
+  /** Session details from the calendar (shown at the top of the event's project). */
+  time?: string;
+  description?: string;
+  speaker?: string;
 }
 
 /** Calendar category → event type in the Command Centre's reference. */
@@ -208,16 +222,25 @@ interface CustomRow {
   day_categories: string[] | null;
   location: string | null;
   team_kind: string | null;
+  time: string | null;
+  description: string | null;
+  speaker: string | null;
 }
 
 /** Live programme events from the calendar (built-in and added in the app), without removed events,
  *  leave, travel, birthdays or public holidays. */
 async function loadCalendarEvents(): Promise<CalEvent[]> {
   const [custom, removed] = await Promise.all([
-    db
-      .from("custom_events")
-      .select("id,title,date,end_date,category,day_categories,location,team_kind")
-      .is("team_kind", null),
+    fetchAll((from, to) =>
+      db
+        .from("custom_events")
+        .select(
+          "id,title,date,end_date,category,day_categories,location,team_kind,time,description,speaker",
+        )
+        .is("team_kind", null)
+        .order("id")
+        .range(from, to),
+    ),
     db.rpc("get_removed_event_keys"),
   ]);
   if (custom.error) throw new Error(custom.error.message);
@@ -237,6 +260,9 @@ async function loadCalendarEvents(): Promise<CalEvent[]> {
       dayCategories: e.dayCategories ?? null,
       location: e.location ?? "",
       source: "Calendar",
+      time: e.time,
+      description: e.description,
+      speaker: e.speaker,
     }));
   const fromDb: CalEvent[] = ((custom.data ?? []) as CustomRow[])
     .filter((r) => !gone.has(r.id) && isWork(r.category))
@@ -249,6 +275,9 @@ async function loadCalendarEvents(): Promise<CalEvent[]> {
       dayCategories: r.day_categories,
       location: r.location ?? "",
       source: "Calendar",
+      time: r.time ?? "",
+      description: r.description ?? "",
+      speaker: r.speaker ?? "",
     }));
   return [...fromCode, ...fromDb].sort(
     (a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title),
@@ -292,7 +321,7 @@ export function roleHolder(info: RoleInfo | undefined, role: Role | null): strin
   return null;
 }
 
-async function loadEventData() {
+export async function loadEventData() {
   const [calendar, ref, types, drafts, roles, stepRoles, leave, closed] = await Promise.all([
     loadCalendarEvents(),
     db.from("cc_settings").select("value").eq("key", "eventref").maybeSingle(),
@@ -313,7 +342,11 @@ async function loadEventData() {
   return {
     calendar,
     ref: (ref.data?.value as EventRef | undefined) ?? null,
-    settings: { tiers: t.tiers ?? {}, eventTypes: t.eventTypes ?? {} } as EventSettings,
+    settings: {
+      tiers: t.tiers ?? {},
+      eventTypes: t.eventTypes ?? {},
+      noWorkflow: t.noWorkflow ?? [],
+    } as EventSettings,
     drafts: (drafts.data ?? []) as Draft[],
     // Empty until the roles migration has run.
     roles: (roles.data ?? []) as Role[],
@@ -331,6 +364,11 @@ export function roleInfo(
   return { roles: data.roles, stepRoles: data.stepRoles, activePeople: new Set(activePeople) };
 }
 
+/** Event workflows (and their approval) start with 2027 events. Earlier events need no workflow; tasks added by
+ *  hand for them work as normal. */
+export const WORKFLOWS_FROM = "2027-01-01";
+export const needsWorkflowDate = (e: { start: string }) => e.start >= WORKFLOWS_FROM;
+
 /** Upcoming calendar events with a workflow that have no project yet (soonest first). */
 export function eventsWaiting(data: EventData, roles: RoleInfo, horizonDays = 180): Proposal[] {
   if (!data.ref) return [];
@@ -339,9 +377,13 @@ export function eventsWaiting(data: EventData, roles: RoleInfo, horizonDays = 18
   const seen = new Set(data.drafts.filter((d) => d.status === "approved").map((d) => d.key));
   const out: Proposal[] = [];
   for (const e of data.calendar) {
-    if (e.start < now || e.start > until) continue;
+    if (e.start < now || e.start > until || !needsWorkflowDate(e)) continue;
     const p = proposal(data.ref, data.settings, data.calendar, e, roles);
     if (!p || seen.has(p.key)) continue;
+    // Small and medium events whose workflow is approved for automatic tasks don't wait for review.
+    const typeId = typeOfEvent(e, data.settings);
+    const tier = typeId ? tierOf(data.ref, data.settings, typeId) : null;
+    if (autoApproved(p.wf) && tier && AUTO_TIERS.includes(tier)) continue;
     seen.add(p.key);
     out.push(p);
   }
@@ -490,6 +532,12 @@ function ruleDate(
   }
 }
 
+/** Whether a workflow's current version is approved for automatic tasks. */
+export const autoApproved = (wf: Workflow | undefined) =>
+  !!wf?.auto && wf.auto.rev === (wf.rev ?? 0);
+/** Tiers whose events may get tasks automatically (big events always wait for review). */
+export const AUTO_TIERS = ["small", "medium"];
+
 export const tierOf = (ref: EventRef, settings: EventSettings, typeId: string) => {
   if (settings.tiers[typeId] !== undefined) return settings.tiers[typeId] || null;
   return ref.ETYPES.find((e) => e.id === typeId)?.tier ?? null;
@@ -513,7 +561,7 @@ export function proposal(
   const etype = ref.ETYPES.find((e) => e.id === typeId);
   const wfId = etype?.wf;
   const wf = wfId ? ref.WF[wfId] : undefined;
-  if (!wf || !wfId || !typeId) return null;
+  if (!wf || !wfId || !typeId || noWorkflowNeeded(settings, typeId)) return null;
   const now = today();
   let sessions = [ev];
   let key = ev.key;

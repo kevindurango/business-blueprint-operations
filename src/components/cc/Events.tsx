@@ -11,6 +11,8 @@ import {
   EVENTS_QUERY_KEY,
   isEventDay,
   includedKeys,
+  noWorkflowNeeded,
+  needsWorkflowDate,
   leaveMove,
   proposal,
   roleInfo,
@@ -118,7 +120,10 @@ function CalendarEvents({ data }: { data: EventData }) {
     data,
     m.people.map((p) => p.id),
   );
-  const inRange = data.calendar.filter((e) => showPast || (e.end ?? e.start) >= addDays(m.now, -7));
+  // Only 2027 events onwards get workflows (and approvals).
+  const inRange = data.calendar.filter(
+    (e) => needsWorkflowDate(e) && (showPast || (e.end ?? e.start) >= addDays(m.now, -7)),
+  );
   const statuses = new Map(inRange.map((e) => [e.key, rowStatus(e, data, roles, draftByKey)]));
   const counts = { all: inRange.length } as Record<RowKind | "all", number>;
   for (const k of Object.keys(ROW_KIND_LABEL) as RowKind[])
@@ -176,6 +181,10 @@ function CalendarEvents({ data }: { data: EventData }) {
           Show past events
         </label>
       </div>
+      <p className="mb-2 text-xs text-muted-foreground">
+        Workflows start with 2027 events. Events before then need no approval; tasks added by hand
+        for them work as normal.
+      </p>
       {!rows.length ? (
         <Empty>
           {filter === "all"
@@ -240,12 +249,13 @@ function CalendarEvents({ data }: { data: EventData }) {
   );
 }
 
-type RowKind = "review" | "todo" | "approved" | "noworkflow";
+type RowKind = "review" | "todo" | "approved" | "noworkflow" | "notneeded";
 const ROW_KIND_LABEL: Record<RowKind, string> = {
   review: "Type needs review",
   todo: "Not created yet",
   approved: "Approved",
   noworkflow: "No workflow yet",
+  notneeded: "No workflow needed",
 };
 type RowStatus = {
   kind: RowKind;
@@ -270,15 +280,17 @@ function rowStatus(
   const tier = tierId ? ref.TIERS[tierId] : null;
   const p = etype?.wf ? proposal(ref, data.settings, data.calendar, e, roles) : null;
   const draft = p ? draftByKey.get(p.key) : undefined;
-  const kind: RowKind = !etype
-    ? "review"
-    : !etype.wf
-      ? tier
-        ? "noworkflow"
-        : "review"
-      : draft?.status === "approved"
-        ? "approved"
-        : "todo";
+  const kind: RowKind = noWorkflowNeeded(data.settings, typeId)
+    ? "notneeded"
+    : !etype
+      ? "review"
+      : !etype.wf
+        ? tier
+          ? "noworkflow"
+          : "review"
+        : draft?.status === "approved"
+          ? "approved"
+          : "todo";
   return {
     kind,
     label: kind === "approved" ? "Approved · project created" : ROW_KIND_LABEL[kind],
@@ -818,11 +830,32 @@ function TypesAndTiers({ data }: { data: EventData }) {
                     )}
                   </td>
                   <td className="px-3 py-2">
-                    {e.wf ? (
+                    {noWorkflowNeeded(data.settings, e.id) ? (
+                      <span className="text-muted-foreground">Not needed</span>
+                    ) : e.wf ? (
                       ref.WF[e.wf]?.label
                     ) : (
                       <span className="text-muted-foreground">None yet</span>
                     )}
+                    <label className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        aria-label={`No workflow needed for ${e.label}`}
+                        checked={noWorkflowNeeded(data.settings, e.id)}
+                        onChange={(x) => {
+                          const set = new Set(data.settings.noWorkflow ?? []);
+                          if (x.target.checked) set.add(e.id);
+                          else set.delete(e.id);
+                          void run(
+                            () => ev.saveEventSettings({ ...data.settings, noWorkflow: [...set] }),
+                            x.target.checked
+                              ? `${e.label}: no workflow needed`
+                              : `${e.label}: workflow needed again`,
+                          );
+                        }}
+                      />
+                      No workflow needed
+                    </label>
                   </td>
                   <td className="px-3 py-2 text-xs text-muted-foreground">{e.info}</td>
                 </tr>

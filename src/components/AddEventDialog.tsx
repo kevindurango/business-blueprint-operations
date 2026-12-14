@@ -104,6 +104,7 @@ const withRule = <T extends typeof empty>(f: T, type: string): T => {
     showIn: [...rule.showIn],
     audience: rule.audience,
     location: rule.location,
+    ...(rule.speaker ? { speaker: rule.speaker } : {}),
   };
 };
 
@@ -224,7 +225,7 @@ export function AddEventDialog({
     [event, form.startDate, form.repeat, form.repeatUntil],
   );
   const needsSpeaker =
-    form.group === "live" && /deep dive|workshop|masterclass|dale direct/i.test(form.type);
+    form.group === "live" && /deep dive|workshop|masterclass|dale direct|ai friday/i.test(form.type);
   
 
   const togglePlatform = (p: string) =>

@@ -26,9 +26,9 @@ why AS (
   FROM fridays f
 ),
 added AS (
-  INSERT INTO public.custom_events (id, series_id, title, date, time, location, category, description, show_in, short)
+  INSERT INTO public.custom_events (id, series_id, title, date, time, location, category, description, show_in, short, speaker)
   SELECT 'aifriday-' || to_char(w.d, 'YYYY-MM-DD'), 'aifriday-2027', 'AI Friday', w.d, '10:00 – 11:30 (Sydney time)',
-         'Online', 'funwithai', 'Weekly AI Friday session.', ARRAY['members', 'aus', 'nz'], 'AI FRIDAY'
+         'Online', 'funwithai', 'Weekly AI Friday session.', ARRAY['members', 'aus', 'nz'], 'AI FRIDAY', 'Andrew Wadsworth'
   FROM why w
   WHERE w.event_week IS NULL AND w.office_closed IS NULL AND w.holiday IS NULL AND NOT w.already
   ON CONFLICT (id) DO NOTHING

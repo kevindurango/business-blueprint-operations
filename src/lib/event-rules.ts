@@ -19,6 +19,8 @@ export interface EventRule {
   showIn: Audience[];
   audience: EventAudience;
   location: string;
+  /** A fixed speaker / presenter (filled in, still editable). */
+  speaker?: string;
 }
 
 const ALL_CALENDARS = [...AUDIENCES];
@@ -60,6 +62,7 @@ export const EVENT_RULES: Record<string, EventRule> = {
     showIn: ALL_CALENDARS,
     audience: "all",
     location: "Online",
+    speaker: "Andrew Wadsworth",
   },
   dale: {
     start: "14:00",

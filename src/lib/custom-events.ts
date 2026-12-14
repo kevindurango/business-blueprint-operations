@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAll } from "@/lib/fetch-all";
 import { categories, categoryOn, seriesIdOf, type CalendarEvent } from "@/lib/events";
 import { AUDIENCES, isOnHold, showInOf, type Audience, type LeaveStatus, type TeamKind } from "@/lib/calendar-views";
 
@@ -139,9 +140,14 @@ const EVENT_COLUMNS =
 /** Read events, including the audience column when the database has it (it's added by a later migration,
  *  so an older database still loads without it). */
 async function loadEventRows() {
-  const withAudience = await supabase.from("custom_events").select(`${EVENT_COLUMNS},audience`);
+  // In pages: the database returns at most 1,000 rows per request.
+  const withAudience = await fetchAll((from, to) =>
+    supabase.from("custom_events").select(`${EVENT_COLUMNS},audience`).order("id").range(from, to),
+  );
   if (!withAudience.error) return withAudience;
-  return supabase.from("custom_events").select(EVENT_COLUMNS);
+  return fetchAll((from, to) =>
+    supabase.from("custom_events").select(EVENT_COLUMNS).order("id").range(from, to),
+  );
 }
 
 /**

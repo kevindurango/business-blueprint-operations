@@ -1,12 +1,23 @@
 // Approving reviewed workflows into projects, and applying calendar event changes.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAll } from "@/lib/fetch-all";
 import type { Actor } from "./data";
-import { fmtDate, today } from "./dates";
+import { addDays, fmtDate, toWeekday, today } from "./dates";
 import {
+  AUTO_TIERS,
+  autoApproved,
+  eventChange,
   includedKeys,
   leaveMove,
+  loadEventData,
+  needsWorkflowDate,
+  proposal,
+  roleInfo,
   srcLabel,
+  tierOf,
+  typeOfEvent,
+  WORKFLOWS_FROM,
   type CalEvent,
   type EventChange,
   type EventRef,
@@ -14,8 +25,8 @@ import {
   type Proposal,
   type Workflow,
 } from "./events";
-import { leaveText, type LeaveByPerson } from "./schedule";
-import type { Task } from "./types";
+import { leaveByPerson, leaveText, type LeaveByPerson } from "./schedule";
+import type { Person, Project, Task } from "./types";
 
 const db = supabase as unknown as SupabaseClient;
 
@@ -53,6 +64,10 @@ export async function approveEvent(
   leadId: string | null,
   leave?: LeaveByPerson,
   nameOf: (personId: string) => string = () => "The assignee",
+  /** Automatic tasks: each task becomes active this many days before it's due (instead of by stage). */
+  taskLeadDays?: number,
+  /** Only create these tasks (by key), e.g. a session added to an approved month. */
+  only?: Set<string>,
 ) {
   const now = new Date().toISOString();
   const projectId = `wf-${p.key}`;
@@ -92,10 +107,11 @@ export async function approveEvent(
   const leaveNotes = new Map<string, string>();
   const today_ = today();
   // A subtask is only made when its main task is too.
-  const keep = includedKeys(
+  const keepAll = includedKeys(
     p.stages.flatMap((s) => s.tasks),
     draft.excluded,
   );
+  const keep = only ? new Set([...keepAll].filter((k) => only.has(k))) : keepAll;
   const stepOrder = new Map<string, number>();
   for (const stage of p.stages) {
     const inc = stage.tasks.filter((t) => keep.has(t.key));
@@ -143,6 +159,9 @@ export async function approveEvent(
         milestone_id: msId,
         due,
         original_due: t.due,
+        ...(taskLeadDays !== undefined && due
+          ? { active_from: toWeekday(addDays(due, -taskLeadDays)) }
+          : {}),
         revised_due: null,
         status: "not_started",
         priority: "normal",
@@ -252,24 +271,26 @@ export async function approveEvent(
         as_admin: true,
       }),
     );
-  // Record the approval and the choices made, so the event shows as done and isn't offered again.
-  check(
-    await db.from("cc_event_drafts").upsert(
-      {
-        key: p.key,
-        status: "approved",
-        event_key: p.event.key,
-        workflow: p.wfId,
-        owners: draft.owners,
-        excluded: draft.excluded,
-        lead_days: draft.lead_days,
-        created_by: a.byLabel,
-        project_id: projectId,
-        approved_at: now,
-      },
-      { onConflict: "key" },
-    ),
-  );
+  // Record the approval and the choices made, so the event shows as done and isn't offered again (not when only
+  // adding a new session's tasks to a project approved earlier).
+  if (!only)
+    check(
+      await db.from("cc_event_drafts").upsert(
+        {
+          key: p.key,
+          status: "approved",
+          event_key: p.event.key,
+          workflow: p.wfId,
+          owners: draft.owners,
+          excluded: draft.excluded,
+          lead_days: draft.lead_days,
+          created_by: a.byLabel,
+          project_id: projectId,
+          approved_at: now,
+        },
+        { onConflict: "key" },
+      ),
+    );
   return projectId;
 }
 
@@ -495,6 +516,11 @@ export async function saveWorkflow(
   return data as number;
 }
 
+/** Approve (or stop) automatic tasks for a workflow's current version. */
+export async function setWorkflowAuto(id: string, on: boolean) {
+  check(await db.rpc("cc_set_workflow_auto", { p_id: id, p_on: on }));
+}
+
 export async function setTypeWorkflow(typeId: string, workflowId: string | null) {
   check(await db.rpc("cc_set_type_workflow", { p_type: typeId, p_workflow: workflowId }));
 }
@@ -516,4 +542,235 @@ export async function workflowHistory(id: string): Promise<WorkflowChange[]> {
     .limit(25);
   if (error) return [];
   return (data ?? []) as WorkflowChange[];
+}
+
+// ----- Keeping event projects in step with the calendar (runs for Command Centre admins) -----
+
+/** Marks tasks the calendar took away (a session moved or cancelled), so they can come back if it returns. */
+const CAL_REMOVED = "Calendar: event moved or cancelled";
+const sessionOf = (t: Task) => (t.due_rule as { session?: string | null } | null)?.session ?? null;
+
+async function removeForCalendar(a: Actor, ts: Task[], why: string) {
+  if (!ts.length) return;
+  check(
+    await db
+      .from("cc_tasks")
+      .update({ removed: true, removed_at: new Date().toISOString(), removed_by: CAL_REMOVED })
+      .in(
+        "id",
+        ts.map((t) => t.id),
+      ),
+  );
+  check(
+    await db.from("cc_activity").insert(
+      ts.map((t) => ({
+        task_id: t.id,
+        text: `Cancelled: ${why}`,
+        by_label: a.byLabel,
+        as_admin: true,
+      })),
+    ),
+  );
+}
+
+export interface SyncReport {
+  /** Event projects created automatically. */
+  created: string[];
+  /** Tasks added to approved projects (a new session in the month, or a tour stop). */
+  added: number;
+  /** Projects whose event moved (open task dates moved with it). */
+  moved: string[];
+  /** Projects whose event (or some of its sessions) was cancelled (open tasks cancelled). */
+  cancelled: string[];
+}
+
+/** Bring event projects in line with the calendar:
+ *  - events whose workflow is approved for automatic tasks (small and medium events) get their project and tasks
+ *    as soon as they're in the calendar; each task becomes active 7 days before it's due;
+ *  - an approved month (or tour) gets tasks for sessions added later, and loses the open tasks of sessions that
+ *    were moved away or cancelled;
+ *  - a moved event moves its open tasks' dates; a cancelled event cancels its open tasks and the project.
+ *  Done tasks are never touched. Safe to run any number of times (task ids are fixed). */
+export async function syncEventWorkflows(a: Actor): Promise<SyncReport> {
+  const report: SyncReport = { created: [], added: 0, moved: [], cancelled: [] };
+  if (!a.isAdmin) return report;
+  const data = await loadEventData();
+  const ref = data.ref;
+  // Nothing to compare against (or the calendar didn't load): change nothing.
+  if (!ref || !data.calendar.length) return report;
+  const [peopleQ, tasksQ, projectsQ] = await Promise.all([
+    db.from("cc_people").select("*"),
+    fetchAll((from, to) =>
+      db.from("cc_tasks").select("*").eq("source", "workflow").order("id").range(from, to),
+    ),
+    db.from("cc_projects").select("*").eq("source", "workflow"),
+  ]);
+  check(peopleQ);
+  check(tasksQ);
+  check(projectsQ);
+  const people = (peopleQ.data ?? []) as Person[];
+  const tasks = (tasksQ.data ?? []) as Task[];
+  const projects = (projectsQ.data ?? []) as Project[];
+  const roles = roleInfo(
+    data,
+    people.filter((p) => p.active).map((p) => p.id),
+  );
+  const leave = leaveByPerson(data.leave, people);
+  const nameOf = (id: string) =>
+    people.find((p) => p.id === id)?.name.split(/\s+/)[0] || "The assignee";
+  const now = today();
+  const approved = new Map(
+    data.drafts.filter((d) => d.status === "approved").map((d) => [d.key, d]),
+  );
+  const byProject = new Map<string, Task[]>();
+  for (const t of tasks)
+    byProject.set(t.project_id ?? "", [...(byProject.get(t.project_id ?? "") ?? []), t]);
+
+  // Every 2027 event's proposal (one per project: a month, a tour, or a single event).
+  const props = new Map<string, Proposal>();
+  for (const e of data.calendar) {
+    if (!needsWorkflowDate(e)) continue;
+    const p = proposal(ref, data.settings, data.calendar, e, roles);
+    if (p && !props.has(p.key)) props.set(p.key, p);
+  }
+
+  for (const p of props.values()) {
+    const projectId = `wf-${p.key}`;
+    const last = p.sessions[p.sessions.length - 1];
+    const upcoming = (last.end ?? last.start) >= now;
+    const draft = approved.get(p.key);
+    if (!draft) {
+      // Automatic tasks: the workflow's current version is approved, and the event is small or medium.
+      const typeId = typeOfEvent(p.event, data.settings);
+      const tier = typeId ? tierOf(ref, data.settings, typeId) : null;
+      if (!upcoming || !autoApproved(p.wf) || !tier || !AUTO_TIERS.includes(tier)) continue;
+      await approveEvent(
+        a,
+        ref,
+        p,
+        { owners: {}, excluded: {}, lead_days: 7 },
+        null,
+        leave,
+        nameOf,
+        7,
+      );
+      report.created.push(p.name);
+      continue;
+    }
+    // Approved already: follow sessions added, moved or cancelled (from today on).
+    const mine = byProject.get(projectId) ?? [];
+    const starts = new Set(p.sessions.map((s) => s.start));
+    const gone = mine.filter((t) => {
+      const s = sessionOf(t);
+      return !t.removed && t.status !== "done" && !!s && s >= now && !starts.has(s);
+    });
+    if (gone.length) {
+      await removeForCalendar(a, gone, "its session was moved or cancelled in the calendar");
+      report.cancelled.push(p.name);
+    }
+    const expected = new Set(
+      [
+        ...includedKeys(
+          p.stages.flatMap((st) => st.tasks),
+          draft.excluded,
+        ),
+      ].map((k) => `${projectId}-${k}`),
+    );
+    const back = mine.filter(
+      (t) => t.removed && t.removed_by === CAL_REMOVED && expected.has(t.id),
+    );
+    if (back.length) {
+      check(
+        await db
+          .from("cc_tasks")
+          .update({ removed: false, removed_at: null, removed_by: "" })
+          .in(
+            "id",
+            back.map((t) => t.id),
+          ),
+      );
+      report.added += back.length;
+    }
+    // Only sessions with no tasks yet (new ones). Steps added to the workflow after approval are not added to
+    // projects already approved.
+    const have = new Set(mine.map((t) => t.id));
+    const covered = new Set(mine.map(sessionOf).filter(Boolean));
+    const proposed = new Map(
+      p.stages.flatMap((st) => st.tasks).map((t) => [`${projectId}-${t.key}`, t]),
+    );
+    const missing = [...expected].filter((id) => {
+      const t = proposed.get(id);
+      return !have.has(id) && !!t?.session && t.session >= now && !covered.has(t.session);
+    });
+    if (missing.length) {
+      await approveEvent(
+        a,
+        ref,
+        p,
+        { owners: draft.owners, excluded: draft.excluded, lead_days: draft.lead_days },
+        null,
+        leave,
+        nameOf,
+        autoApproved(p.wf) ? 7 : undefined,
+        new Set(missing.map((id) => id.slice(projectId.length + 1))),
+      );
+      report.added += missing.length;
+    }
+  }
+
+  // Months and tours whose every session is gone (2027 on): cancel their open future tasks.
+  for (const d of approved.values()) {
+    const m = d.key.match(/-month-(\d{4}-\d{2})$/) ?? d.key.match(/^nztour-(\d{4}-\d{2}-\d{2})$/);
+    if (!m || m[1] < WORKFLOWS_FROM.slice(0, m[1].length) || props.has(d.key)) continue;
+    const gone = (byProject.get(`wf-${d.key}`) ?? []).filter(
+      (t) => !t.removed && t.status !== "done" && (sessionOf(t) ?? t.due ?? "") >= now,
+    );
+    if (gone.length) {
+      await removeForCalendar(a, gone, "its sessions were cancelled in the calendar");
+      report.cancelled.push(d.key);
+    }
+  }
+
+  // Single events: moved, renamed or cancelled.
+  const byKey = new Map(data.calendar.map((e) => [e.key, e]));
+  const open = tasks.filter((t) => !t.removed);
+  for (const pr of projects) {
+    if (!pr.event || pr.status === "completed" || pr.status === "cancelled") continue;
+    const ch = eventChange(pr, open, byKey, leave);
+    if (!ch) continue;
+    if (ch.kind === "moved") {
+      await applyEventChange(a, ch, open, nameOf);
+      report.moved.push(pr.name);
+    } else if (ch.kind === "renamed") {
+      await acknowledgeEventChange(a, ch);
+    } else if (ch.kind === "removed") {
+      // Only events still to come, and only when the event is really gone from the calendar.
+      if ((ch.from.end ?? ch.from.start) < now) continue;
+      const key = pr.event.key;
+      const still = await db
+        .from("custom_events")
+        .select("id")
+        .or(`id.eq."${key}",series_id.eq."${key}"`)
+        .limit(1);
+      if (still.error || still.data?.length) continue;
+      await removeForCalendar(
+        a,
+        open.filter((t) => t.project_id === pr.id && t.status !== "done"),
+        "the event was cancelled in the calendar",
+      );
+      check(
+        await db
+          .from("cc_projects")
+          .update({
+            status: "cancelled",
+            event: { ...pr.event, key: `removed:${key}` },
+            updated_by: a.byLabel,
+          })
+          .eq("id", pr.id),
+      );
+      await logProject(a, pr.id, "Calendar event cancelled: project and its open tasks cancelled");
+      report.cancelled.push(pr.name);
+    }
+  }
+  return report;
 }

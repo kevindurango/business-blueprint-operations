@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { createModel } from "@/lib/cc/compute";
 import { useCcData, useRefresh } from "@/lib/cc/data";
+import { useEventSync } from "@/lib/cc/use-event-sync";
 import { firstName } from "@/lib/cc/compute";
 import { Empty, LoadingPage } from "./bits";
 import { BulkBar, SelectionProvider } from "./Bulk";
@@ -55,6 +56,10 @@ export function CommandCentre() {
   const signedIn = !!auth.session;
   const query = useCcData(signedIn);
   const refresh = useRefresh();
+  // Keep event projects in step with the calendar (automatic tasks, moved and cancelled events).
+  useEventSync(
+    query.data?.isAdmin ? { isAdmin: true, byLabel: query.data.byLabel, onBehalfOf: null } : null,
+  );
   const [nav, setNav] = useState<Nav>(DEFAULT_NAV);
   const [sidebarOn, setSidebarOn] = useSidebarPref();
   const sidebar = { on: sidebarOn, set: setSidebarOn };

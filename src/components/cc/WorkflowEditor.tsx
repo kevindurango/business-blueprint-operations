@@ -11,8 +11,11 @@ import { cn } from "@/lib/utils";
 import { plural } from "@/lib/cc/dates";
 import * as ev from "@/lib/cc/event-actions";
 import {
+  AUTO_TIERS,
   EVENTS_QUERY_KEY,
+  autoApproved,
   srcLabel,
+  tierOf,
   type EventData,
   type WfStage,
   type WfStep,
@@ -282,6 +285,66 @@ function NewWorkflow({
   );
 }
 
+/* ---------- Automatic tasks ---------- */
+
+/** Approve a workflow (its current version) for automatic tasks: small and medium events then get their tasks as
+ *  soon as they're in the calendar. Saving a change to the workflow means approving it again. */
+function AutoTasks({ data, id }: { data: EventData; id: string }) {
+  const ref = data.ref!;
+  const wf = ref.WF[id];
+  const run = useWorkflowRun();
+  const types = ref.ETYPES.filter((e) => e.wf === id);
+  const tiers = types.map((e) => tierOf(ref, data.settings, e.id));
+  const eligible = types.length > 0 && tiers.every((t) => !!t && AUTO_TIERS.includes(t));
+  const on = autoApproved(wf);
+  const stale = !!wf.auto && !on;
+  return (
+    <Card>
+      <h3 className="font-semibold">Automatic tasks</h3>
+      {!eligible ? (
+        <p className="mt-1 text-sm text-muted-foreground">
+          {types.length
+            ? "Only workflows for small and medium events can create tasks automatically. Events using this one wait for review."
+            : "No event type uses this workflow yet."}
+        </p>
+      ) : (
+        <>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {on
+              ? `Approved ${wf.auto!.at ? new Date(wf.auto!.at).toLocaleDateString("en-AU") : ""} by ${wf.auto!.by}. Every ${types.map((t) => t.label).join(" / ")} event gets its tasks as soon as it's in the calendar; each task reaches its owner's list 7 days before it's due.`
+              : stale
+                ? "This workflow changed since it was approved for automatic tasks. Events wait for review until it's approved again."
+                : "Events using this workflow wait for review. Approve it once to create their tasks automatically from now on."}
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {on ? (
+              <Pill className="cc-tone-done">Approved for automatic tasks</Pill>
+            ) : stale ? (
+              <Pill className="cc-tone-warn">Changed since approval</Pill>
+            ) : null}
+            <Button
+              size="sm"
+              variant={on ? "outline" : "default"}
+              onClick={() =>
+                void run(
+                  () => ev.setWorkflowAuto(id, !on),
+                  on ? "Automatic tasks turned off" : "Approved for automatic tasks",
+                )
+              }
+            >
+              {on
+                ? "Turn off automatic tasks"
+                : stale
+                  ? "Approve again"
+                  : "Approve for automatic tasks"}
+            </Button>
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
 /* ---------- Editor ---------- */
 
 function Editor({
@@ -310,8 +373,10 @@ function Editor({
   const [draft, setDraft] = useState<Draft>(() => ({ wf: clone(saved), roles: { ...savedRoles } }));
   const [summary, setSummary] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  // The automatic-tasks approval is set on its own (not by saving), so it doesn't count as an edit.
+  const noAuto = (w: Workflow) => JSON.stringify({ ...w, auto: undefined });
   const dirty =
-    JSON.stringify(draft.wf) !== JSON.stringify(saved) ||
+    noAuto(draft.wf) !== noAuto(saved) ||
     JSON.stringify(draft.roles) !== JSON.stringify(savedRoles);
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
 
@@ -436,6 +501,8 @@ function Editor({
       </Button>
 
       <Gates wf={wf} update={update} />
+
+      <AutoTasks data={data} id={id} />
 
       <History id={id} />
 

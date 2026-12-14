@@ -70,6 +70,8 @@ import { useEventCategories } from "@/lib/event-categories";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/use-auth";
+import { ccAdminActor, useEventSync } from "@/lib/cc/use-event-sync";
+import type { Actor } from "@/lib/cc/data";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
@@ -236,6 +238,25 @@ export function CalendarDashboard() {
     restoreEvent,
     refresh,
   } = useCustomEvents(canEdit, user?.id);
+  // Command Centre admins: event projects follow the calendar (automatic tasks, moved and cancelled events).
+  const [ccActor, setCcActor] = useState<Actor | null>(null);
+  useEffect(() => {
+    if (!user) return setCcActor(null);
+    let live = true;
+    void ccAdminActor().then((x) => live && setCcActor(x));
+    return () => {
+      live = false;
+    };
+  }, [user]);
+  const calendarSignature = useMemo(
+    () =>
+      customEvents
+        .filter((e) => !e.teamKind)
+        .map((e) => `${e.id}:${e.date}:${e.endDate ?? ""}`)
+        .join("|"),
+    [customEvents],
+  );
+  useEventSync(ccActor, calendarSignature);
   const deleteTeamEntry = useServerFn(deleteTeamEntryFn);
   const reviewLeave = useServerFn(reviewTeamLeaveFn);
   const refreshTeam = async () => {

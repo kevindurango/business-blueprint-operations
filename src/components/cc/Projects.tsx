@@ -37,6 +37,7 @@ import { TaskList } from "./TaskRow";
 import { GateList } from "./Steps";
 import { ProjectBoard, ProjectTimeline } from "./Views";
 import { EventChanges } from "./EventChanges";
+import { SessionDetails } from "./SessionDetails";
 
 const HEALTH_CLASS: Record<Health, string> = {
   on_track: "cc-tone-done dark:bg-emerald-950 dark:text-emerald-200",
@@ -336,6 +337,7 @@ function ProjectPage({ pr }: { pr: Project }) {
           <ProjectForm pr={pr} onDone={() => setEditing(false)} />
         </div>
       )}
+      <SessionDetails pr={pr} />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>
@@ -720,6 +722,11 @@ function MilestoneBlock({
   const [editing, setEditing] = useState(false);
   const ts = m.msTasks(ms.id).sort(order);
   const c = m.counts(ts);
+  // What "Open" lists: admins see a task with steps as one row (its steps are inside it); the team sees each step.
+  const rows =
+    m.mode === "admin"
+      ? [...m.mainTasks.filter((x) => x.milestone_id === ms.id), ...ts.filter((x) => !x.parent_id)]
+      : ts;
   const n = dayDiff(ms.due);
   const act = m.msActiveFrom(ms);
   return (
@@ -780,7 +787,7 @@ function MilestoneBlock({
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button size="sm" variant="outline" onClick={() => setOpen(!open)}>
-          {open ? "Hide tasks" : `Open (${ts.length})`}
+          {open ? "Hide tasks" : `Open (${rows.length})`}
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setEditing(!editing)}>
           Edit
@@ -793,19 +800,7 @@ function MilestoneBlock({
       )}
       {open && (
         <div className="mt-3 space-y-2">
-          <TaskList
-            tasks={
-              // Admins see a task with steps as one row (its steps are inside it); the team sees each step.
-              m.mode === "admin"
-                ? [
-                    ...m.mainTasks.filter((x) => x.milestone_id === ms.id),
-                    ...ts.filter((x) => !x.parent_id),
-                  ]
-                : ts
-            }
-            showPerson
-            empty="No tasks linked to this milestone yet."
-          />
+          <TaskList tasks={rows} showPerson empty="No tasks linked to this milestone yet." />
           {addingTask ? (
             <ProjectTaskForm pr={pr} milestoneId={ms.id} onDone={onTaskDone} />
           ) : (
