@@ -26,13 +26,15 @@ export function TeamFirstName({ event }: { event: CalendarEvent }) {
   return <span ref={ref} className="team-entry-name">{name}</span>;
 }
 
-export function TeamMonthGrid({ month, byDate, travelLines = {}, closures = {}, onSelect, onSelectEvent }: {
+export function TeamMonthGrid({ month, byDate, travelLines = {}, closures = {}, holidays = {}, onSelect, onSelectEvent }: {
   month: Date;
   byDate: ByDate;
   /** Dale's and Dean's travel: a black line along the bottom of each day, as on the Master calendar. */
   travelLines?: ByDate;
   /** Office closed / holiday break: a dark grey lower half of the day, as on the Master calendar. */
   closures?: ByDate;
+  /** Main public holidays: the holiday's name on the day. */
+  holidays?: ByDate;
   onSelect: (date: string) => void;
   onSelectEvent: (event: CalendarEvent, date: string) => void;
 }) {
@@ -55,6 +57,7 @@ export function TeamMonthGrid({ month, byDate, travelLines = {}, closures = {}, 
               <span className={`team-day-number ${isToday(day) ? "bg-primary text-primary-foreground" : ""}`}>{format(day, "d")}</span>
               {closures[date]?.length ? <span title="Office closed" className="office-closed pointer-events-none absolute inset-x-0 bottom-0 flex h-1/2 items-end px-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide">Office closed</span> : null}
               {travel.length ? <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-foreground" /> : null}
+              {holidays[date]?.length ? <span title={holidays[date].map((h) => h.title).join(", ")} className="team-holiday pointer-events-none absolute right-1 top-1 max-w-[70%] truncate rounded px-1.5 py-0.5 text-[10px] font-semibold">{holidays[date][0].title}</span> : null}
             </Button>;
           })}
         </div>

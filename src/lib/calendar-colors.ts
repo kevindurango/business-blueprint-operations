@@ -1,5 +1,5 @@
 import { categoryById, categoryOn } from "./events";
-import { visibleIn, type CalendarView } from "./calendar-views";
+import { isDaleTravel, isOfficeClosed, isTeamHoliday, visibleIn, type CalendarView } from "./calendar-views";
 import { teamAppearance } from "./team-presentation";
 import type { ByDate } from "./year-planner";
 
@@ -9,6 +9,9 @@ const teamLabels: Record<string, string> = {
   "team-approved": "Annual Leave (Approved)",
   "team-pending": "Annual Leave (Pending)",
   "team-travel": "Travel",
+  "team-closed": "Office Closure",
+  "team-holiday": "Main Public Holiday",
+  "team-dale": "Dale Travel",
   "team-declined": "Declined (requester only)",
 };
 
@@ -19,10 +22,16 @@ export function calendarColors(byDate: ByDate, view: CalendarView, year: number)
     if (!date.startsWith(`${year}-`)) continue;
     for (const event of events) {
       if (!visibleIn(event, view)) continue;
-      const id = view === "team" ? teamAppearance(event) : categoryOn(event, date);
+      const id = colorIdOn(event, date, view);
       const existing = colors.get(id);
       if (existing) { existing.count += 1; continue; }
-      if (view === "team") colors.set(id, { id, label: teamLabels[id] ?? "Team", appearance: id, count: 1 });
+      if (view === "team")
+        colors.set(id, {
+          id,
+          label: teamLabels[id] ?? "Team",
+          ...(id === "team-holiday" ? { color: categoryById.holiday?.color } : { appearance: id }),
+          count: 1,
+        });
       else {
         const category = categoryById[id];
         if (category) colors.set(id, { id, label: category.label, color: category.color, count: 1 });
@@ -32,6 +41,11 @@ export function calendarColors(byDate: ByDate, view: CalendarView, year: number)
   return [...colors.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 }
 
+/** The colour (legend chip) an event belongs to on a day, in a view. */
 export function colorIdOn(event: Parameters<typeof categoryOn>[0], date: string, view: CalendarView) {
-  return view === "team" ? teamAppearance(event) : categoryOn(event, date);
+  if (view !== "team") return categoryOn(event, date);
+  if (isOfficeClosed(event)) return "team-closed";
+  if (isTeamHoliday(event)) return "team-holiday";
+  if (isDaleTravel(event)) return "team-dale";
+  return teamAppearance(event);
 }

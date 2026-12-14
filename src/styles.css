@@ -372,3 +372,8 @@ html:not(.dark) .cc-brand {
 @media (max-width: 1023px) { .cc-hero { background-size: 0 0, 0 0, 0 0, auto, auto; } }
 /* Sidebar group labels and the calendar's month/year headings */
 .bb-sidebar nav p { font-family: "Barlow Condensed", sans-serif; font-size: 12px; letter-spacing: 0.12em; }
+/* Main public holiday on the Team calendar: the holiday's name in the planner's holiday yellow. */
+.team-holiday { background: #fffb00; color: #1f2937; }
+/* Team calendar legend: office closure (grey half day) and Dale's travel (black line along the day). */
+.team-legend-swatch.team-closed { background: linear-gradient(to bottom, transparent 50%, #6b6b6b 50%); }
+.team-legend-swatch.team-dale { background: linear-gradient(to bottom, transparent calc(100% - 2px), var(--foreground) calc(100% - 2px)); }

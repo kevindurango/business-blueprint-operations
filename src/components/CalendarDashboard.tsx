@@ -114,6 +114,8 @@ import {
   teamKindOf,
   teamLabel,
   visibleIn,
+  isDaleTravel,
+  isTeamHoliday,
   type CalendarView,
 } from "@/lib/calendar-views";
 import { CalendarAudienceTags } from "@/components/CalendarAudienceTags";
@@ -345,7 +347,10 @@ export function CalendarDashboard() {
               (e) =>
                 visibleIn(e, calendarView) &&
                 !hidden.has(colorIdOn(e, d, calendarView)) &&
-                !(calendarView === "team" && (isPrincipalTravel(e) || isOfficeClosed(e))),
+                !(
+                  calendarView === "team" &&
+                  (isPrincipalTravel(e) || isOfficeClosed(e) || isTeamHoliday(e))
+                ),
             ),
           ])
           .filter(([, list]) => list.length),
@@ -374,7 +379,7 @@ export function CalendarDashboard() {
             Object.entries(allByDate)
               .map(([d, list]) => [
                 d,
-                list.filter((e) => isOfficeClosed(e) && !hidden.has(categoryOn(e, d))),
+                list.filter((e) => isOfficeClosed(e) && !hidden.has(colorIdOn(e, d, calendarView))),
               ])
               .filter(([, list]) => list.length),
           )
@@ -389,7 +394,27 @@ export function CalendarDashboard() {
             Object.entries(allByDate)
               .map(([d, list]) => [
                 d,
-                list.filter((e) => isPrincipalTravel(e) && !hidden.has(categoryOn(e, d))),
+                list.filter(
+                  (e) =>
+                    (calendarView === "team" ? isDaleTravel(e) : isPrincipalTravel(e)) &&
+                    !hidden.has(colorIdOn(e, d, calendarView)),
+                ),
+              ])
+              .filter(([, list]) => list.length),
+          )
+        : {},
+    [allByDate, calendarView, hidden],
+  );
+
+  // Main public holidays on the Team calendar: the holiday's name on the day.
+  const teamHolidays = useMemo<ByDate>(
+    () =>
+      calendarView === "team"
+        ? Object.fromEntries(
+            Object.entries(allByDate)
+              .map(([d, list]) => [
+                d,
+                list.filter((e) => isTeamHoliday(e) && !hidden.has(colorIdOn(e, d, calendarView))),
               ])
               .filter(([, list]) => list.length),
           )
@@ -410,11 +435,17 @@ export function CalendarDashboard() {
         ...(byDate[selectedDay] ?? []),
         ...(absences[selectedDay] ?? []),
         ...(travelLines[selectedDay] ?? []),
+        ...(teamHolidays[selectedDay] ?? []),
       ]
     : [];
 
   const openDay = (dayKey: string) => {
-    if (!byDate[dayKey]?.length && !absences[dayKey]?.length && !travelLines[dayKey]?.length) {
+    if (
+      !byDate[dayKey]?.length &&
+      !absences[dayKey]?.length &&
+      !travelLines[dayKey]?.length &&
+      !teamHolidays[dayKey]?.length
+    ) {
       // Empty day: only editors get the quick "add event" dialog.
       if (calendarView === "team" && user && isTeamMember)
         setTeamEntry({ date: dayKey, event: null });
@@ -845,6 +876,7 @@ export function CalendarDashboard() {
                   byDate={byDate}
                   travelLines={travelLines}
                   closures={closures}
+                  holidays={teamHolidays}
                   onSelect={openDay}
                   onSelectEvent={(e, d) => {
                     setSelectedDay(d);

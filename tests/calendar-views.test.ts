@@ -4,18 +4,21 @@ import { teamEntrySchema } from "../src/lib/team-entry-schema";
 import type { CalendarEvent } from "../src/lib/events";
 const base: CalendarEvent = { id: "one", title: "Newsletter", date: "2026-12-07", time: "10:00", location: "Email", category: "weeklynewsletter", description: "Platforms: Email" };
 describe("shared calendar visibility", () => {
-  test("existing events default to all four calendars", () => expect(showInOf(base)).toEqual(["operations", "members", "aus", "nz"]));
+  test("audience calendars follow the event type (a newsletter is Master only)", () => {
+    expect(showInOf(base)).toEqual([]);
+    expect(showInOf({ ...base, category: "deepdive" })).toEqual(["members", "aus", "nz"]);
+  });
   test("no selected boxes means Master only", () => {
     const event = { ...base, showIn: [] };
     expect(visibleIn(event, "master")).toBe(true);
     for (const view of AUDIENCES) expect(visibleIn(event, view)).toBe(false);
   });
-  test("selected audiences filter the same event", () => {
-    const event: CalendarEvent = { ...base, showIn: ["members", "nz"] };
+  test("ticked calendars saved on an old event no longer change where it shows", () => {
+    const event: CalendarEvent = { ...base, category: "deepdive", showIn: ["members"] };
     expect(visibleIn(event, "members")).toBe(true);
     expect(visibleIn(event, "nz")).toBe(true);
-    expect(visibleIn(event, "aus")).toBe(false);
-    expect(visibleIn(event, "operations")).toBe(false);
+    expect(visibleIn(event, "aus")).toBe(true);
+    expect(visibleIn(event, "emerging")).toBe(false);
   });
   test("birthdays are Team only and never Master absences", () => {
     const event: CalendarEvent = { ...base, teamKind: "birthday" };

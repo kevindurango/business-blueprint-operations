@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   BadgeCheck,
-  Briefcase,
+  Sprout,
   CalendarClock,
   CalendarOff,
   CalendarRange,
@@ -223,10 +223,10 @@ export function SidebarLayout({
 
 const VIEW_ICON: Record<CalendarView, LucideIcon> = {
   master: CalendarRange,
-  operations: Briefcase,
   members: Users,
   aus: MapPin,
   nz: MapPin,
+  emerging: Sprout,
   team: UsersRound,
 };
 

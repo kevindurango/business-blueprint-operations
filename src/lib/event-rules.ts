@@ -107,6 +107,34 @@ export const EVENT_RULES: Record<string, EventRule> = {
     audience: "platinum",
     location: "Online",
   },
+  // Dec 2026 calendar update: full-day events, 9am–5pm Sydney time.
+  ausevents: {
+    start: "09:00",
+    end: "17:00",
+    timeZone: "Sydney time",
+    url: "",
+    showIn: ALL_CALENDARS,
+    audience: "all",
+    location: "In-person",
+  },
+  wealth: {
+    start: "09:00",
+    end: "17:00",
+    timeZone: "Sydney time",
+    url: "",
+    showIn: ALL_CALENDARS,
+    audience: "all",
+    location: "Online",
+  },
+  workweek: {
+    start: "09:00",
+    end: "17:00",
+    timeZone: "Sydney time",
+    url: "",
+    showIn: ALL_CALENDARS,
+    audience: "all",
+    location: "The Philippines",
+  },
 };
 
 export const ruleFor = (categoryId: string): EventRule | undefined => EVENT_RULES[categoryId];

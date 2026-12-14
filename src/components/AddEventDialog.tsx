@@ -24,7 +24,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { categoryForType, getEventTypes, type EventTypeValue } from "@/lib/custom-events";
 import { categoryById, groupOf, type CalendarEvent, type CategoryGroup } from "@/lib/events";
-import { AUDIENCES, audienceLabel, showInOf, type Audience } from "@/lib/calendar-views";
+import { AUDIENCES, audienceLabel, showInOf, viewsForType, type Audience } from "@/lib/calendar-views";
 import {
   AUDIENCE_LABEL,
   MAX_REPEATS,
@@ -193,10 +193,15 @@ export function AddEventDialog({
       GROUPS.map((g) => ({ ...g, types: getEventTypes(g.id) })).filter((g) => g.types.length),
     [],
   );
+  /** The calendars this event type appears in (the Master calendar always shows everything). */
+  const calendarsText = (() => {
+    const views = viewsForType(categoryForType(form.type));
+    return views.length ? `Master, ${views.map(audienceLabel).join(", ")}` : "Master only";
+  })();
   /** One line describing what's pre-filled behind "Edit more details". */
   const moreSummary = useMemo(() => {
     const parts: string[] = [];
-    const cals = form.showIn.length === AUDIENCES.length ? "All calendars" : form.showIn.length ? form.showIn.map(audienceLabel).join(", ") : "Master only";
+    const cals = calendarsText;
     if (form.group === "live") {
       parts.push(form.location || "No location", AUDIENCE_LABEL[form.audience] === "All" ? "All members" : AUDIENCE_LABEL[form.audience]);
       if (form.timeZone) parts.push(form.timeZone);
@@ -212,7 +217,7 @@ export function AddEventDialog({
     }
     if (form.group !== "travel") parts.unshift(cals);
     return parts.join(" · ");
-  }, [form]);
+  }, [form, calendarsText]);
 
   const repeatList = useMemo(
     () => (event ? [form.startDate] : repeatDates(form.startDate, form.repeat, form.repeatUntil)),
@@ -553,9 +558,10 @@ export function AddEventDialog({
 
             {showMore && (
               <>
-            <div className="grid gap-2"><Label>Show in</Label><div className="grid grid-cols-2 gap-2 rounded-md border p-3">
-              {AUDIENCES.map((id) => <label key={id} className="flex items-center gap-2 text-sm"><Checkbox checked={form.showIn.includes(id)} onCheckedChange={(checked) => setForm((f) => ({ ...f, showIn: checked ? [...f.showIn, id] : f.showIn.filter((v) => v !== id) }))} />{audienceLabel(id)}</label>)}
-            </div></div>
+            <div className="grid gap-1"><Label>Shows in</Label>
+              {/* Each calendar shows a fixed list of event types, so this follows the type. */}
+              <p className="rounded-md border p-3 text-sm text-muted-foreground">{calendarsText}</p>
+            </div>
             {form.group !== "travel" && form.group !== "marketing" && (
               <div className="grid gap-2 sm:max-w-[50%]">
                 <Label>Time zone</Label>
