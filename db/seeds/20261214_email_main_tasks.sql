@@ -1,5 +1,5 @@
 -- Email work in every workflow becomes one main task for Kevin with steps:
---   * copy (writing the emails)            → Lyn     (member-comms)
+--   * copy (writing the emails)            → Lyn     (member-comms; not for the NZ Sales Tour)
 --   * graphics (email banners)             → Albert  (graphic-designer)
 --   * set up / test / schedule / send      → Kevin   (crm-automations)
 -- A main task is done by itself once all its steps are done. Existing copy, banner and send steps are grouped
@@ -78,6 +78,22 @@ BEGIN
       ON CONFLICT (workflow, step_id) DO UPDATE SET role_id = excluded.role_id, updated_at = now();
     END IF;
   END LOOP;
+END $$;
+
+-- Remove steps (and anything waiting for them, and their roles).
+CREATE OR REPLACE FUNCTION pg_temp.drop(p_wf text, p_steps text[]) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE wfx SET cur = jsonb_set(cur, '{stages}', (
+    SELECT coalesce(jsonb_agg(jsonb_set(st.v, '{steps}', (
+      SELECT coalesce(jsonb_agg(CASE WHEN sp.v ? 'after'
+                 THEN jsonb_set(sp.v, '{after}', coalesce((SELECT jsonb_agg(a) FROM jsonb_array_elements_text(sp.v->'after') a
+                                                            WHERE a <> ALL (p_steps)), '[]'))
+                 ELSE sp.v END ORDER BY sp.j), '[]')
+      FROM jsonb_array_elements(st.v->'steps') WITH ORDINALITY sp(v, j) WHERE NOT (sp.v->>'id' = ANY (p_steps))))
+      ORDER BY st.i), '[]')
+    FROM jsonb_array_elements(cur->'stages') WITH ORDINALITY st(v, i)))
+  WHERE id = p_wf AND EXISTS (SELECT 1 FROM unnest(p_steps) x WHERE pg_temp.pos(p_wf, x) IS NOT NULL);
+  DELETE FROM public.cc_step_roles WHERE workflow = p_wf AND step_id = ANY (p_steps);
 END $$;
 
 CREATE OR REPLACE FUNCTION pg_temp.main(p_title text, p_when jsonb, p_id text) RETURNS jsonb LANGUAGE sql AS $$
@@ -161,20 +177,18 @@ SELECT pg_temp.under('masters', 'MREM', ARRAY['MR03', 'MR05', 'MR07', 'MR11']);
 SELECT pg_temp.role('masters', ARRAY['MREM', 'MR07', 'MR11'], 'crm-automations'),
        pg_temp.role('masters', ARRAY['MR05'], 'member-comms'), pg_temp.role('masters', ARRAY['MR03'], 'graphic-designer');
 
--- NZ Sales Tour: promo emails (new copy and banner steps, then NZT14 in Ontraport) and, per city,
--- the thank-you emails (new copy and banner steps, then NZTP5).
+-- NZ Sales Tour (no copy step: the NZ email copy isn't Lyn's): promo emails (a new banner step, then NZT14 in
+-- Ontraport) and, per city, the thank-you emails (a new banner step, then NZTP5).
+SELECT pg_temp.drop('nztour', ARRAY['NZTEM1', 'NZTPE1']);  -- copy steps from an earlier version of this file
 SELECT pg_temp.add('nztour', 0, pg_temp.main('Emails: NZ tour promo emails', '{"k":"first","d":49}', 'NZTEM'), 'NZT14');
-SELECT pg_temp.add('nztour', 0, '{"id":"NZTEM1","t":"Write the NZ tour promo email copy","c":"EML","when":{"k":"first","d":56},"owner":"Member Comms"}', 'NZT14');
 SELECT pg_temp.add('nztour', 0, '{"id":"NZTEM2","t":"Create the NZ tour promo email banners","c":"GFX","when":{"k":"first","d":56},"owner":"Graphics Designer"}', 'NZT14');
-SELECT pg_temp.under('nztour', 'NZTEM', ARRAY['NZTEM1', 'NZTEM2', 'NZT14']);
-SELECT pg_temp.wait('nztour', 'NZT14', 'NZTEM1'), pg_temp.wait('nztour', 'NZT14', 'NZTEM2');
+SELECT pg_temp.under('nztour', 'NZTEM', ARRAY['NZTEM2', 'NZT14']);
+SELECT pg_temp.wait('nztour', 'NZT14', 'NZTEM2');
 SELECT pg_temp.add('nztour', 1, pg_temp.main('Emails: thank-you emails for this city', '{"k":"after","d":1}', 'NZTPEM'), 'NZTP5');
-SELECT pg_temp.add('nztour', 1, '{"id":"NZTPE1","t":"Write the thank-you email copy for this city","c":"EML","when":{"k":"before","d":3},"owner":"Member Comms"}', 'NZTP5');
 SELECT pg_temp.add('nztour', 1, '{"id":"NZTPE2","t":"Create the thank-you email banner","c":"GFX","when":{"k":"before","d":3},"owner":"Graphics Designer"}', 'NZTP5');
-SELECT pg_temp.under('nztour', 'NZTPEM', ARRAY['NZTPE1', 'NZTPE2', 'NZTP5']);
-SELECT pg_temp.wait('nztour', 'NZTP5', 'NZTPE1'), pg_temp.wait('nztour', 'NZTP5', 'NZTPE2');
+SELECT pg_temp.under('nztour', 'NZTPEM', ARRAY['NZTPE2', 'NZTP5']);
+SELECT pg_temp.wait('nztour', 'NZTP5', 'NZTPE2');
 SELECT pg_temp.role('nztour', ARRAY['NZTEM', 'NZT14', 'NZTPEM', 'NZTP5'], 'crm-automations'),
-       pg_temp.role('nztour', ARRAY['NZTEM1', 'NZTPE1'], 'member-comms'),
        pg_temp.role('nztour', ARRAY['NZTEM2', 'NZTPE2'], 'graphic-designer');
 
 -- A-Team (monthly): new reminder copy (Lyn) and banner design (Albert); banner update AT02 and the reminders AT04 (Kevin).
