@@ -38,6 +38,7 @@ import { GateList } from "./Steps";
 import { ProjectBoard, ProjectTimeline } from "./Views";
 import { EventChanges } from "./EventChanges";
 import { SessionDetails } from "./SessionDetails";
+import { onlyTiers, useWorkflowTiers } from "@/lib/cc/use-workflow-tiers";
 
 const HEALTH_CLASS: Record<Health, string> = {
   on_track: "cc-tone-done dark:bg-emerald-950 dark:text-emerald-200",
@@ -82,9 +83,14 @@ export function ProjectsView() {
   // Projects (not event projects) first: recurring event projects are under Events.
   const [filter, setFilter] = useState<ProjFilter>("other");
   const [sort, setSort] = useState<ProjSort>("due");
+  // Small events (Workshop Wednesday, AI Friday, Dale Direct…) aren't listed: they run by themselves. Medium and
+  // big events are. (Their tasks are in people's worklists as usual, and Search still finds them.)
+  const tiers = useWorkflowTiers();
   const pr = m.project(nav.projectId);
   if (pr && m.projects.includes(pr)) return <ProjectPage pr={pr} />;
-  const active = m.projects.filter((p) => p.status !== "completed" && p.status !== "cancelled");
+  const active = m.projects.filter(
+    (p) => p.status !== "completed" && p.status !== "cancelled" && !onlyTiers(tiers, p, ["small"]),
+  );
   const completed = m.projects.filter((p) => p.status === "completed");
   const incomplete = active.filter((p) => m.gaps(p).length > 0).length;
   const me = m.data.myPersonId;

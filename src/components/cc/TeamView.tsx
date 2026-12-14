@@ -1,7 +1,5 @@
 import { UrgentPopup } from "./UrgentPopup";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { useWorkflowTiers } from "@/lib/cc/use-workflow-tiers";
 import { checkinLines } from "@/lib/cc/checkin";
 import { MeetingsView } from "./Meetings";
 import { useEffect, useMemo, useState } from "react";
@@ -627,21 +625,6 @@ function NewTaskForm({ p, onDone }: { p: Person; onDone: () => void }) {
       </div>
     </form>
   );
-}
-
-/** Workflow id → the tiers of its event types (null until loaded, or before the function exists). */
-function useWorkflowTiers() {
-  const q = useQuery({
-    queryKey: ["cc-workflow-tiers"],
-    staleTime: 5 * 60_000,
-    queryFn: async () => {
-      const { data, error } = await (supabase as unknown as SupabaseClient).rpc(
-        "cc_workflow_tiers",
-      );
-      return error ? null : ((data ?? {}) as Record<string, string[]>);
-    },
-  });
-  return q.data ?? null;
 }
 
 /** The projects this person is involved in: they lead it, own one of its milestones or have a task in it.

@@ -147,17 +147,7 @@ export function Overview() {
         />
       </Section>
 
-      {/* 3. Everything else */}
-      {m.mainTasks.some(isOpen) && (
-        <Section
-          title="Tasks with steps"
-          count={m.mainTasks.filter(isOpen).length}
-          description="Open a task to see every step, who has it, what's locked and where any delay started. The team sees only their own step."
-        >
-          <TaskList tasks={m.mainTasks.filter(isOpen)} showPerson />
-        </Section>
-      )}
-
+      {/* Everything else */}
       {newTasks.length > 0 && (
         <Section
           title="New from the team"
