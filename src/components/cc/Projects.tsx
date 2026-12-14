@@ -38,6 +38,7 @@ import { GateList } from "./Steps";
 import { ProjectBoard, ProjectTimeline } from "./Views";
 import { EventChanges } from "./EventChanges";
 import { SessionDetails } from "./SessionDetails";
+import { EventsWaiting } from "./EventsWaiting";
 import { onlyTiers, useWorkflowTiers } from "@/lib/cc/use-workflow-tiers";
 
 const HEALTH_CLASS: Record<Health, string> = {
@@ -178,6 +179,10 @@ export function ProjectsView() {
           </select>
         </label>
       </div>
+      {/* Events: the big events coming up that aren't approved yet (they get their project when approved). */}
+      {filter === "events" && (
+        <EventsWaiting all horizonDays={400} title="Coming up: big events waiting for approval" />
+      )}
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
         {shown.map((p) => {
           const ts = m.projTasks(p.id);

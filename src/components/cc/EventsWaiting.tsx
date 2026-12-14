@@ -11,7 +11,7 @@ import { useEventChanges } from "./EventChanges";
 import { useCc, useRun } from "./context";
 
 /** Upcoming calendar events with a workflow that haven't been approved yet (null while loading). */
-export function useEventsWaiting() {
+export function useEventsWaiting(horizonDays = 180) {
   const { m, actor } = useCc();
   const q = useEventData(actor.isAdmin);
   if (!actor.isAdmin || !q.data?.ref) return null;
@@ -21,17 +21,27 @@ export function useEventsWaiting() {
       q.data,
       m.people.map((p) => p.id),
     ),
+    horizonDays,
   );
 }
 
 /** New calendar events whose workflow is ready: each step already assigned by role. One click approves. */
-export function EventsWaiting({ all = false }: { all?: boolean }) {
+export function EventsWaiting({
+  all = false,
+  horizonDays = 180,
+  title = "Big events ready to approve",
+}: {
+  all?: boolean;
+  /** How far ahead to look (days). */
+  horizonDays?: number;
+  title?: string;
+}) {
   const { m, actor, go } = useCc();
   const [showAll, setShowAll] = useState(all);
   const run = useRun();
   const qc = useQueryClient();
   const q = useEventData(actor.isAdmin);
-  const waiting = useEventsWaiting();
+  const waiting = useEventsWaiting(horizonDays);
   if (!waiting?.length || !q.data?.ref) return null;
   const data = q.data;
   const ref = data.ref!;
@@ -39,7 +49,7 @@ export function EventsWaiting({ all = false }: { all?: boolean }) {
   return (
     <Section
       id="cc-events-waiting"
-      title="Big events ready to approve"
+      title={title}
       count={waiting.length}
       description="Big events from the calendar. Steps are already assigned by role; nothing reaches the team until you approve."
     >
