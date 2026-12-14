@@ -79,7 +79,8 @@ type ProjSort = "due" | "name" | "progress" | "overdue";
 export function ProjectsView() {
   const { m, nav, go } = useCc();
   const [creating, setCreating] = useState(false);
-  const [filter, setFilter] = useState<ProjFilter>("all");
+  // Projects (not event projects) first: recurring event projects are under Events.
+  const [filter, setFilter] = useState<ProjFilter>("other");
   const [sort, setSort] = useState<ProjSort>("due");
   const pr = m.project(nav.projectId);
   if (pr && m.projects.includes(pr)) return <ProjectPage pr={pr} />;
@@ -90,19 +91,22 @@ export function ProjectsView() {
   const overdueOf = (id: string) =>
     m.projTasks(id).filter((t) => late(t) && !t.needs_confirmation).length;
   const FILTERS: [ProjFilter, string, (p: Project) => boolean][] = [
+    ["other", "Projects", (p) => !p.event],
+    ["events", "Events", (p) => !!p.event],
     ["all", "All", () => true],
     [
       "mine",
       "Mine",
       (p) => !!me && (p.lead_id === me || m.projTasks(p.id).some((t) => t.person_id === me)),
     ],
-    ["events", "Events", (p) => !!p.event],
-    ["other", "Other projects", (p) => !p.event],
     ["overdue", "Has overdue", (p) => overdueOf(p.id) > 0],
     ["review", "Needs review", (p) => m.gaps(p).length > 0],
   ];
   const test = FILTERS.find(([id]) => id === filter)![2];
   const shown = active.filter(test).sort((a, b) => {
+    // Projects before event projects wherever both are listed.
+    const ev = Number(!!a.event) - Number(!!b.event);
+    if (ev) return ev;
     if (sort === "name") return a.name.localeCompare(b.name);
     if (sort === "progress")
       return (m.counts(m.projTasks(a.id)).pct ?? 0) - (m.counts(m.projTasks(b.id)).pct ?? 0);

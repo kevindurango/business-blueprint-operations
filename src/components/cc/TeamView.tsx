@@ -1,4 +1,7 @@
 import { UrgentPopup } from "./UrgentPopup";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { checkinLines } from "@/lib/cc/checkin";
 import { MeetingsView } from "./Meetings";
 import { useEffect, useMemo, useState } from "react";
@@ -626,14 +629,38 @@ function NewTaskForm({ p, onDone }: { p: Person; onDone: () => void }) {
   );
 }
 
+/** Workflow id → the tiers of its event types (null until loaded, or before the function exists). */
+function useWorkflowTiers() {
+  const q = useQuery({
+    queryKey: ["cc-workflow-tiers"],
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await (supabase as unknown as SupabaseClient).rpc(
+        "cc_workflow_tiers",
+      );
+      return error ? null : ((data ?? {}) as Record<string, string[]>);
+    },
+  });
+  return q.data ?? null;
+}
+
 /** The projects this person is involved in: they lead it, own one of its milestones or have a task in it.
  *  Each shows its progress, and its open work by person (the team's own tasks, not management-only ones). */
 function MyProjects({ me }: { me: string }) {
   const { m } = useCc();
+  // Only big events and special projects: routine (small and medium) event projects stay out of this list
+  // (their tasks are in My work as usual).
+  const tiers = useWorkflowTiers();
+  const isRoutineEvent = (pr: (typeof m.projects)[number]) => {
+    if (!pr.event || !pr.workflow || !tiers) return false;
+    const t = tiers[pr.workflow];
+    return !!t && !t.includes("big");
+  };
   const involved = m.projects
     .filter(
       (pr) =>
         pr.status !== "cancelled" &&
+        !isRoutineEvent(pr) &&
         (pr.lead_id === me ||
           m.projMs(pr.id).some((x) => x.owner_id === me) ||
           m.projTasks(pr.id).some((t) => t.person_id === me)),
@@ -654,7 +681,7 @@ function MyProjects({ me }: { me: string }) {
     <Section
       title="My projects"
       count={involved.length}
-      description="Projects you lead, own a milestone in, or have tasks in."
+      description="Big events and special projects you lead, own a milestone in, or have tasks in. Regular events (Workshop Wednesday, AI Friday, Dale Direct, Deep Dive, A-Teams…) aren't listed here; their tasks are in My work."
     >
       <div className="space-y-3">
         {involved.map((pr) => {
