@@ -1,8 +1,16 @@
 import type { ReactNode } from "react";
-import { CalendarCheck2, CalendarOff, CalendarSync, CircleAlert, Scale } from "lucide-react";
+import {
+  CalendarCheck2,
+  CalendarOff,
+  CalendarSync,
+  CircleAlert,
+  MessagesSquare,
+  Scale,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { today } from "@/lib/cc/dates";
 import { useLeaveAdmin } from "@/lib/leave";
+import { useMeetings } from "@/lib/cc/meetings";
 import { useCc } from "./context";
 import { useEventChanges } from "./EventChanges";
 import { useEventsWaiting } from "./EventsWaiting";
@@ -20,6 +28,8 @@ export function StartHere({ attention }: { attention: number }) {
     actor.isAdmin,
   );
   const leaveWaiting = (leave.data?.requests ?? []).filter((r) => r.status === "pending").length;
+  const meetings = useMeetings(actor.isAdmin);
+  const toReview = (meetings.data?.meetings ?? []).filter((x) => x.status === "ready").length;
   const heavy = m.people.filter((p) => m.loadLabel(m.stats(p.id).load)[1] === "heavy");
   const scrollTo = (id: string) =>
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -67,6 +77,14 @@ export function StartHere({ attention }: { attention: number }) {
       onClick: () => go({ tab: "leave" }),
     },
     {
+      icon: MessagesSquare,
+      n: meetings.data ? toReview : null,
+      label: toReview === 1 ? "meeting with tasks to review" : "meetings with tasks to review",
+      none: "No meeting tasks to review",
+      act: "Open Meetings",
+      onClick: () => go({ tab: "meetings" }),
+    },
+    {
       icon: Scale,
       n: heavy.length,
       label: heavy.length === 1 ? "person with a heavy load" : "people with a heavy load",
@@ -90,7 +108,7 @@ export function StartHere({ attention }: { attention: number }) {
             : "All clear. Nothing needs you right now."}
         </p>
       </div>
-      <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+      <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {items.map((i) => (
           <Item key={i.label} {...i} />
         ))}

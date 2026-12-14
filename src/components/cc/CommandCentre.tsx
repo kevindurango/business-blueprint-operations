@@ -21,6 +21,7 @@ import { RecurringView } from "./Recurring";
 import { MeetingsView } from "./Meetings";
 import { LeaveView } from "./LeaveView";
 import { useLeaveAdmin } from "@/lib/leave";
+import { useMeetings } from "@/lib/cc/meetings";
 import { TeamView } from "./TeamView";
 import { PageTip } from "./PageTips";
 import {
@@ -47,7 +48,7 @@ function loadNav(): Nav {
   try {
     const raw = localStorage.getItem(NAV_KEY);
     const saved = raw ? { ...DEFAULT_NAV, ...(JSON.parse(raw) as Partial<Nav>) } : DEFAULT_NAV;
-    // Pages that are now hidden (Meetings) open Home instead.
+    // A page that no longer exists opens Home instead.
     return sectionOf(saved.tab) ? saved : { ...saved, tab: DEFAULT_NAV.tab };
   } catch {
     return DEFAULT_NAV;
@@ -89,6 +90,8 @@ export function CommandCentre() {
     return `${t.getMonth() >= 6 ? t.getFullYear() : t.getFullYear() - 1}-07-01`;
   })();
   const leaveAdmin = useLeaveAdmin(leaveOn, !!data?.isAdmin);
+  // Meetings with tasks ready to review, for the count beside Meetings.
+  const meetings = useMeetings(!!data?.isAdmin);
   // Big events waiting for approval, for the count beside Events.
   const eventData = useEventData(!!data?.isAdmin);
   const mode = data?.isAdmin ? nav.mode : "team";
@@ -161,6 +164,7 @@ export function CommandCentre() {
           ).length
         : 0,
     leave: (leaveAdmin.data?.requests ?? []).filter((r) => r.status === "pending").length,
+    meetings: (meetings.data?.meetings ?? []).filter((x) => x.status === "ready").length,
   };
 
   // Five sections (Home, Projects, Events, Team, Setup); the current section's pages show as sub-tabs below.

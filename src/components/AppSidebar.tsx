@@ -87,8 +87,7 @@ export type CcTab =
   | "meetings"
   | "leave";
 /** The admin pages in five sections: where you work (Home, Projects, Events, Team) and where you configure
- *  (Setup). Each section's pages show as its sub-tabs; the sidebar lists them under the section. Meetings is
- *  hidden until someone needs it. */
+ *  (Setup). Each section's pages show as its sub-tabs; the sidebar lists them under the section. */
 export const CC_SECTIONS: {
   id: "home" | "projects" | "events" | "team" | "setup";
   label: string;
@@ -118,6 +117,7 @@ export const CC_SECTIONS: {
       ["workload", "Workload", Scale],
       ["people", "Worklists", Users],
       ["leave", "Who's away", CalendarOff],
+      ["meetings", "Meetings", MessagesSquare],
     ],
   },
   {
