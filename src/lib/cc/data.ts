@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAll } from "@/lib/fetch-all";
+import { setOfficeClosures } from "./schedule";
 import type {
   Activity,
   CcData,
@@ -61,6 +62,20 @@ async function loadAll(): Promise<CcLoad | null> {
   if (!isAdmin && !myPersonId) return null; // signed in, but not on the team list
   // Top up repeating tasks before reading tasks (does nothing until the repeating-tasks migration has run).
   await db.rpc("cc_generate_recurring");
+  // Office closures ("Office closed" on the calendar): no task starts while the office is closed.
+  const closed = await db
+    .from("custom_events")
+    .select("title,date,end_date")
+    .eq("category", "teamaway");
+  setOfficeClosures(
+    ((closed.data ?? []) as { title: string; date: string; end_date: string | null }[]).map(
+      (c) => ({
+        title: c.title,
+        start: c.date,
+        end: c.end_date ?? c.date,
+      }),
+    ),
+  );
   const [
     people,
     projects,

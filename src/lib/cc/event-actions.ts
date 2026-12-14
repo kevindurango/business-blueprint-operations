@@ -25,7 +25,7 @@ import {
   type Proposal,
   type Workflow,
 } from "./events";
-import { leaveByPerson, leaveText, type LeaveByPerson } from "./schedule";
+import { avoidClosure, leaveByPerson, leaveText, type LeaveByPerson } from "./schedule";
 import type { Person, Project, Task } from "./types";
 
 const db = supabase as unknown as SupabaseClient;
@@ -160,7 +160,7 @@ export async function approveEvent(
         due,
         original_due: t.due,
         ...(taskLeadDays !== undefined && due
-          ? { active_from: toWeekday(addDays(due, -taskLeadDays)) }
+          ? { active_from: avoidClosure(toWeekday(addDays(due, -taskLeadDays))) }
           : {}),
         revised_due: null,
         status: "not_started",

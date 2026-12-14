@@ -543,6 +543,16 @@ export const tierOf = (ref: EventRef, settings: EventSettings, typeId: string) =
   return ref.ETYPES.find((e) => e.id === typeId)?.tier ?? null;
 };
 
+/** In a monthly project, "this month's" / "the month" means the project's month, which isn't the month the work is
+ *  done in (January's set-up happens in December), so the title names it: "Add January's sessions…". */
+export function forMonth(title: string, ym: string) {
+  const m = new Date(ym + "-01T00:00:00Z").toLocaleDateString("en-AU", {
+    month: "long",
+    timeZone: "UTC",
+  });
+  return title.replace(/\b(this|the) month's\b/gi, `${m}'s`).replace(/\b(this|the) month\b/gi, m);
+}
+
 const monthName = (ym: string) =>
   new Date(ym + "-01T00:00:00Z").toLocaleDateString("en-AU", {
     month: "long",
@@ -604,7 +614,7 @@ export function proposal(
           key: step.id + suffix,
           stepId: step.id,
           title:
-            step.t +
+            (wf.monthly ? forMonth(step.t, sessions[0].start.slice(0, 7)) : step.t) +
             (stage.scope === "session" && sessions.length > 1 ? ` · ${fmtDate(s.start)}` : ""),
           comp: step.c ?? "",
           rule: step.txt,

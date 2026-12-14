@@ -1,6 +1,7 @@
 // The Command Centre's rules (overdue, scheduling, workload, focus, project health), following
 // the Command Centre rebuild spec. Pure functions over one data snapshot.
 import { addDays, dayDiff, fmtDate, manilaDate, plural, toWeekday, today } from "./dates";
+import { avoidClosure } from "./schedule";
 import type { CcData, Focus, Gate, Milestone, Person, Priority, Project, Task } from "./types";
 
 export const WEIGHT: Record<Priority, number> = { critical: 3, high: 2, normal: 1, low: 0.5 };
@@ -62,10 +63,18 @@ export function createModel(data: CcData, mode: Mode) {
     const raw = addDays(t.due, -REPEAT_LEAD);
     return { date: toWeekday(raw), src: `Repeating task: ${REPEAT_LEAD} days before it's due` };
   };
+  // Never while the office is closed: a start date in a closure moves to the last working day before it.
+  const offClosure = (a: { date: string; src: string } | null) => {
+    if (!a) return null;
+    const date = avoidClosure(a.date);
+    return date === a.date ? a : { date, src: `${a.src}, moved off the office closure` };
+  };
   const activation = (t: Task) =>
-    t.active_from
-      ? { date: t.active_from, src: "Set on this task" }
-      : (repeatActiveFrom(t) ?? msActiveFrom(milestone(t.milestone_id)));
+    offClosure(
+      t.active_from
+        ? { date: t.active_from, src: "Set on this task" }
+        : (repeatActiveFrom(t) ?? msActiveFrom(milestone(t.milestone_id))),
+    );
   const mustShow = (t: Task) => {
     const n = dayDiff(t.due);
     return (
