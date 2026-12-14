@@ -637,9 +637,14 @@ export function proposal(
           flag: step.flag ?? "",
           gate: step.gate ?? "",
           past: !!due && due < now,
-          // A prerequisite in the same per-session stage means the same session's task.
-          after: (step.after ?? []).map((id) =>
-            stage.steps.some((x) => x.id === id) ? id + suffix : id,
+          // A per-session prerequisite means the same session's task (in any per-session stage); a
+          // once-a-month step that waits for a per-session step waits for every session's task.
+          after: (step.after ?? []).flatMap((id) =>
+            scopeOf.get(id) !== "session"
+              ? [id]
+              : stage.scope === "session"
+                ? [id + suffix]
+                : sessions.map((x) => `${id}-${x.start}`),
           ),
           needs: step.needs ?? [],
           weekendFrom: (() => {
