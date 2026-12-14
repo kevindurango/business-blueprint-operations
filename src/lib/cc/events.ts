@@ -160,6 +160,9 @@ export interface CalEvent {
   speaker?: string;
 }
 
+/** Calendar event types the Command Centre leaves out of Events altogether (still on the calendar). */
+const NOT_COMMAND_CENTRE_EVENTS = ["onebrain"]; // 1Brain Launch
+
 /** Calendar category → event type in the Command Centre's reference. */
 const CATEGORY_TYPE: Record<string, string> = {
   deepdive: "dd",
@@ -187,7 +190,6 @@ const CATEGORY_TYPE: Record<string, string> = {
   mastersbalesin: "balesin",
   nzevents: "nzaus",
   ausevents: "nzaus",
-  onebrain: "launch",
 };
 
 /** The event type for a calendar event: an admin override, else matched from its category.
@@ -247,7 +249,7 @@ async function loadCalendarEvents(): Promise<CalEvent[]> {
   const gone = new Set<string>((removed.data as string[] | null) ?? []);
   const isWork = (category: string) => {
     const c = categoryById[category];
-    return !c || groupOf(c) !== "travel";
+    return (!c || groupOf(c) !== "travel") && !NOT_COMMAND_CENTRE_EVENTS.includes(category);
   };
   const fromCode: CalEvent[] = builtInEvents
     .filter((e) => !gone.has(e.id) && !e.teamKind && isWork(e.category))
