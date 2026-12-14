@@ -48,7 +48,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import {
-  CALENDAR_TITLE,
   CALENDAR_YEAR,
   categories,
   CATEGORY_GROUPS,
@@ -114,6 +113,7 @@ import {
   teamKindOf,
   teamLabel,
   visibleIn,
+  calendarTitle,
   isDaleTravel,
   isTeamHoliday,
   type CalendarView,
@@ -167,7 +167,7 @@ export function CalendarDashboard() {
       exportRef.current.classList.add("calendar-pdf-export");
       await exportElementToPdf(
         exportRef.current,
-        pdfFileName(cursor, view),
+        pdfFileName(cursor, view, calendarTitle(calendarView)),
         view === "month" && isMobile ? "portrait" : "landscape",
       );
     } catch (err) {
@@ -184,12 +184,15 @@ export function CalendarDashboard() {
     try {
       const year = cursor.getFullYear();
       await exportCalendarToDocx({
-        title: CALENDAR_TITLE,
+        title: calendarTitle(calendarView),
         year,
         byDate,
-        legend: categories.filter((c) => !hidden.has(c.id)),
+        // Only the event types on this calendar this year.
+        legend: categories.filter(
+          (c) => !hidden.has(c.id) && colors.some((x) => x.id === c.id),
+        ),
         logoUrl: bbLogo.url,
-        fileName: pdfFileName(cursor, "year").replace(/\.pdf$/, ".docx"),
+        fileName: pdfFileName(cursor, "year", calendarTitle(calendarView)).replace(/\.pdf$/, ".docx"),
       });
     } catch (err) {
       console.error(err);
@@ -756,7 +759,7 @@ export function CalendarDashboard() {
               {selectedViewName}
             </h1>
             <div className="pdf-export-only font-display text-3xl font-semibold">
-              {CALENDAR_TITLE} {cursor.getFullYear()}
+              {calendarTitle(calendarView)} {cursor.getFullYear()}
             </div>
             <div className={`flex flex-wrap items-center gap-2 lg:justify-end ${PDF_HIDE_CLASS}`}>
               {sidebarOn ? null : <SidebarToggle onClick={() => setSidebarOn(true)} />}
@@ -995,26 +998,15 @@ export function CalendarDashboard() {
               )}
             </div>
           </footer>
+          {/* Colour key on the download: only the colours on this calendar this year (as in "All colors"). */}
           <div className="pdf-export-only mt-4 flex-wrap gap-2">
-            {categories
-              .filter(
-                (c) =>
-                  !hidden.has(c.id) &&
-                  c.label.toLowerCase() !== "events" &&
-                  ![
-                    "teambirthday",
-                    "teamonleave",
-                    "teamtravel",
-                    "daletravel",
-                    "deantravel",
-                    "teamaway",
-                  ].includes(c.id),
-              )
+            {colors
+              .filter((c) => !hidden.has(c.id))
               .map((c) => (
                 <span key={c.id} className="flex items-center gap-1.5 text-[11px]">
                   <span
-                    className="team-legend-swatch ring-1 ring-border"
-                    style={{ backgroundColor: c.color }}
+                    className={`team-legend-swatch ring-1 ring-border ${c.appearance ?? ""}`}
+                    style={c.color ? { backgroundColor: c.color } : undefined}
                   />
                   {c.label}
                 </span>

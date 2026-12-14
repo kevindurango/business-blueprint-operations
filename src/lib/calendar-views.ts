@@ -12,6 +12,11 @@ export const CALENDAR_VIEWS: { id: CalendarView; label: string }[] = [
   { id: "emerging", label: "Emerging Leaders" },
   { id: "team", label: "Team" },
 ];
+/** The title used on downloads (PDF and Word): "Members Calendar", "Team Calendar", "Master Calendar"… */
+export const calendarTitle = (view: CalendarView) => {
+  const label = CALENDAR_VIEWS.find((v) => v.id === view)?.label ?? "Calendar";
+  return /calendar$/i.test(label) ? label : `${label} Calendar`;
+};
 export const audienceLabel = (id: Audience) => CALENDAR_VIEWS.find((v) => v.id === id)?.label ?? id;
 
 /** Event types every member calendar shows (Members, Aus and NZ). */

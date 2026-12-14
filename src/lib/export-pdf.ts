@@ -50,9 +50,11 @@ export async function exportElementToPdf(
 }
 
 /** "Ops_Calendar_August_2026.pdf" (month view) or "Ops_Calendar_2026.pdf" (year view). */
-export const pdfFileName = (date: Date, view: "month" | "year") => {
+/** "Members_Calendar_2027.pdf", "Team_Calendar_March_2027.pdf"… (named after the calendar being viewed). */
+export const pdfFileName = (date: Date, view: "month" | "year", title = "Calendar") => {
   const year = date.getFullYear();
-  if (view === "year") return `Ops_Calendar_${year}.pdf`;
+  const name = title.trim().replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") || "Calendar";
+  if (view === "year") return `${name}_${year}.pdf`;
   const month = date.toLocaleString("en-US", { month: "long" });
-  return `Ops_Calendar_${month}_${year}.pdf`;
+  return `${name}_${month}_${year}.pdf`;
 };
