@@ -8,7 +8,8 @@
 --   seasonal email banner & graphics (1 week before Summer, Autumn, Winter and Spring).
 -- Owners follow the SOP and the job descriptions: OP Master = CRM & Automations Champion, Zoom Master = Outbound
 -- Connections & Support Officer, Member Support Team = Member Concierge, consultant = Business Blueprint Consultant.
--- Run once in Supabase → SQL Editor, after the job descriptions update. Safe to run again.
+-- Run once in Supabase → SQL Editor, after the job descriptions update. Safe to run again (the workflow is only
+-- added if it isn't there, so later edits are kept).
 
 BEGIN;
 
@@ -93,7 +94,8 @@ SET value = jsonb_set(value, '{WF,ateam}', $wf${
   }
  ]
 }$wf$::jsonb)
-WHERE key = 'eventref';
+-- Only when the A-Team workflow isn't there yet: running this again never undoes edits made in the workflow editor.
+WHERE key = 'eventref' AND NOT (value->'WF' ? 'ateam');
 
 -- The "A-Teams" event type now uses this workflow.
 UPDATE public.cc_settings
