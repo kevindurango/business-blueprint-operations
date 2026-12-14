@@ -154,6 +154,8 @@ function initialCursor() {
 
 /** The Team calendar's colour chip for email send-outs. */
 const EMAIL_SENDOUT_COLOR = "team-email";
+/** An email send-out shown on the Team calendar (read-only, not a calendar entry). */
+const isEmailSendout = (e: CalendarEvent) => e.category === "emailsendout";
 
 export function CalendarDashboard() {
   const [calendarView, setCalendarView] = useState<CalendarView>("master");
@@ -269,7 +271,9 @@ export function CalendarDashboard() {
     setNotificationVersion((v) => v + 1);
   };
   const canManage = (event: CalendarEvent) =>
-    teamKindOf(event)
+    isEmailSendout(event)
+      ? false // shown from the Command Centre, not a calendar entry
+      : teamKindOf(event)
       ? canManageTeam(event, user?.id, canEdit, isTeamMember) &&
         (calendarView === "team" || canEdit)
       : canEdit;
@@ -485,8 +489,8 @@ export function CalendarDashboard() {
           date: r.day,
           time: "",
           location: "",
-          category: "weeklynewsletter",
-          description: "Email send-out",
+          category: "emailsendout",
+          description: "Email send-out. Goes out on this day.",
         },
       ];
     return out;
@@ -516,6 +520,7 @@ export function CalendarDashboard() {
         ...(absences[selectedDay] ?? []),
         ...(travelLines[selectedDay] ?? []),
         ...(teamHolidays[selectedDay] ?? []),
+        ...(emailSendouts[selectedDay] ?? []),
       ]
     : [];
 
@@ -524,7 +529,8 @@ export function CalendarDashboard() {
       !byDate[dayKey]?.length &&
       !absences[dayKey]?.length &&
       !travelLines[dayKey]?.length &&
-      !teamHolidays[dayKey]?.length
+      !teamHolidays[dayKey]?.length &&
+      !emailSendouts[dayKey]?.length
     ) {
       // Empty day: only editors get the quick "add event" dialog.
       if (calendarView === "team" && user && isTeamMember)
@@ -1213,7 +1219,7 @@ export function CalendarDashboard() {
                         : undefined
                     }
                     onDateChange={
-                      canEdit && !teamKindOf(selectedEvent)
+                      canEdit && !teamKindOf(selectedEvent) && !isEmailSendout(selectedEvent)
                         ? (iso) => moveEvent(selectedEvent, selectedEvent.date, iso)
                         : undefined
                     }

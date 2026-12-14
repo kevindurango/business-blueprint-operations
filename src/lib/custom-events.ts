@@ -13,7 +13,7 @@ const storedShowIn = (e: CalendarEvent) => showInOf(e).filter((a) => STORED_CALE
 /** Event types offered in the add-event form — optionally filtered by category group. */
 export const getEventTypes = (group?: string) =>
   categories
-    .filter((c) => c.label.toLowerCase() !== "events" && !["teambirthday", "teamonleave", "teamtravel", "teamaway", "daletravel", "deantravel"].includes(c.id) && !isOnHold(c.id) && (!group || (c.group ?? "live") === group))
+    .filter((c) => c.label.toLowerCase() !== "events" && !["teambirthday", "teamonleave", "teamtravel", "teamaway", "daletravel", "deantravel", "emailsendout"].includes(c.id) && !isOnHold(c.id) && (!group || (c.group ?? "live") === group))
     .map((c) => ({ value: c.label, category: c.id }));
 
 export type EventTypeValue = string;

@@ -69,6 +69,8 @@ export const categories: EventCategory[] = [
   { id: "productlaunch", label: "Product Launch", color: "#7C3AED", text: "light", group: "marketing" },
   { id: "fbads", label: "FB Ads Window", color: "#1877F2", text: "light", group: "marketing" },
   { id: "weeklynewsletter", label: "Weekly Newsletter", color: "#0E9F6E", text: "light", group: "marketing" },
+  // Not a calendar entry: the Team calendar's email send-outs (newsletters, members update, event promo emails).
+  { id: "emailsendout", label: "Email send-out", color: "#0E9F6E", text: "light", group: "marketing" },
   { id: "membersupdate", label: "Monthly Members Update", color: "#0BA5C0", text: "light", group: "marketing" },
   // Internal operations
   { id: "internalmeeting", label: "Internal Meeting", color: "#90A4AE", text: "dark", group: "ops" },
