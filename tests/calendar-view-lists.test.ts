@@ -59,8 +59,11 @@ describe("calendar views", () => {
     expect(views(ev("nzateam"))).toEqual(["master", "nz"]);
   });
   test("Emerging Leaders calendar", () => {
-    for (const c of ["workshop", "emergingleaders", "elmastermind", "elhotseat", "elplanning"])
+    for (const c of ["emergingleaders", "elmastermind", "elhotseat", "elplanning"])
       expect(views(ev(c))).toEqual(["master", "emerging"]);
+  });
+  test("Workshop Wednesday: Members and Emerging Leaders calendars", () => {
+    expect(views(ev("workshop"))).toEqual(["master", "members", "emerging"]);
   });
   test("Team calendar: leave, birthdays, office closure, public holidays, Dale's travel only", () => {
     expect(views(ev("teamonleave", { teamKind: "leave" }))).toEqual(["team"]);

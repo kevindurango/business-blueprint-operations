@@ -35,7 +35,7 @@ const MEMBER_TYPES = [
 ];
 /** Which event types each audience calendar shows. The Master calendar shows everything. */
 export const VIEW_TYPES: Record<Audience, string[]> = {
-  members: MEMBER_TYPES,
+  members: [...MEMBER_TYPES, "workshop"], // + Workshop Wednesday
   aus: [...MEMBER_TYPES, "ausevents", "ateam"], // + AUS Sales Events, AUS A-Team Meetings
   nz: [...MEMBER_TYPES, "nzateam", "nzevents"], // + NZ A-Team Meetings, NZ Sales Events (online and in person)
   emerging: ["workshop", "emergingleaders", "elmastermind", "elhotseat", "elplanning"],
