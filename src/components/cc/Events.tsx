@@ -43,6 +43,9 @@ import { PageHero } from "./Hero";
 import { WorkflowsPage } from "./WorkflowEditor";
 import { useCc, useRun } from "./context";
 
+/** A pill whose text can be long (a list of steps, a reason): wraps instead of widening the row. */
+const WRAP = "h-auto min-h-[22px] whitespace-normal py-1 leading-snug";
+
 type Sub = "types" | "workflows";
 
 /** Events: Upcoming (the calendar's events and where each stands) or To approve (big events waiting for you).
@@ -644,7 +647,7 @@ function ProposalPanel({
                     <li
                       key={t.key}
                       className={cn(
-                        "grid gap-2 px-3 py-2 text-sm md:grid-cols-[auto_1fr_200px] md:items-center",
+                        "grid grid-cols-1 gap-2 px-3 py-2 text-sm md:grid-cols-[auto_minmax(0,1fr)_200px] md:items-center",
                         !included(t.key) && "opacity-50",
                       )}
                     >
@@ -688,44 +691,46 @@ function ProposalPanel({
                             </Pill>
                           )}
                           {t.weekendFrom && (
-                            <Pill className="bg-slate-100 text-slate-800">
+                            <Pill className={cn("bg-slate-100 text-slate-800", WRAP)}>
                               {t.closedFor
                                 ? `Office closed ${fmtDate(t.weekendFrom)}: moved to the last working day before`
                                 : `Moved off the weekend (${fmtDate(t.weekendFrom)})`}
                             </Pill>
                           )}
                           {sc.leave && t.due && (
-                            <Pill className="cc-tone-mgmt">
+                            <Pill className={cn("cc-tone-mgmt", WRAP)}>
                               Brought forward from {fmtDate(t.due)}:{" "}
                               {leaveText(nameOf(sc.owner!), sc.leave)}
                             </Pill>
                           )}
                           {sc.eventDayLeave && (
-                            <Pill className="cc-tone-bad">
+                            <Pill className={cn("cc-tone-bad", WRAP)}>
                               {nameOf(sc.owner!)} is on approved leave on the event day: assign
                               someone else
                             </Pill>
                           )}
                           {t.subtasks > 0 && (
-                            <Pill className="cc-tone-progress">
+                            <Pill className={cn("cc-tone-progress", WRAP)}>
                               Main task · {t.subtasks} step{t.subtasks === 1 ? "" : "s"} · done when
                               they're all done
                             </Pill>
                           )}
                           {t.parentKey && (
-                            <Pill className="bg-slate-100 text-slate-800">
+                            <Pill className={cn("bg-slate-100 text-slate-800", WRAP)}>
                               Step of: {titleOf(t.parentKey)}
                             </Pill>
                           )}
                           {t.gate && <Pill className="cc-tone-progress">Gate: {t.gate}</Pill>}
                           {t.needs.map((g) => (
-                            <Pill key={g} className="bg-slate-200 text-slate-700">
+                            <Pill key={g} className={cn("bg-slate-200 text-slate-700", WRAP)}>
                               🔒 Waits for confirmation:{" "}
                               {p.wf.gates?.find((x) => x.id === g)?.name ?? g}
                             </Pill>
                           ))}
                           {t.after.length > 0 && (
-                            <Pill className="border border-border text-muted-foreground">
+                            <Pill
+                              className={cn("border border-border text-muted-foreground", WRAP)}
+                            >
                               After:{" "}
                               {t.after
                                 .map((k) => all.find((x) => x.key === k)?.title ?? k)

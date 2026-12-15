@@ -90,7 +90,7 @@ export function RecurringView() {
                   </div>
                   <div className="flex min-w-0 basis-56 items-center gap-2 text-sm">
                     <Avatar name={a.person} size={24} />
-                    <span className="min-w-0 truncate">
+                    <span className="min-w-0 sm:truncate">
                       {a.person ?? (
                         <span className="text-[var(--bb-bad-ink)]">No one assigned</span>
                       )}
