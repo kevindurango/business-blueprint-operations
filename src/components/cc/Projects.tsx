@@ -187,7 +187,7 @@ export function ProjectsView() {
       {filter === "events" && (
         <EventsWaiting all horizonDays={400} title="Coming up: big events waiting for approval" />
       )}
-      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
         {shown.map((p) => {
           const ts = m.projTasks(p.id);
           const c = m.counts(ts);
