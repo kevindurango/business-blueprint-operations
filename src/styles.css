@@ -379,3 +379,58 @@ html:not(.dark) .cc-brand {
 .team-legend-swatch.team-dale { background: linear-gradient(to bottom, transparent calc(100% - 2px), var(--foreground) calc(100% - 2px)); }
 /* Email send-out on the Team calendar: what goes out that day, in the newsletter green. */
 .team-email { background: #e3f5ee; color: #0b6b4a; }
+
+/* ---------- Sign-in page: moving brand assets ----------
+   The page sets --px / --py (-1…1, where the pointer is) on .auth-scene; layers move by those at
+   their own depth. Everything here is transform/opacity only, and still for reduced motion. */
+.auth-scene { --px: 0; --py: 0; }
+.auth-layer {
+  transform: translate3d(calc(var(--px) * var(--depth, 10px) * -1), calc(var(--py) * var(--depth, 10px) * -1), 0);
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.auth-glow { animation: auth-drift 22s ease-in-out infinite alternate; will-change: transform; }
+.auth-glow-2 { animation-duration: 28s; animation-delay: -9s; }
+.auth-spotlight {
+  background: radial-gradient(28rem 28rem at calc(50% + var(--px) * 50%) calc(50% + var(--py) * 50%),
+    rgba(0, 189, 221, 0.13), transparent 70%);
+  transition: background 0.4s ease-out;
+}
+.auth-sparkle { animation: auth-float var(--dur, 9s) ease-in-out infinite; animation-delay: var(--delay, 0s); }
+.auth-sparkle > svg { animation: auth-twinkle var(--tw, 3.2s) ease-in-out infinite; animation-delay: var(--delay, 0s); }
+.auth-spin { animation: auth-spin 14s linear infinite; }
+.auth-wiggle { animation: auth-wiggle 5s ease-in-out infinite; transform-origin: 30% 70%; }
+.auth-marquee { animation: auth-marquee 38s linear infinite; }
+.auth-card {
+  transform: perspective(1200px) rotateY(calc(var(--px) * 3deg)) rotateX(calc(var(--py) * -3deg));
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.auth-burst {
+  position: absolute; pointer-events: none;
+  animation: auth-burst 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes auth-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(6%, -4%, 0) scale(1.08); }
+  100% { transform: translate3d(-5%, 5%, 0) scale(0.96); }
+}
+@keyframes auth-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(var(--fx, 8px), var(--fy, -14px), 0) rotate(var(--fr, 25deg)); }
+}
+@keyframes auth-twinkle {
+  0%, 100% { opacity: var(--o, 0.8); transform: scale(1); }
+  50% { opacity: calc(var(--o, 0.8) * 0.35); transform: scale(0.7); }
+}
+@keyframes auth-spin { to { transform: rotate(360deg); } }
+@keyframes auth-wiggle { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(2deg) scale(1.04); } }
+@keyframes auth-marquee { to { transform: translateX(-50%); } }
+@keyframes auth-burst {
+  0% { opacity: 1; transform: translate(-50%, -50%) rotate(0deg) scale(0.4); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--bx)), calc(-50% + var(--by))) rotate(var(--br)) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-layer, .auth-card { transform: none !important; transition: none; }
+  .auth-glow, .auth-sparkle, .auth-sparkle > svg, .auth-spin, .auth-wiggle, .auth-marquee { animation: none; }
+  .auth-burst { display: none; }
+}

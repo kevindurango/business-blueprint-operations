@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -51,10 +51,11 @@ function Tape() {
       className="pointer-events-none relative -mx-10 mb-12 mt-4 rotate-[-6deg] bg-[#E0506E] py-2 shadow-lg lg:absolute lg:inset-x-[-2.5rem] lg:bottom-14 lg:m-0"
     >
       <div
-        className="flex gap-6 whitespace-nowrap text-2xl font-extrabold uppercase tracking-wide text-[#00254C]"
+        className="auth-marquee flex w-max gap-6 whitespace-nowrap text-2xl font-extrabold uppercase tracking-wide text-[#00254C]"
         style={COND}
       >
-        {[...Array(4)].flatMap((_, r) =>
+        {/* Two identical halves, so sliding by half loops seamlessly. */}
+        {[...Array(8)].flatMap((_, r) =>
           words.map((w, j) => (
             <span key={`${r}-${j}`} className="flex items-center gap-6">
               <span className={j % 2 ? "text-transparent [-webkit-text-stroke:1.2px_#00254C]" : ""}>
@@ -66,6 +67,116 @@ function Tape() {
         )}
       </div>
     </div>
+  );
+}
+
+/** The floating sparkles: where (% of the page), size, colour, how far they move with the pointer, and their
+ *  own drift and twinkle timing. Fixed, so the page looks the same on every visit. */
+const FIELD: {
+  x: number;
+  y: number;
+  size: number;
+  color: string;
+  depth: number;
+  dur: number;
+  delay: number;
+  o: number;
+}[] = [
+  { x: 6, y: 14, size: 18, color: "#00BDDD", depth: 18, dur: 9, delay: 0, o: 0.95 },
+  { x: 14, y: 72, size: 12, color: "#FF2F92", depth: 30, dur: 11, delay: -3, o: 0.95 },
+  { x: 24, y: 34, size: 8, color: "#92CB73", depth: 12, dur: 8, delay: -5, o: 0.85 },
+  { x: 33, y: 88, size: 14, color: "#00BDDD", depth: 24, dur: 12, delay: -1, o: 0.75 },
+  { x: 44, y: 8, size: 10, color: "#FFFFFF", depth: 10, dur: 10, delay: -7, o: 0.7 },
+  { x: 52, y: 58, size: 7, color: "#FF2F92", depth: 36, dur: 9, delay: -2, o: 0.75 },
+  { x: 58, y: 22, size: 16, color: "#92CB73", depth: 22, dur: 13, delay: -6, o: 0.65 },
+  { x: 66, y: 92, size: 9, color: "#FFFFFF", depth: 14, dur: 8, delay: -4, o: 0.65 },
+  { x: 74, y: 6, size: 12, color: "#FF2F92", depth: 28, dur: 11, delay: -8, o: 0.9 },
+  { x: 82, y: 46, size: 8, color: "#00BDDD", depth: 40, dur: 10, delay: -1, o: 0.85 },
+  { x: 90, y: 80, size: 20, color: "#00BDDD", depth: 20, dur: 14, delay: -5, o: 0.75 },
+  { x: 95, y: 26, size: 10, color: "#92CB73", depth: 32, dur: 9, delay: -3, o: 0.85 },
+  { x: 3, y: 50, size: 9, color: "#FFFFFF", depth: 26, dur: 12, delay: -9, o: 0.6 },
+  { x: 40, y: 70, size: 6, color: "#00BDDD", depth: 44, dur: 7, delay: -2, o: 0.75 },
+];
+
+const BURST_COLORS = ["#00BDDD", "#FF2F92", "#92CB73", "#FFFFFF"];
+type Burst = { id: number; x: number; y: number };
+
+/** Drifting glows, a soft spotlight that follows the pointer, and the sparkle field (moves with the pointer). */
+function Backdrop() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div
+        className="auth-glow absolute -right-40 -top-40 h-[40rem] w-[60rem] rounded-full"
+        style={{ background: "radial-gradient(closest-side, rgba(0,189,221,0.22), transparent)" }}
+      />
+      <div
+        className="auth-glow auth-glow-2 absolute -bottom-48 -left-48 h-[38rem] w-[52rem] rounded-full"
+        style={{ background: "radial-gradient(closest-side, rgba(0,119,193,0.45), transparent)" }}
+      />
+      <div className="auth-spotlight absolute inset-0" />
+      {FIELD.map((f, i) => (
+        <div
+          key={i}
+          className="auth-layer absolute"
+          style={
+            { left: `${f.x}%`, top: `${f.y}%`, "--depth": `${f.depth}px` } as React.CSSProperties
+          }
+        >
+          <div
+            className="auth-sparkle"
+            style={
+              {
+                "--dur": `${f.dur}s`,
+                "--delay": `${f.delay}s`,
+                "--tw": `${2.4 + (i % 4) * 0.7}s`,
+                "--o": f.o,
+                "--fx": `${(i % 2 ? -1 : 1) * (6 + (i % 3) * 4)}px`,
+                "--fy": `${-10 - (i % 4) * 4}px`,
+                "--fr": `${(i % 2 ? -1 : 1) * 30}deg`,
+                width: f.size * 1.6,
+                height: f.size * 1.6,
+              } as React.CSSProperties
+            }
+          >
+            <Sparkle color={f.color} className="block size-full" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A small burst of sparkles where someone clicks the background. */
+function BurstAt({ b, onDone }: { b: Burst; onDone: () => void }) {
+  return (
+    <>
+      {Array.from({ length: 10 }, (_, i) => {
+        const a = (i / 10) * Math.PI * 2 + (b.id % 7) * 0.3;
+        const r = 60 + (i % 3) * 26;
+        return (
+          <span
+            key={i}
+            aria-hidden
+            className="auth-burst"
+            onAnimationEnd={i === 0 ? onDone : undefined}
+            style={
+              {
+                left: b.x,
+                top: b.y,
+                "--bx": `${Math.cos(a) * r}px`,
+                "--by": `${Math.sin(a) * r}px`,
+                "--br": `${(i % 2 ? -1 : 1) * 120}deg`,
+              } as React.CSSProperties
+            }
+          >
+            <Sparkle
+              color={BURST_COLORS[i % BURST_COLORS.length]}
+              className={i % 2 ? "size-4" : "size-6"}
+            />
+          </span>
+        );
+      })}
+    </>
   );
 }
 
@@ -134,6 +245,31 @@ function AuthPage() {
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const signup = mode === "signup";
+  // Moving assets: the pointer's position (as -1…1) goes into CSS variables, so nothing re-renders as it moves.
+  const scene = useRef<HTMLElement>(null);
+  const frame = useRef(0);
+  const [bursts, setBursts] = useState<Burst[]>([]);
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (e.pointerType === "touch") return;
+    const el = scene.current;
+    if (!el) return;
+    const x = (e.clientX / window.innerWidth) * 2 - 1;
+    const y = (e.clientY / window.innerHeight) * 2 - 1;
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      el.style.setProperty("--px", x.toFixed(3));
+      el.style.setProperty("--py", y.toFixed(3));
+    });
+  };
+  const onPointerDown = (e: React.PointerEvent) => {
+    // Only on the background: never on the form, buttons or links.
+    if ((e.target as HTMLElement).closest("form, button, a, input, label, [data-no-burst]")) return;
+    const box = scene.current?.getBoundingClientRect();
+    if (!box) return;
+    const id = Date.now() + Math.random();
+    setBursts((bs) => [...bs.slice(-5), { id, x: e.clientX - box.left, y: e.clientY - box.top }]);
+  };
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
   const mismatch = signup && confirm.length > 0 && confirm !== password;
 
   useEffect(() => {
@@ -171,18 +307,30 @@ function AuthPage() {
 
   return (
     <main
-      className="relative min-h-screen overflow-hidden font-sans text-white"
-      style={{
-        backgroundColor: NAVY,
-        backgroundImage:
-          "radial-gradient(60rem 40rem at 85% 10%, rgba(0,189,221,0.18), transparent 60%), radial-gradient(50rem 35rem at 0% 100%, rgba(0,119,193,0.35), transparent 60%)",
-      }}
+      ref={scene}
+      onPointerMove={onPointerMove}
+      onPointerDown={onPointerDown}
+      className="auth-scene relative min-h-screen overflow-hidden font-sans text-white"
+      style={{ backgroundColor: NAVY }}
     >
+      <Backdrop />
+      {bursts.map((b) => (
+        <BurstAt
+          key={b.id}
+          b={b}
+          onDone={() => setBursts((bs) => bs.filter((x) => x.id !== b.id))}
+        />
+      ))}
       <div className="relative z-10 mx-auto grid min-h-screen w-full max-w-6xl items-center gap-10 px-4 py-10 sm:px-8 lg:grid-cols-[1.1fr_minmax(0,26rem)] lg:gap-16">
         {/* Brand side */}
         <section className="relative">
           <img src="/bb-logo-light.png" alt="Business Blueprint" className="h-7 w-auto sm:h-8" />
-          <Sparkle className="absolute -top-2 right-6 hidden size-14 sm:block" color="#00BDDD" />
+          <div
+            className="auth-layer absolute -top-2 right-6 hidden sm:block"
+            style={{ "--depth": "26px" } as React.CSSProperties}
+          >
+            <Sparkle className="auth-spin size-14" color="#00BDDD" />
+          </div>
           <h1
             className="mt-8 text-[3.4rem] font-extrabold uppercase leading-[0.88] sm:mt-12 sm:text-7xl lg:text-8xl"
             style={COND}
@@ -193,11 +341,11 @@ function AuthPage() {
             </span>
           </h1>
           <div className="mt-3 flex items-center gap-3">
-            <span className="-rotate-3 text-5xl text-[#00BDDD] sm:text-6xl" style={SCRIPT}>
+            <span className="auth-wiggle text-5xl text-[#00BDDD] sm:text-6xl" style={SCRIPT}>
               2027
             </span>
-            <Sparkle className="size-7" color="#FF2F92" />
-            <Sparkle className="size-5" color="#92CB73" />
+            <Sparkle className="auth-spin size-7" color="#FF2F92" />
+            <Sparkle className="auth-spin size-5 [animation-direction:reverse]" color="#92CB73" />
           </div>
           <p className="mt-5 max-w-md text-[15px] leading-relaxed text-[#cfe3f3]">
             The operations calendar and Command Centre for the Business Blueprint team. The calendar
@@ -206,8 +354,8 @@ function AuthPage() {
         </section>
 
         {/* Form card */}
-        <section className="relative">
-          <div className="rounded-2xl bg-white p-6 text-[#00254C] shadow-[0_30px_80px_rgba(0,0,0,0.35)] sm:p-8">
+        <section className="relative" data-no-burst>
+          <div className="auth-card rounded-2xl bg-white p-6 text-[#00254C] shadow-[0_30px_80px_rgba(0,0,0,0.35)] sm:p-8">
             <div className="mb-1 h-1.5 w-14 rounded-full bg-gradient-to-r from-[#0077C1] to-[#00BDDD]" />
             <h2
               className="mt-4 text-3xl font-bold uppercase leading-none tracking-wide"
