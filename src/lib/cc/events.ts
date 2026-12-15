@@ -46,6 +46,8 @@ export interface WfStep {
   /** This step is a subtask of that main step (a step id in this workflow). The main step becomes a task with
    *  steps: it's done when all its subtasks are done. */
   parent?: string;
+  /** Only for events in these months (1–12), e.g. [11] for a step that's only for the November event. */
+  months?: number[];
 }
 /** A prerequisite done by another team: only a name and pending/confirmed, never a task. */
 export interface WfGate {
@@ -286,9 +288,38 @@ async function loadCalendarEvents(): Promise<CalEvent[]> {
   // Platinum members only), not events of their own: only the multi-day Conference counts.
   const partOfConference = (e: CalEvent) =>
     (e.category === "masterclass" || e.category === "blueprint") && (!e.end || e.end === e.start);
-  return [...fromCode, ...fromDb]
-    .filter((e) => !partOfConference(e))
-    .sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
+  const events = [...fromCode, ...fromDb].filter((e) => !partOfConference(e));
+  return [...events, ...roundTableDays(events)].sort(
+    (a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title),
+  );
+}
+
+/** The Round Table Day is a day of the in-person Conference (its Round Table day, the Thursday), with its own
+ *  workflow: each conference gets one, keyed "<conference key>-rtd", so it moves when the conference moves.
+ *  Not added when the calendar already has a Round Table Day event on that date. */
+export function roundTableDays(events: CalEvent[]): CalEvent[] {
+  const own = new Set(events.filter((e) => e.category === "roundtable").map((e) => e.start));
+  return events.flatMap((e) => {
+    const i = (e.dayCategories ?? []).indexOf("roundtable");
+    if (i < 0 || !e.end || e.end === e.start) return [];
+    const day = addDays(e.start, i);
+    if (day > e.end || own.has(day)) return [];
+    return [
+      {
+        key: `${e.key}-rtd`,
+        title: "Round Table Day (Platinum Only)",
+        start: day,
+        end: null,
+        category: "roundtable",
+        dayCategories: null,
+        location: "In-person, The RoundHouse, UNSW",
+        source: "Calendar",
+        time: "10:00 AM – 4:00 PM (Sydney time)",
+        description: `Day ${i + 1} of ${e.title}: Platinum members' Round Table workshop day. 30 to 35 mentors, one table each, five 50-minute sessions.`,
+        speaker: "",
+      },
+    ];
+  });
 }
 
 export interface Role {
@@ -634,6 +665,7 @@ export function proposal(
     const tasks: ProposedTask[] = [];
     for (const s of targets) {
       for (const step of stage.steps) {
+        if (step.months?.length && !step.months.includes(Number(s.start.slice(5, 7)))) continue;
         const due = dueFor(step.when, s, first);
         const role = roleForStep(roles, wfId, step.id);
         const suffix = stage.scope === "session" ? `-${s.start}` : "";
