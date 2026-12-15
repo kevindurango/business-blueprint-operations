@@ -75,6 +75,9 @@ export interface Workflow {
   notes?: string[];
   stages: WfStage[];
   yearly?: { t: string; when: string; src: string }[];
+  /** Steps added to this workflow that also go into events already approved (only where the step's date is still
+   *  to come). Other new steps only go into events approved from then on. */
+  backfill?: string[];
   sheetOnly?: { t: string; when: string; src: string }[];
 }
 export interface EType {
@@ -284,42 +287,15 @@ async function loadCalendarEvents(): Promise<CalEvent[]> {
       description: r.description ?? "",
       speaker: r.speaker ?? "",
     }));
-  // Masterclass and Business Blueprint days are part of the in-person Conference (the Masterclass Day is for
-  // Platinum members only), not events of their own: only the multi-day Conference counts.
+  // Masterclass, Business Blueprint and Round Table days are part of the in-person Conference (the Masterclass
+  // and Round Table days are for Platinum members), not events of their own: only the multi-day Conference counts,
+  // and its workflow has their steps.
   const partOfConference = (e: CalEvent) =>
-    (e.category === "masterclass" || e.category === "blueprint") && (!e.end || e.end === e.start);
-  const events = [...fromCode, ...fromDb].filter((e) => !partOfConference(e));
-  return [...events, ...roundTableDays(events)].sort(
-    (a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title),
-  );
-}
-
-/** The Round Table Day is a day of the in-person Conference (its Round Table day, the Thursday), with its own
- *  workflow: each conference gets one, keyed "<conference key>-rtd", so it moves when the conference moves.
- *  Not added when the calendar already has a Round Table Day event on that date. */
-export function roundTableDays(events: CalEvent[]): CalEvent[] {
-  const own = new Set(events.filter((e) => e.category === "roundtable").map((e) => e.start));
-  return events.flatMap((e) => {
-    const i = (e.dayCategories ?? []).indexOf("roundtable");
-    if (i < 0 || !e.end || e.end === e.start) return [];
-    const day = addDays(e.start, i);
-    if (day > e.end || own.has(day)) return [];
-    return [
-      {
-        key: `${e.key}-rtd`,
-        title: "Round Table Day (Platinum Only)",
-        start: day,
-        end: null,
-        category: "roundtable",
-        dayCategories: null,
-        location: "In-person, The RoundHouse, UNSW",
-        source: "Calendar",
-        time: "10:00 AM – 4:00 PM (Sydney time)",
-        description: `Day ${i + 1} of ${e.title}: Platinum members' Round Table workshop day. 30 to 35 mentors, one table each, five 50-minute sessions.`,
-        speaker: "",
-      },
-    ];
-  });
+    (e.category === "masterclass" || e.category === "blueprint" || e.category === "roundtable") &&
+    (!e.end || e.end === e.start);
+  return [...fromCode, ...fromDb]
+    .filter((e) => !partOfConference(e))
+    .sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
 }
 
 export interface Role {

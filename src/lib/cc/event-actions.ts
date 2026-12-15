@@ -723,7 +723,8 @@ export async function syncEventWorkflows(a: Actor): Promise<SyncReport> {
     }
     // Sessions with no tasks yet (new ones) get theirs. Steps added to the workflow after approval are only
     // added to automatic projects (small and medium 2027 events whose workflow is approved for automatic tasks),
-    // and only where the step's date is still to come; reviewed projects (big events, 2026) are never changed.
+    // and only where the step's date is still to come; reviewed projects (big events) only get the new steps their
+    // workflow lists in "backfill" (e.g. the Round Table Day steps added to the Conference), also future dates only.
     const have = new Set(mine.map((t) => t.id));
     const covered = new Set(mine.map(sessionOf).filter(Boolean));
     const proposed = new Map(
@@ -736,7 +737,8 @@ export async function syncEventWorkflows(a: Actor): Promise<SyncReport> {
       const t = proposed.get(id);
       if (have.has(id) || !t) return false;
       if (t.session && t.session >= now && !covered.has(t.session)) return true;
-      return automatic && !!t.due && t.due >= now;
+      // Automatic projects get every new step; reviewed ones only the steps the workflow lists to backfill.
+      return (automatic || (p.wf.backfill ?? []).includes(t.stepId)) && !!t.due && t.due >= now;
     });
     if (missing.length) {
       await approveEvent(

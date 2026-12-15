@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
   proposal,
-  roundTableDays,
   typeOfEvent,
   type CalEvent,
   type EventRef,
   type EventSettings,
 } from "../src/lib/cc/events";
 
-const conf = (key: string, start: string, end: string): CalEvent => ({
-  key,
+// The Round Table Day is part of each in-person Conference: its steps are in the Conference workflow.
+const conf = (start: string, end: string): CalEvent => ({
+  key: `conf-${start}`,
   title: "Conference In-Person",
   start,
   end,
@@ -19,70 +19,50 @@ const conf = (key: string, start: string, end: string): CalEvent => ({
   source: "Calendar",
 });
 const settings: EventSettings = { tiers: {}, eventTypes: {} };
-
-describe("Round Table Day: its own event on the conference's Thursday", () => {
-  test("one per in-person conference, on its Round Table day", () => {
-    const [rtd] = roundTableDays([conf("cal2027-conf-feb", "2027-02-01", "2027-02-04")]);
-    expect(rtd.key).toBe("cal2027-conf-feb-rtd");
-    expect(rtd.start).toBe("2027-02-04");
-    expect(rtd.category).toBe("roundtable");
-    expect(typeOfEvent(rtd, settings)).toBe("rtd");
-  });
-
-  test("moves with the conference", () => {
-    const [rtd] = roundTableDays([conf("cal2027-conf-feb", "2027-02-08", "2027-02-11")]);
-    expect(rtd.key).toBe("cal2027-conf-feb-rtd");
-    expect(rtd.start).toBe("2027-02-11");
-  });
-
-  test("none for single-day events, or when the calendar has its own Round Table Day that date", () => {
-    expect(roundTableDays([{ ...conf("x", "2027-02-01", "2027-02-01"), end: null }])).toEqual([]);
-    const own: CalEvent = {
-      ...conf("own-rtd", "2027-02-04", "2027-02-04"),
-      end: null,
-      category: "roundtable",
-      dayCategories: null,
-    };
-    expect(roundTableDays([conf("c", "2027-02-01", "2027-02-04"), own])).toEqual([]);
-  });
-});
-
-describe("a step can be only for events in some months", () => {
-  const ref = {
-    SRC: {},
-    TIERS: {},
-    COMPS: {},
-    CAL_EVENTS: [],
-    ETYPES: [{ id: "rtd", label: "Round Table Day", tier: "plat", wf: "rtd" }],
-    WF: {
-      rtd: {
-        label: "Round Table Day",
-        type: "rtd",
-        stages: [
-          {
-            name: "Before",
-            steps: [
-              { id: "RT02", t: "Confirmation email", txt: "", when: { k: "before", d: 28 } },
-              {
-                id: "RT04",
-                t: "Mentor Dinner",
-                txt: "",
-                when: { k: "before", d: 42 },
-                months: [11],
-              },
-            ],
-          },
-        ],
-      },
+const ref = {
+  SRC: {},
+  TIERS: {},
+  COMPS: {},
+  CAL_EVENTS: [],
+  ETYPES: [{ id: "conf", label: "Conference (in-person)", tier: "big", wf: "conf" }],
+  WF: {
+    conf: {
+      label: "Conference (in-person)",
+      type: "conf",
+      stages: [
+        {
+          name: "Round Table Day: confirm mentors",
+          steps: [
+            { id: "RT02", t: "Confirmation email", txt: "", when: { k: "before", d: 25 } },
+            { id: "RT04", t: "Mentor Dinner", txt: "", when: { k: "before", d: 39 }, months: [11] },
+          ],
+        },
+        {
+          name: "Round Table Day: wrap up",
+          steps: [{ id: "RT12", t: "Mentor records", txt: "", when: { k: "after", d: 7 } }],
+        },
+      ],
     },
-  } as unknown as EventRef;
-  const keys = (start: string, end: string) => {
-    const [rtd] = roundTableDays([conf("c", start, end)]);
-    return proposal(ref, settings, [rtd], rtd)!.stages.flatMap((s) => s.tasks.map((t) => t.key));
-  };
+  },
+} as unknown as EventRef;
+const tasks = (start: string, end: string) => {
+  const ev = conf(start, end);
+  return proposal(ref, settings, [ev], ev)!.stages.flatMap((s) => s.tasks);
+};
 
-  test("the Mentor Dinner is only for the November Round Table Day", () => {
-    expect(keys("2027-02-01", "2027-02-04")).toEqual(["RT02"]);
-    expect(keys("2027-11-08", "2027-11-11")).toEqual(["RT02", "RT04"]);
+describe("Round Table Day steps in the Conference workflow", () => {
+  test("the conference is one project with the Round Table Day steps", () => {
+    expect(typeOfEvent(conf("2027-02-01", "2027-02-04"), settings)).toBe("conf");
+    expect(tasks("2027-02-01", "2027-02-04").map((t) => t.key)).toEqual(["RT02", "RT12"]);
+  });
+
+  test("timed from the conference: 4 weeks before the Thursday, and a week after it", () => {
+    const [email, wrap] = tasks("2027-02-01", "2027-02-04");
+    expect(email.due).toBe("2027-01-07"); // 25 days before Mon 1 Feb = 28 days before Thu 4 Feb
+    expect(wrap.due).toBe("2027-02-11"); // a week after the conference's last day
+  });
+
+  test("the Mentor Dinner is only for the November conference", () => {
+    expect(tasks("2027-11-08", "2027-11-11").map((t) => t.key)).toEqual(["RT02", "RT04", "RT12"]);
   });
 });
