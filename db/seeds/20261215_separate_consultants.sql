@@ -1,5 +1,6 @@
 -- Business Blueprint Consultants: Luke Taylor and Rodney Owen are separate consultants, not one role
--- with a backup. Luke keeps the existing "consultant" role (no backup any more); Rodney gets his own role.
+-- with a backup. Luke keeps the existing "consultant" role; Rodney gets his own role; each is the other's
+-- backup (the backup gets a step only when the role's person isn't on the team list).
 -- The workflow steps on the consultant role (Facilitate the A-Team session; AUS Sales Tour post-tour
 -- sales calls, consultations for booked members, consultant call) stay with Luke's role: to give a step
 -- to Rodney, pick his role for it in Setup → Workflows & event types. Existing tasks are not changed.
@@ -14,19 +15,21 @@ BEGIN
     RAISE EXCEPTION 'Rodney Owen is not on the team list: add him there first, then run this again.';
   END IF;
 
-  -- Luke's role: no backup, and named for him so the two roles can be told apart in the workflow editor.
+  -- Luke's role, named for him so the two roles can be told apart in the workflow editor; Rodney backs him up.
   UPDATE cc_roles
   SET title = 'Business Blueprint Consultant (Luke Taylor)',
       person_id = coalesce(person_id, luke),
-      backup_person_id = NULL,
+      backup_person_id = rodney,
       updated_at = now()
   WHERE id = 'consultant';
 
-  -- Rodney's own role, listed right after Luke's.
+  -- Rodney's own role, listed right after Luke's; Luke backs him up.
   INSERT INTO cc_roles (id, title, person_id, backup_person_id, active, sort)
-  SELECT 'consultant-rodney', 'Business Blueprint Consultant (Rodney Owen)', rodney, NULL, true,
+  SELECT 'consultant-rodney', 'Business Blueprint Consultant (Rodney Owen)', rodney,
+         (SELECT person_id FROM cc_roles WHERE id = 'consultant'), true,
          coalesce((SELECT sort FROM cc_roles WHERE id = 'consultant'), 0)
-  ON CONFLICT (id) DO UPDATE SET person_id = EXCLUDED.person_id, backup_person_id = NULL,
+  ON CONFLICT (id) DO UPDATE SET person_id = EXCLUDED.person_id,
+                                 backup_person_id = EXCLUDED.backup_person_id,
                                  active = true, updated_at = now();
 END $$;
 
