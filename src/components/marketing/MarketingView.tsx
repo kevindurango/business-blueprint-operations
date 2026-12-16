@@ -38,7 +38,7 @@ import { isOverdue, isOpenWork } from "./parts";
 export type MkPart =
   "schedule" | "submissions" | "revisions" | "calendar" | "approvals" | "campaigns" | "access";
 export const MK_PARTS: [MkPart, string][] = [
-  ["submissions", "My submissions"],
+  ["submissions", "Upload"],
   ["schedule", "Schedule"],
   ["revisions", "Revisions Needed"],
   ["calendar", "Calendar"],
@@ -60,7 +60,7 @@ type Panel =
   | { kind: "content"; id: string | null; defaults?: Record<string, unknown> }
   | { kind: "schedule"; id: string; date?: string }
   | { kind: "changes"; id: string; fromSchedule?: boolean }
-  | { kind: "submit"; revise?: string };
+  | { kind: "submit"; revise?: string; file?: File };
 
 export function MarketingView({
   part,
@@ -82,7 +82,7 @@ export function MarketingView({
   const [panel, setPanel] = useState<Panel | null>(null);
   const d = q.data;
   const allowed = partsFor(d?.level);
-  // The team view opens on this person's own first tab (Schedule for schedulers, My submissions for editors).
+  // The team view opens on this person's own first tab (Schedule for schedulers, Upload for editors).
   const started = useRef(false);
   useEffect(() => {
     if (!tabs || started.current || !d?.level) return;
@@ -210,7 +210,7 @@ export function MarketingView({
         {part === "submissions" && (
           <MySubmissions
             d={d}
-            onNew={() => setPanel({ kind: "submit" })}
+            onNew={(file) => setPanel({ kind: "submit", file })}
             onRevisions={() => onPart("revisions")}
           />
         )}
@@ -299,6 +299,7 @@ export function MarketingView({
           key={panel.revise ?? "new"}
           d={d}
           revise={panel.revise ? d.content.find((c) => c.id === panel.revise) : undefined}
+          initialFile={panel.file}
           onClose={() => setPanel(null)}
         />
       )}
