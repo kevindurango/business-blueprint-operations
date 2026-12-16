@@ -88,7 +88,8 @@ Editors also see the **Calendar** (view only), so they know what's going out and
    - *Uploads aren't connected yet*: `N8N_MARKETING_DRIVE_URL` is missing, or the app wasn't redeployed.
    - *n8n answered 403/401*: the secret in Vercel doesn't match the Header Auth value.
    - *n8n answered 404*: the workflow isn't Active, or the Test URL was used instead of the Production URL.
-   - *Google Drive: File not found*: the folder id is wrong, or the Google account can't add files to it.
+   - *Google Drive: The resource you are requesting could not be found*: the folder id is wrong, or the Google
+     account in n8n can't add files to that folder.
 
 Also save the workflow in bb-hub at `brands/business-blueprint/automations/n8n/n8n-marketing-drive-upload.json`
 (workspace rule).
