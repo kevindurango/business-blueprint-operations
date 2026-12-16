@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { format, isValid, parseISO } from "date-fns";
 import {
   ArrowUpRight,
@@ -15,14 +15,23 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Calendar } from "@/components/ui/calendar";
+// The month picker (a large library) is downloaded the first time it's opened.
+const Calendar = lazy(() =>
+  import("@/components/ui/calendar").then((m) => ({ default: m.Calendar })),
+);
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { categoryById, type CalendarEvent } from "@/lib/events";
 import { eventActionLabel, eventTimeLabel } from "@/lib/event-presentation";
 import { CalendarAudienceTags } from "./CalendarAudienceTags";
 import { teamKindOf, teamLabel } from "@/lib/calendar-views";
 
-export function CategoryDot({ category, className = "" }: { category: string; className?: string }) {
+export function CategoryDot({
+  category,
+  className = "",
+}: {
+  category: string;
+  className?: string;
+}) {
   const c = categoryById[category];
   return (
     <span
@@ -65,18 +74,20 @@ function DateField({ value, onChange }: { value: string; onChange: (iso: string)
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-auto p-0" align="end">
-          <Calendar
-            mode="single"
-            selected={isValid(parseISO(value)) ? parseISO(value) : undefined}
-            defaultMonth={isValid(parseISO(value)) ? parseISO(value) : undefined}
-            onSelect={(d) => {
-              if (!d) return;
-              setOpen(false);
-              const iso = format(d, "yyyy-MM-dd");
-              if (iso !== value) onChange(iso);
-            }}
-            className="p-3 pointer-events-auto"
-          />
+          <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading…</div>}>
+            <Calendar
+              mode="single"
+              selected={isValid(parseISO(value)) ? parseISO(value) : undefined}
+              defaultMonth={isValid(parseISO(value)) ? parseISO(value) : undefined}
+              onSelect={(d) => {
+                if (!d) return;
+                setOpen(false);
+                const iso = format(d, "yyyy-MM-dd");
+                if (iso !== value) onChange(iso);
+              }}
+              className="p-3 pointer-events-auto"
+            />
+          </Suspense>
         </PopoverContent>
       </Popover>
     </div>
@@ -93,19 +104,27 @@ const FIELD_ICONS: Record<string, typeof Target> = {
 
 /** Render "Label: value" description lines as separate, labelled detail cards. */
 function DetailBreakdown({ description }: { description: string }) {
-  const lines = description.split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = description
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
   const fields: { label: string; value: string }[] = [];
   const rest: string[] = [];
 
   for (const line of lines) {
     const match = line.match(/^([A-Za-z][A-Za-z /'-]{0,20}):\s*(.+)$/);
     const key = match?.[1].trim().toLowerCase();
-    if (match && key && key in FIELD_ICONS) fields.push({ label: match[1].trim(), value: match[2].trim() });
+    if (match && key && key in FIELD_ICONS)
+      fields.push({ label: match[1].trim(), value: match[2].trim() });
     else rest.push(line);
   }
 
   if (!fields.length) {
-    return <p className="text-sm leading-relaxed text-muted-foreground whitespace-pre-line">{description}</p>;
+    return (
+      <p className="text-sm leading-relaxed text-muted-foreground whitespace-pre-line">
+        {description}
+      </p>
+    );
   }
 
   return (
@@ -152,7 +171,6 @@ export function EventDetail({
   onApprove?: () => Promise<void>;
   onDecline?: () => Promise<void>;
 }) {
-
   const meta = categoryById[event.category];
   const [reviewing, setReviewing] = useState(false);
   return (
@@ -165,9 +183,17 @@ export function EventDetail({
         <h3 className="mt-2 font-display text-2xl font-semibold leading-tight text-foreground">
           {teamKindOf(event) ? teamLabel(event) : event.title}
         </h3>
-        {event.leaveStatus && <p className="mt-2 text-sm font-semibold capitalize">{event.leaveStatus}</p>}
-        {teamKindOf(event) && !event.leaveStatus && <p className="mt-2 text-sm font-semibold">Status: No approval required</p>}
-        {showTags && <div className="mt-2"><CalendarAudienceTags event={event} /></div>}
+        {event.leaveStatus && (
+          <p className="mt-2 text-sm font-semibold capitalize">{event.leaveStatus}</p>
+        )}
+        {teamKindOf(event) && !event.leaveStatus && (
+          <p className="mt-2 text-sm font-semibold">Status: No approval required</p>
+        )}
+        {showTags && (
+          <div className="mt-2">
+            <CalendarAudienceTags event={event} />
+          </div>
+        )}
       </div>
 
       <dl className="grid gap-3 rounded-xl bg-secondary/70 p-4 text-sm">
@@ -186,7 +212,9 @@ export function EventDetail({
         {event.audience && (
           <div className="flex items-center gap-3">
             <Users className="size-4 shrink-0 text-muted-foreground" />
-            <dd className="min-w-0 truncate">{event.audience === "platinum" ? "Platinum members only" : "All members"}</dd>
+            <dd className="min-w-0 truncate">
+              {event.audience === "platinum" ? "Platinum members only" : "All members"}
+            </dd>
           </div>
         )}
         {event.speaker && (
@@ -209,12 +237,42 @@ export function EventDetail({
         </div>
       )}
 
-
       {event.description && <DetailBreakdown description={event.description} />}
-      {(onApprove || onDecline) && <div className="flex gap-2">
-        {onApprove && <Button disabled={reviewing} onClick={async () => { setReviewing(true); try { await onApprove(); } finally { setReviewing(false); } }}>Approve leave</Button>}
-        {onDecline && <Button variant="outline" disabled={reviewing} onClick={async () => { setReviewing(true); try { await onDecline(); } finally { setReviewing(false); } }}>Decline leave</Button>}
-      </div>}
+      {(onApprove || onDecline) && (
+        <div className="flex gap-2">
+          {onApprove && (
+            <Button
+              disabled={reviewing}
+              onClick={async () => {
+                setReviewing(true);
+                try {
+                  await onApprove();
+                } finally {
+                  setReviewing(false);
+                }
+              }}
+            >
+              Approve leave
+            </Button>
+          )}
+          {onDecline && (
+            <Button
+              variant="outline"
+              disabled={reviewing}
+              onClick={async () => {
+                setReviewing(true);
+                try {
+                  await onDecline();
+                } finally {
+                  setReviewing(false);
+                }
+              }}
+            >
+              Decline leave
+            </Button>
+          )}
+        </div>
+      )}
 
       {event.url && (
         <Button asChild size="lg" className="w-full">

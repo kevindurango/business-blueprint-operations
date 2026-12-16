@@ -39,7 +39,7 @@ import { Avatar } from "@/components/cc/bits";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
-import { useMarketingLevel } from "@/lib/marketing/data";
+import { useMarketingLevel } from "@/lib/marketing/level";
 import { CALENDAR_VIEWS, type CalendarView } from "@/lib/calendar-views";
 
 /* One sidebar shared by the calendar and the Command Centre. Each viewer chooses whether to use it;

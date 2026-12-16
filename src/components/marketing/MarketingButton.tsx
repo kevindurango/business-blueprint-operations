@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { Megaphone } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { useMarketingLevel } from "@/lib/marketing/data";
+import { useMarketingLevel } from "@/lib/marketing/level";
 
 const db = supabase as unknown as SupabaseClient;
 

@@ -6,9 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import { CC_QUERY_KEY, type Actor } from "./data";
-import { syncEventWorkflows } from "./event-actions";
-import { EVENTS_QUERY_KEY } from "./events";
+import type { Actor } from "./data";
 import { plural } from "./dates";
 
 let running = false;
@@ -84,8 +82,14 @@ export function useEventSync(actor: Actor | null, trigger?: unknown) {
       if (running) return;
       setRunning(true);
       saveSync(Date.now(), sig ?? last.sig);
-      syncEventWorkflows(actor)
-        .then(async (r) => {
+      // The sync's code (events, workflows, task building) is only downloaded when a sync runs.
+      Promise.all([import("./event-actions"), import("./data"), import("./events")])
+        .then(async ([{ syncEventWorkflows }, { CC_QUERY_KEY }, { EVENTS_QUERY_KEY }]) => ({
+          r: await syncEventWorkflows(actor),
+          CC_QUERY_KEY,
+          EVENTS_QUERY_KEY,
+        }))
+        .then(async ({ r, CC_QUERY_KEY, EVENTS_QUERY_KEY }) => {
           const parts = [
             r.created.length &&
               `${plural(r.created.length, "event project")} created with their tasks`,

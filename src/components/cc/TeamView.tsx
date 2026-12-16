@@ -2,7 +2,7 @@ import { UrgentPopup } from "./UrgentPopup";
 import { useWorkflowTiers } from "@/lib/cc/use-workflow-tiers";
 import { checkinLines } from "@/lib/cc/checkin";
 import { MeetingsView } from "./Meetings";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,8 +18,13 @@ import { GateList } from "./Steps";
 import { RepeatField } from "./Recurring";
 import { saveRecurring, type Cadence } from "@/lib/cc/recurring";
 import { PageHero } from "./Hero";
-import { MarketingView, type MkPart } from "@/components/marketing/MarketingView";
+import type { MkPart } from "@/components/marketing/MarketingView";
 import { useMarketingLevel } from "@/lib/marketing/data";
+
+// Marketing is downloaded the first time its tab is opened.
+const MarketingView = lazy(() =>
+  import("@/components/marketing/MarketingView").then((m) => ({ default: m.MarketingView })),
+);
 
 export function TeamView() {
   const { m, nav, go, actor } = useCc();
@@ -127,13 +132,15 @@ function PersonWork({ p }: { p: Person }) {
         </div>
       </PageHero>
       {nav.teamTab === "marketing" && mkLevel ? (
-        <MarketingView
-          part={mkPart}
-          onPart={setMkPart}
-          tabs
-          focus={nav.mkFocus}
-          onFocusDone={() => go({ mkFocus: null })}
-        />
+        <Suspense fallback={<p className="mt-6 text-sm text-muted-foreground">Loading…</p>}>
+          <MarketingView
+            part={mkPart}
+            onPart={setMkPart}
+            tabs
+            focus={nav.mkFocus}
+            onFocusDone={() => go({ mkFocus: null })}
+          />
+        </Suspense>
       ) : nav.teamTab === "team" ? (
         <MyProjects me={p.id} />
       ) : nav.teamTab === "meetings" ? (

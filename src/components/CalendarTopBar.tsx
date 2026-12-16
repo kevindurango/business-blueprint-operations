@@ -76,15 +76,15 @@ export function CalendarTopBar({
   ] as const;
   const pageButton = (id: string, children: React.ReactNode, className: string) =>
     id === "calendar" ? (
-      <span aria-current="page" className={className}>
+      <span key={id} aria-current="page" className={className}>
         {children}
       </span>
     ) : id === "command" ? (
-      <Link to="/command" className={className}>
+      <Link key={id} to="/command" className={className}>
         {children}
       </Link>
     ) : (
-      <button type="button" onClick={marketing.open} className={className}>
+      <button key={id} type="button" onClick={marketing.open} className={className}>
         {children}
       </button>
     );

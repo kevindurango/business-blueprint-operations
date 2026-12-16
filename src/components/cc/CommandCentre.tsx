@@ -1,5 +1,5 @@
 import { CalendarDays, Loader2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -14,20 +14,12 @@ import { SearchButton } from "./Search";
 import { HeroSlotProvider, useHeroSlot } from "./Hero";
 import { CcProvider, type AdminTab, type Nav } from "./context";
 import { FutureWork, Overview, PeopleView, Workload } from "./AdminViews";
-import { ProjectsView } from "./Projects";
-import { EventsView } from "./Events";
-import { TeamList } from "./TeamList";
-import { RolesView } from "./Roles";
-import { RecurringView } from "./Recurring";
-import { MeetingsView } from "./Meetings";
-import { LeaveView } from "./LeaveView";
 import { useLeaveAdmin } from "@/lib/leave";
 import { useMeetings } from "@/lib/cc/meetings";
-import { TeamView } from "./TeamView";
 import { PageTip } from "./PageTips";
-import { MarketingView, type MkPart } from "@/components/marketing/MarketingView";
+import type { MkPart } from "@/components/marketing/MarketingView";
 import { AccountMenu } from "@/components/CalendarTopBar";
-import { NotificationBell } from "@/components/marketing/Intake";
+import { NotificationBell } from "@/components/marketing/NotificationBell";
 import { useMarketingLevel } from "@/lib/marketing/data";
 import {
   CC_SECTIONS,
@@ -58,6 +50,20 @@ function loadNav(): Nav {
     return DEFAULT_NAV;
   }
 }
+
+// Each page is downloaded the first time it's opened, so opening the Command Centre doesn't load every screen.
+const ProjectsView = lazy(() => import("./Projects").then((m) => ({ default: m.ProjectsView })));
+const EventsView = lazy(() => import("./Events").then((m) => ({ default: m.EventsView })));
+const TeamList = lazy(() => import("./TeamList").then((m) => ({ default: m.TeamList })));
+const RolesView = lazy(() => import("./Roles").then((m) => ({ default: m.RolesView })));
+const RecurringView = lazy(() => import("./Recurring").then((m) => ({ default: m.RecurringView })));
+const MeetingsView = lazy(() => import("./Meetings").then((m) => ({ default: m.MeetingsView })));
+const LeaveView = lazy(() => import("./LeaveView").then((m) => ({ default: m.LeaveView })));
+const TeamView = lazy(() => import("./TeamView").then((m) => ({ default: m.TeamView })));
+const MarketingView = lazy(() =>
+  import("@/components/marketing/MarketingView").then((m) => ({ default: m.MarketingView })),
+);
+const PageLoading = () => <p className="mt-6 text-sm text-muted-foreground">Loading…</p>;
 
 export function CommandCentre() {
   const auth = useAuth();
@@ -327,37 +333,39 @@ export function CommandCentre() {
             for {firstName(model.person(actor.onBehalfOf))}, never as them.
           </p>
         )}
-        {mode === "admin" ? (
-          <SelectionProvider key="admin">
-            <PageTip tab={nav.tab} />
-            {nav.tab === "overview" && <Overview />}
-            {nav.tab === "people" && <PeopleView />}
-            {nav.tab === "projects" && <ProjectsView />}
-            {nav.tab === "events" && <EventsView part="upcoming" />}
-            {nav.tab === "approve" && <EventsView part="approve" />}
-            {nav.tab === "setup-workflows" && <EventsView part="setup" />}
-            {nav.tab === "future" && <FutureWork />}
-            {nav.tab === "workload" && <Workload />}
-            {nav.tab === "team-list" && <TeamList />}
-            {nav.tab === "recurring" && <RecurringView />}
-            {nav.tab === "meetings" && <MeetingsView />}
-            {nav.tab === "leave" && <LeaveView />}
-            {nav.tab === "roles" && <RolesView />}
-            {nav.tab.startsWith("mk-") && (
-              <MarketingView
-                part={nav.tab.slice(3) as MkPart}
-                onPart={(p) => go({ tab: `mk-${p}` as AdminTab })}
-                focus={nav.mkFocus}
-                onFocusDone={() => go({ mkFocus: null })}
-              />
-            )}
-            <BulkBar />
-            {/* room so the selection bar never covers the last rows */}
-            <div className="h-20" aria-hidden />
-          </SelectionProvider>
-        ) : (
-          <TeamView />
-        )}
+        <Suspense fallback={<PageLoading />}>
+          {mode === "admin" ? (
+            <SelectionProvider key="admin">
+              <PageTip tab={nav.tab} />
+              {nav.tab === "overview" && <Overview />}
+              {nav.tab === "people" && <PeopleView />}
+              {nav.tab === "projects" && <ProjectsView />}
+              {nav.tab === "events" && <EventsView part="upcoming" />}
+              {nav.tab === "approve" && <EventsView part="approve" />}
+              {nav.tab === "setup-workflows" && <EventsView part="setup" />}
+              {nav.tab === "future" && <FutureWork />}
+              {nav.tab === "workload" && <Workload />}
+              {nav.tab === "team-list" && <TeamList />}
+              {nav.tab === "recurring" && <RecurringView />}
+              {nav.tab === "meetings" && <MeetingsView />}
+              {nav.tab === "leave" && <LeaveView />}
+              {nav.tab === "roles" && <RolesView />}
+              {nav.tab.startsWith("mk-") && (
+                <MarketingView
+                  part={nav.tab.slice(3) as MkPart}
+                  onPart={(p) => go({ tab: `mk-${p}` as AdminTab })}
+                  focus={nav.mkFocus}
+                  onFocusDone={() => go({ mkFocus: null })}
+                />
+              )}
+              <BulkBar />
+              {/* room so the selection bar never covers the last rows */}
+              <div className="h-20" aria-hidden />
+            </SelectionProvider>
+          ) : (
+            <TeamView />
+          )}
+        </Suspense>
       </Shell>
     </CcProvider>
   );

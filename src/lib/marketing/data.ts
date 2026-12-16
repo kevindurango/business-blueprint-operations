@@ -10,9 +10,9 @@ import { CC_QUERY_KEY } from "@/lib/cc/data";
 
 const db = supabase as unknown as SupabaseClient;
 export const MK_QUERY_KEY = ["marketing"] as const;
-const MK_LEVEL_KEY = ["marketing-level"] as const;
 
-export type MkLevel = "manager" | "member" | "approver" | "editor" | "scheduler";
+export { useMarketingLevel, type MkLevel } from "./level";
+import type { MkLevel } from "./level";
 
 export const STATUSES = [
   { id: "idea", label: "Idea", tone: "bg-slate-100 text-slate-700", dot: "#94a3b8" },
@@ -241,21 +241,6 @@ const rows = async <T>(table: string, select: string, order = "id") =>
         db.from(table).select(select).order(order).range(from, to) as unknown as Page<T>,
     ),
   );
-
-/** The signed-in person's Marketing level (null: no access). */
-export function useMarketingLevel(enabled = true) {
-  return useQuery({
-    queryKey: MK_LEVEL_KEY,
-    enabled,
-    staleTime: 60_000,
-    queryFn: async () => {
-      const r = await db.rpc("marketing_level");
-      // Before the Marketing SQL is run, the function doesn't exist: treat it as no access.
-      if (r.error) return null;
-      return (r.data as MkLevel | null) ?? null;
-    },
-  });
-}
 
 async function loadMarketing() {
   const [

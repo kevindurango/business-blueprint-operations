@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { calendarColors, colorIdOn } from "@/lib/calendar-colors";
 import { AllColors, ColorChip } from "@/components/CalendarColorControls";
 import { PDF_HIDE_CLASS, exportElementToPdf, pdfFileName } from "@/lib/export-pdf";
@@ -82,11 +82,7 @@ import { useQuery } from "@tanstack/react-query";
 import { LogOut, Lock } from "lucide-react";
 
 import { toast } from "sonner";
-import {
-  CAL_VIEW_KEY,
-  SidebarLayout,
-  useSidebarPref,
-} from "@/components/AppSidebar";
+import { CAL_VIEW_KEY, SidebarLayout, useSidebarPref } from "@/components/AppSidebar";
 import {
   Dialog,
   DialogContent,
@@ -104,7 +100,6 @@ import {
 } from "@/components/ui/select";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { CategoryDot, EventDetail } from "@/components/EventDetail";
-import { AddEventDialog } from "@/components/AddEventDialog";
 import { eventBadgeLabel, eventPreviewLabel } from "@/lib/event-presentation";
 import {
   CALENDAR_VIEWS,
@@ -123,7 +118,6 @@ import {
 } from "@/lib/calendar-views";
 import { CalendarAudienceTags } from "@/components/CalendarAudienceTags";
 import { PendingApprovals } from "@/components/PendingApprovals";
-import { TeamEntryDialog } from "@/components/TeamEntryDialog";
 import { LeaveTrackerButton } from "@/components/LeaveTracker";
 import { LeaveNotifications } from "@/components/LeaveNotifications";
 import { TeamFirstName, TeamMonthGrid } from "@/components/TeamMonthGrid";
@@ -155,6 +149,14 @@ function initialCursor() {
 const EMAIL_SENDOUT_COLOR = "team-email";
 /** An email send-out shown on the Team calendar (read-only, not a calendar entry). */
 const isEmailSendout = (e: CalendarEvent) => e.category === "emailsendout";
+
+// The add/edit forms are downloaded the first time one opens (most visits only read the calendar).
+const AddEventDialog = lazy(() =>
+  import("@/components/AddEventDialog").then((m) => ({ default: m.AddEventDialog })),
+);
+const TeamEntryDialog = lazy(() =>
+  import("@/components/TeamEntryDialog").then((m) => ({ default: m.TeamEntryDialog })),
+);
 
 export function CalendarDashboard() {
   const [calendarView, setCalendarView] = useState<CalendarView>("master");
@@ -1258,130 +1260,138 @@ export function CalendarDashboard() {
             </div>
           </SheetContent>
         </Sheet>
-        {teamEntry && user && (
-          <TeamEntryDialog
-            key={`${teamEntry.event?.id ?? "new"}-${teamEntry.date}`}
-            date={teamEntry.date}
-            event={teamEntry.event}
-            rangeEnd={teamEntry.event ? seriesRange(teamEntry.event).end : undefined}
-            admin={canEdit}
-            userId={user.id}
-            userName={String(user.user_metadata?.["full_name"] || user.email?.split("@")[0] || "")}
-            onClose={() => setTeamEntry(null)}
-            onSaved={refreshTeam}
-          />
-        )}
+        <Suspense fallback={null}>
+          {teamEntry && user && (
+            <TeamEntryDialog
+              key={`${teamEntry.event?.id ?? "new"}-${teamEntry.date}`}
+              date={teamEntry.date}
+              event={teamEntry.event}
+              rangeEnd={teamEntry.event ? seriesRange(teamEntry.event).end : undefined}
+              admin={canEdit}
+              userId={user.id}
+              userName={String(
+                user.user_metadata?.["full_name"] || user.email?.split("@")[0] || "",
+              )}
+              onClose={() => setTeamEntry(null)}
+              onSaved={refreshTeam}
+            />
+          )}
 
-        <AddEventDialog
-          date={addDate}
-          open={addDate !== null}
-          onOpenChange={(o) => !o && setAddDate(null)}
-          onSave={async (event) => {
-            // The save must resolve before the dialog closes; a throw here keeps
-            // the modal open with the data.
-            await saveEvent(event);
-            setSelectedDay(event.date);
-            setSelectedEvent(null);
-          }}
-          onSaveMany={async (list) => {
-            await saveEvents(list);
-            setSelectedDay(list[0]?.date ?? null);
-            setSelectedEvent(null);
-          }}
-        />
+          {addDate !== null && (
+            <AddEventDialog
+              date={addDate}
+              open={addDate !== null}
+              onOpenChange={(o) => !o && setAddDate(null)}
+              onSave={async (event) => {
+                // The save must resolve before the dialog closes; a throw here keeps
+                // the modal open with the data.
+                await saveEvent(event);
+                setSelectedDay(event.date);
+                setSelectedEvent(null);
+              }}
+              onSaveMany={async (list) => {
+                await saveEvents(list);
+                setSelectedDay(list[0]?.date ?? null);
+                setSelectedEvent(null);
+              }}
+            />
+          )}
 
-        <AddEventDialog
-          date={editEvent ? seriesRange(editEvent.event).start : null}
-          rangeEnd={editEvent ? seriesRange(editEvent.event).end : null}
-          event={editEvent?.event ?? null}
-          open={editEvent !== null}
-          onOpenChange={(o) => !o && setEditEvent(null)}
-          onSave={async (updated) => {
-            if (!editEvent) return;
-            const { event: original, scope, date } = editEvent;
-            if (scope === "day") {
-              const single: CalendarEvent = {
-                ...updated,
-                id: `custom-${Date.now()}`,
-                date: updated.date || date,
-                endDate: undefined,
-                dayCategories: undefined,
-              };
-              if (!(await addEvent(single))) throw new Error("Could not save event changes.");
-              if (!(await deleteOccurrence(original.id, date)))
-                throw new Error("Could not replace this occurrence.");
-              setSelectedEvent(single);
-              toast.success(
-                `Updated ${format(parseISO(date), "d MMM")} only — other days unchanged.`,
-              );
-            } else {
-              // "All days": rebuild the whole series to exactly match the chosen date range.
-              const series: CalendarEvent = {
-                ...updated,
-                dayCategories:
-                  updated.category === original.category &&
-                  updated.date === original.date &&
-                  updated.endDate === original.endDate
-                    ? original.dayCategories
-                    : undefined,
-              };
-              if (isCustomEvent(original.id)) {
-                const baseId = original.id.split("--")[0];
-                const seriesId = seriesIdOf(original);
-                const replacement = { ...series, id: baseId, seriesId };
-                // Save the replacement first so a refused write cannot erase the original.
-                if (!(await addEvent(replacement)))
-                  throw new Error("Could not save event changes.");
-                const replacementIds = new Set(
-                  eachDayOfInterval({
-                    start: parseISO(replacement.date),
-                    end: parseISO(replacement.endDate ?? replacement.date),
-                  }).map((day) =>
-                    replacement.endDate && replacement.endDate > replacement.date
-                      ? `${baseId}--${key(day)}`
-                      : baseId,
-                  ),
-                );
-                for (const old of customEvents.filter(
-                  (candidate) =>
-                    seriesIdOf(candidate) === seriesId && !replacementIds.has(candidate.id),
-                )) {
-                  if (!(await deleteEvent(old.id)))
-                    throw new Error("Could not remove the old occurrence.");
+          {editEvent !== null && (
+            <AddEventDialog
+              date={editEvent ? seriesRange(editEvent.event).start : null}
+              rangeEnd={editEvent ? seriesRange(editEvent.event).end : null}
+              event={editEvent?.event ?? null}
+              open={editEvent !== null}
+              onOpenChange={(o) => !o && setEditEvent(null)}
+              onSave={async (updated) => {
+                if (!editEvent) return;
+                const { event: original, scope, date } = editEvent;
+                if (scope === "day") {
+                  const single: CalendarEvent = {
+                    ...updated,
+                    id: `custom-${Date.now()}`,
+                    date: updated.date || date,
+                    endDate: undefined,
+                    dayCategories: undefined,
+                  };
+                  if (!(await addEvent(single))) throw new Error("Could not save event changes.");
+                  if (!(await deleteOccurrence(original.id, date)))
+                    throw new Error("Could not replace this occurrence.");
+                  setSelectedEvent(single);
+                  toast.success(
+                    `Updated ${format(parseISO(date), "d MMM")} only — other days unchanged.`,
+                  );
+                } else {
+                  // "All days": rebuild the whole series to exactly match the chosen date range.
+                  const series: CalendarEvent = {
+                    ...updated,
+                    dayCategories:
+                      updated.category === original.category &&
+                      updated.date === original.date &&
+                      updated.endDate === original.endDate
+                        ? original.dayCategories
+                        : undefined,
+                  };
+                  if (isCustomEvent(original.id)) {
+                    const baseId = original.id.split("--")[0];
+                    const seriesId = seriesIdOf(original);
+                    const replacement = { ...series, id: baseId, seriesId };
+                    // Save the replacement first so a refused write cannot erase the original.
+                    if (!(await addEvent(replacement)))
+                      throw new Error("Could not save event changes.");
+                    const replacementIds = new Set(
+                      eachDayOfInterval({
+                        start: parseISO(replacement.date),
+                        end: parseISO(replacement.endDate ?? replacement.date),
+                      }).map((day) =>
+                        replacement.endDate && replacement.endDate > replacement.date
+                          ? `${baseId}--${key(day)}`
+                          : baseId,
+                      ),
+                    );
+                    for (const old of customEvents.filter(
+                      (candidate) =>
+                        seriesIdOf(candidate) === seriesId && !replacementIds.has(candidate.id),
+                    )) {
+                      if (!(await deleteEvent(old.id)))
+                        throw new Error("Could not remove the old occurrence.");
+                    }
+                    setSelectedEvent({
+                      ...replacement,
+                      id: replacement.endDate ? `${baseId}--${replacement.date}` : baseId,
+                      date: replacement.date,
+                      endDate: undefined,
+                      dayCategories: undefined,
+                    });
+                  } else {
+                    const replacement = {
+                      ...series,
+                      id: `custom-${crypto.randomUUID()}`,
+                      seriesId: `series-${crypto.randomUUID()}`,
+                    };
+                    if (!(await addEvent(replacement)))
+                      throw new Error("Could not save event changes.");
+                    if (!(await deleteEvent(original.id)))
+                      throw new Error("Could not replace the original event.");
+                    setSelectedEvent({
+                      ...replacement,
+                      id: replacement.endDate
+                        ? `${replacement.id}--${replacement.date}`
+                        : replacement.id,
+                      date: replacement.date,
+                      endDate: undefined,
+                      dayCategories: undefined,
+                    });
+                  }
+                  toast.success("All days in this event were updated.");
                 }
-                setSelectedEvent({
-                  ...replacement,
-                  id: replacement.endDate ? `${baseId}--${replacement.date}` : baseId,
-                  date: replacement.date,
-                  endDate: undefined,
-                  dayCategories: undefined,
-                });
-              } else {
-                const replacement = {
-                  ...series,
-                  id: `custom-${crypto.randomUUID()}`,
-                  seriesId: `series-${crypto.randomUUID()}`,
-                };
-                if (!(await addEvent(replacement)))
-                  throw new Error("Could not save event changes.");
-                if (!(await deleteEvent(original.id)))
-                  throw new Error("Could not replace the original event.");
-                setSelectedEvent({
-                  ...replacement,
-                  id: replacement.endDate
-                    ? `${replacement.id}--${replacement.date}`
-                    : replacement.id,
-                  date: replacement.date,
-                  endDate: undefined,
-                  dayCategories: undefined,
-                });
-              }
-              toast.success("All days in this event were updated.");
-            }
 
-            setEditEvent(null);
-          }}
-        />
+                setEditEvent(null);
+              }}
+            />
+          )}
+        </Suspense>
 
         <Dialog open={scopePrompt !== null} onOpenChange={(o) => !o && setScopePrompt(null)}>
           <DialogContent className="sm:max-w-md">
