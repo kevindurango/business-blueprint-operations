@@ -30,7 +30,7 @@ Editors also see the **Calendar** (view only), so they know what's going out and
   it goes back to (the editor who uploaded it by default), a revision due date (two working days by default) and a
   priority tag (**Minor tweak**, **Re-edit**, **Audio/Captions**, **Urgent**). A scheduled video comes off the
   calendar.
-- The editor gets a notification and a **Revise video: …** task in their Command Centre work, due on that date. Their
+- The editor gets a notification and a **Revise content: …** task in their Command Centre work, due on that date. Their
   **Revisions Needed** tab (with a count) shows the feedback; **Upload v2 →** opens the upload drawer for the new
   file. Sending it puts it straight back in the scheduler's queue, marked **Revised v2**, and the task is done.
 - The earlier version stays in Google Drive; its link is kept in the content's history. Schedulers and managers see

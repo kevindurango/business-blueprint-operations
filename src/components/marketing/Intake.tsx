@@ -1286,7 +1286,7 @@ export function RequestChangesDrawer({
             </div>
           </Field>
           <p className="text-xs text-muted-foreground">
-            They get a notification and a "Revise video" task due on that date. When they upload the
+            They get a notification and a "Revise content" task due on that date. When they upload the
             new version it comes straight back to your queue.
           </p>
           <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center gap-2 border-t border-border bg-card/95 px-4 py-3 backdrop-blur">
