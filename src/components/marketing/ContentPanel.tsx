@@ -171,6 +171,28 @@ export function ContentPanel({
   }, [c?.id, c?.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
+  // Optional fields: kept under "More details", opened when any of them has something in it.
+  const OPTIONAL: (keyof Form)[] = [
+    "campaign_id",
+    "description",
+    "headline",
+    "hashtags",
+    "cta",
+    "brief",
+    "creative_direction",
+    "reference_links",
+    "category",
+    "format",
+    "audience",
+    "objective",
+    "approver_id",
+    "publish_url",
+  ];
+  const extras =
+    OPTIONAL.filter((k) => !!form[k]).length +
+    (form.priority !== "medium" ? 1 : 0) +
+    (collabs.length ? 1 : 0);
+  const [more, setMore] = useState(extras > 0);
   const people = d.people.filter((p) => p.active);
   const marketingIds = new Set(d.members.map((m) => m.person_id));
   const sortedPeople = [...people].sort(
@@ -345,62 +367,18 @@ export function ContentPanel({
               </p>
             )}
 
-            <Group title="Basics">
-              <Field label="Title" htmlFor="mk-title" className="sm:col-span-2">
+            {/* What's needed to plan it and get it reviewed; everything else is under More details. */}
+            <Group title="Essentials">
+              <Field className="sm:col-span-2" label="Title" htmlFor="mk-title">
                 {input("title", { maxLength: 200, autoFocus: creating })}
-              </Field>
-              <Field label="Description" htmlFor="mk-description" className="sm:col-span-2">
-                {area("description", 2)}
-              </Field>
-              <Field label="Campaign" htmlFor="mk-campaign_id">
-                <select
-                  id="mk-campaign_id"
-                  className={fieldClass}
-                  disabled={ro}
-                  value={form.campaign_id ?? ""}
-                  onChange={(e) => set("campaign_id", e.target.value || null)}
-                >
-                  <option value="">No campaign</option>
-                  {d.campaigns
-                    .filter((x) => x.status !== "archived" || x.id === form.campaign_id)
-                    .map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.name}
-                      </option>
-                    ))}
-                </select>
-              </Field>
-              <Field label="Priority" htmlFor="mk-priority">
-                <select
-                  id="mk-priority"
-                  className={fieldClass}
-                  disabled={ro}
-                  value={form.priority}
-                  onChange={(e) => set("priority", e.target.value as Form["priority"])}
-                >
-                  {PRIORITIES.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
               </Field>
               <Field label="Content type" htmlFor="mk-content_type">
                 {input("content_type", { list: "mk-types", maxLength: 60 })}
               </Field>
-              <Field label="Category" htmlFor="mk-category">
-                {input("category", { list: "mk-cats", maxLength: 60 })}
+              <Field label="Assigned to" htmlFor="mk-assignee_id">
+                {personSelect("assignee_id", sortedPeople, ro || (!creating && !manager))}
               </Field>
-              <Field label="Target audience" htmlFor="mk-audience">
-                {input("audience", { maxLength: 500 })}
-              </Field>
-              <Field label="Marketing objective" htmlFor="mk-objective">
-                {input("objective", { maxLength: 1000 })}
-              </Field>
-            </Group>
-
-            <Group title="Publishing">
-              <Field label="Platforms" className="sm:col-span-2">
+              <Field className="sm:col-span-2" label="Platforms">
                 <div className="flex flex-wrap gap-1.5">
                   {d.platforms
                     .filter((p) => p.active || platforms.includes(p.id))
@@ -450,88 +428,14 @@ export function ContentPanel({
                   </select>
                 </div>
               </Field>
-              <Field label="Format" htmlFor="mk-format">
-                {input("format", { list: "mk-formats", maxLength: 60 })}
-              </Field>
-              <Field label="Publishing link (once it's live)" htmlFor="mk-publish_url">
-                {input("publish_url", { type: "url", placeholder: "https://", maxLength: 2000 })}
-              </Field>
-            </Group>
-
-            <Group title="Content">
-              <Field label="Headline" htmlFor="mk-headline" className="sm:col-span-2">
-                {input("headline", { maxLength: 300 })}
-              </Field>
-              <Field label="Caption / post copy" htmlFor="mk-caption" className="sm:col-span-2">
-                {area("caption", 5)}
-              </Field>
-              <Field label="Hashtags" htmlFor="mk-hashtags">
-                {input("hashtags", { maxLength: 1000, placeholder: "#businessblueprint" })}
-              </Field>
-              <Field label="Call to action" htmlFor="mk-cta">
-                {input("cta", { maxLength: 300, placeholder: "Register now" })}
-              </Field>
-              <Field label="Brief" htmlFor="mk-brief" className="sm:col-span-2">
-                {area("brief", 3)}
-              </Field>
-              <Field
-                label="Creative direction"
-                htmlFor="mk-creative_direction"
-                className="sm:col-span-2"
-              >
-                {area("creative_direction", 2)}
-              </Field>
-              <Field
-                label="Reference links (one per line)"
-                htmlFor="mk-reference_links"
-                className="sm:col-span-2"
-              >
-                {area("reference_links", 2, "https://…")}
-              </Field>
-            </Group>
-
-            <Group title="People and deadline">
-              <Field label="Assigned to" htmlFor="mk-assignee_id">
-                {personSelect("assignee_id", sortedPeople, ro || (!creating && !manager))}
-              </Field>
               <Field label="Due date" htmlFor="mk-due_date">
                 {input("due_date", { type: "date" })}
               </Field>
               <Field label="Reviewer" htmlFor="mk-reviewer_id">
                 {personSelect("reviewer_id", reviewers, ro || (!creating && !manager))}
               </Field>
-              <Field label="Approver" htmlFor="mk-approver_id">
-                {personSelect("approver_id", reviewers, ro || (!creating && !manager))}
-              </Field>
-              <Field label="Collaborators" className="sm:col-span-2">
-                <div className="flex flex-wrap gap-1.5">
-                  {sortedPeople
-                    .filter((p) => marketingIds.has(p.id) || collabs.includes(p.id))
-                    .map((p) => {
-                      const on = collabs.includes(p.id);
-                      const can = editable && (creating || manager);
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          disabled={!can}
-                          aria-pressed={on}
-                          onClick={() =>
-                            setCollabs((xs) => (on ? xs.filter((x) => x !== p.id) : [...xs, p.id]))
-                          }
-                          className={cn(
-                            "h-8 rounded-full border px-3 text-sm",
-                            on
-                              ? "border-[var(--bb-aqua)] bg-[var(--bb-aqua)]/15 font-semibold"
-                              : "border-border bg-card",
-                            !can && "opacity-70",
-                          )}
-                        >
-                          {p.name.split(" ")[0]}
-                        </button>
-                      );
-                    })}
-                </div>
+              <Field className="sm:col-span-2" label="Caption / post copy" htmlFor="mk-caption">
+                {area("caption", 5)}
               </Field>
               {!creating && !manager && (
                 <p className="text-xs text-muted-foreground sm:col-span-2">
@@ -539,6 +443,133 @@ export function ContentPanel({
                 </p>
               )}
             </Group>
+
+            <details
+              open={more}
+              onToggle={(e) => setMore((e.target as HTMLDetailsElement).open)}
+              className="rounded-xl border border-border px-3 py-2"
+            >
+              <summary className="cursor-pointer select-none py-1 text-sm font-semibold">
+                More details (optional)
+                {!more && extras > 0 && (
+                  <span className="ml-2 font-normal text-muted-foreground">{extras} filled in</span>
+                )}
+              </summary>
+              <div className="mt-3 grid grid-cols-1 gap-3 pb-2 sm:grid-cols-2">
+                <Field label="Campaign" htmlFor="mk-campaign_id">
+                  <select
+                    id="mk-campaign_id"
+                    className={fieldClass}
+                    disabled={ro}
+                    value={form.campaign_id ?? ""}
+                    onChange={(e) => set("campaign_id", e.target.value || null)}
+                  >
+                    <option value="">No campaign</option>
+                    {d.campaigns
+                      .filter((x) => x.status !== "archived" || x.id === form.campaign_id)
+                      .map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name}
+                        </option>
+                      ))}
+                  </select>
+                </Field>
+                <Field label="Priority" htmlFor="mk-priority">
+                  <select
+                    id="mk-priority"
+                    className={fieldClass}
+                    disabled={ro}
+                    value={form.priority}
+                    onChange={(e) => set("priority", e.target.value as Form["priority"])}
+                  >
+                    {PRIORITIES.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field className="sm:col-span-2" label="Description" htmlFor="mk-description">
+                  {area("description", 2)}
+                </Field>
+                <Field className="sm:col-span-2" label="Headline" htmlFor="mk-headline">
+                  {input("headline", { maxLength: 300 })}
+                </Field>
+                <Field label="Hashtags" htmlFor="mk-hashtags">
+                  {input("hashtags", { maxLength: 1000, placeholder: "#businessblueprint" })}
+                </Field>
+                <Field label="Call to action" htmlFor="mk-cta">
+                  {input("cta", { maxLength: 300, placeholder: "Register now" })}
+                </Field>
+                <Field className="sm:col-span-2" label="Brief" htmlFor="mk-brief">
+                  {area("brief", 3)}
+                </Field>
+                <Field
+                  className="sm:col-span-2"
+                  label="Creative direction"
+                  htmlFor="mk-creative_direction"
+                >
+                  {area("creative_direction", 2)}
+                </Field>
+                <Field
+                  className="sm:col-span-2"
+                  label="Reference links (one per line)"
+                  htmlFor="mk-reference_links"
+                >
+                  {area("reference_links", 2, "https://…")}
+                </Field>
+                <Field label="Category" htmlFor="mk-category">
+                  {input("category", { list: "mk-cats", maxLength: 60 })}
+                </Field>
+                <Field label="Format" htmlFor="mk-format">
+                  {input("format", { list: "mk-formats", maxLength: 60 })}
+                </Field>
+                <Field label="Target audience" htmlFor="mk-audience">
+                  {input("audience", { maxLength: 500 })}
+                </Field>
+                <Field label="Marketing objective" htmlFor="mk-objective">
+                  {input("objective", { maxLength: 1000 })}
+                </Field>
+                <Field label="Approver" htmlFor="mk-approver_id">
+                  {personSelect("approver_id", reviewers, ro || (!creating && !manager))}
+                </Field>
+                <Field label="Publishing link (once it's live)" htmlFor="mk-publish_url">
+                  {input("publish_url", { type: "url", placeholder: "https://", maxLength: 2000 })}
+                </Field>
+                <Field className="sm:col-span-2" label="Collaborators">
+                  <div className="flex flex-wrap gap-1.5">
+                    {sortedPeople
+                      .filter((p) => marketingIds.has(p.id) || collabs.includes(p.id))
+                      .map((p) => {
+                        const on = collabs.includes(p.id);
+                        const can = editable && (creating || manager);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            disabled={!can}
+                            aria-pressed={on}
+                            onClick={() =>
+                              setCollabs((xs) =>
+                                on ? xs.filter((x) => x !== p.id) : [...xs, p.id],
+                              )
+                            }
+                            className={cn(
+                              "h-8 rounded-full border px-3 text-sm",
+                              on
+                                ? "border-[var(--bb-aqua)] bg-[var(--bb-aqua)]/15 font-semibold"
+                                : "border-border bg-card",
+                              !can && "opacity-70",
+                            )}
+                          >
+                            {p.name.split(" ")[0]}
+                          </button>
+                        );
+                      })}
+                  </div>
+                </Field>
+              </div>
+            </details>
 
             {editable && (
               <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center gap-2 border-t border-border bg-card/95 px-4 py-3 backdrop-blur">
