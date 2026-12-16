@@ -122,8 +122,13 @@ export const discardDriveFileFn = createServerFn({ method: "POST" })
       .eq("drive_file_id", data.fileId)
       .limit(1);
     if (used.data?.length) return { ok: false };
-    await callN8n({ action: "discard", fileId: data.fileId });
-    return { ok: true };
+    // n8n only bins files that are in the Marketing folder.
+    const out = await callN8n({
+      action: "discard",
+      fileId: data.fileId,
+      folderId: process.env["MARKETING_DRIVE_FOLDER_ID"]?.trim() || undefined,
+    });
+    return { ok: out.ok === true };
   });
 
 /** Optional email / Slack alert to the schedulers (the in-app notification is made by the database). */

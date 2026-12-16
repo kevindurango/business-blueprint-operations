@@ -57,30 +57,50 @@ Editors also see the **Calendar** (view only), so they know what's going out and
    `20261218_01_marketing_calendar.sql`). Both are safe to run again.
 2. **Access:** Command Centre › Marketing › **Access**: set Jeffrey and Ryly to **Video editor** and Wayne to
    **Scheduler**. (Command Centre admins can do both.)
-3. **Google Drive:** a folder for incoming videos, ideally in a **Shared Drive** (so the files belong to the team,
-   not to whoever's Google account n8n uses). Note its folder id (the last part of its address).
-   Changes to Google Workspace settings need Dale's OK.
-4. **n8n:** import `docs/n8n/n8n-marketing-drive-upload.json` (no credentials inside), then:
-   - **From the Command Centre** (Webhook): a Header Auth credential named `x-webhook-secret` with a long random
-     value (the webhook secret).
-   - **Start the Google Drive upload** and **Move the file to the bin**: a *Google Drive OAuth2* credential for an
-     account that can add files to the folder.
-   - Put the folder id in **Start the Google Drive upload** (replace `PUT_THE_DRIVE_FOLDER_ID_HERE`), or set
-     `MARKETING_DRIVE_FOLDER_ID` in Vercel instead.
-   - Optional: replace **Email or Slack the schedulers** with a Gmail or Slack node. It receives the title, content
-     type, editor, the Drive link, `link` (opens the item in the Command Centre) and `to` (the schedulers' emails).
-   - Activate the workflow and copy the webhook's **Production URL**.
-5. **Vercel:** Project → Settings → Environment Variables, for Production:
+3. **Google Drive folder** (changes to Google Workspace settings need Dale's OK):
+   - Make a folder for incoming videos, ideally in a **Shared Drive** (so the files belong to the team, not to the
+     Google account n8n signs in with), e.g. *Marketing › Video uploads*.
+   - The Google account you'll connect in n8n needs **Contributor** (or Content manager) access to it.
+   - Open the folder and copy its id: the last part of the address, after `/folders/`.
+4. **n8n: import the workflow.** Workflows › **Import from File** › `docs/n8n/n8n-marketing-drive-upload.json`. It
+   has no credentials in it. Then:
+   1. **Settings** node: replace `PUT_THE_DRIVE_FOLDER_ID_HERE` with the folder id.
+   2. **From the Command Centre** (Webhook) › Credential for Header Auth › *Create new*: **Name**
+      `x-webhook-secret`, **Value** a long random secret (e.g. from a password manager's generator; 32+
+      characters). Keep a copy for Vercel.
+   3. **Start the Google Drive upload**, **Look up the file** and **Move the file to the bin**: Credential ›
+      *Create new* › **Google Drive OAuth2 API** › Sign in with Google (the account with access to the folder).
+      Select that same credential in all three.
+   4. Optional: replace **Email or Slack the schedulers** with a Gmail or Slack node. The request has `title`,
+      `contentType`, `editor`, `driveLink`, `link` (opens the item in the Command Centre) and `to` (the schedulers'
+      emails). The in-app bell works without it.
+   5. **Save**, then switch the workflow to **Active**. Open the Webhook node and copy the **Production URL**
+      (it ends in `/webhook/bb-marketing-drive`; not the Test URL).
+5. **Vercel:** Project › Settings › Environment Variables, for **Production**:
    - `N8N_MARKETING_DRIVE_URL` = the Production URL
-   - `N8N_MARKETING_DRIVE_SECRET` = the same webhook secret (mark it Sensitive)
-   - `MARKETING_DRIVE_FOLDER_ID` = the folder id (optional, if it isn't set in n8n)
+   - `N8N_MARKETING_DRIVE_SECRET` = the same secret as the Header Auth value (mark it **Sensitive**)
+   - `MARKETING_DRIVE_FOLDER_ID` is optional: leave it out and the folder in the n8n **Settings** node is used.
 
-   Then redeploy so the app picks them up. Never paste the secret in a chat or commit it.
-6. **Test:** as a video editor, upload a short video and submit it. It should land in the Drive folder, show in
-   Wayne's queue and ring his bell. If the upload fails, the drawer says why (for example "n8n answered 403: the
-   secret doesn't match").
+   Then **Redeploy** (Deployments › latest › Redeploy) so the app picks them up. Never paste the secret in a chat,
+   an email or a commit.
+6. **Test:** sign in as a video editor, **+ New content**, upload a short video and submit it. It should appear in
+   the Drive folder, show in Wayne's queue and ring his bell. If something's wrong the drawer says why:
+   - *Uploads aren't connected yet*: `N8N_MARKETING_DRIVE_URL` is missing, or the app wasn't redeployed.
+   - *n8n answered 403/401*: the secret in Vercel doesn't match the Header Auth value.
+   - *n8n answered 404*: the workflow isn't Active, or the Test URL was used instead of the Production URL.
+   - *Google Drive: File not found*: the folder id is wrong, or the Google account can't add files to it.
 
-Save the n8n workflow in `bb-hub/brands/business-blueprint/automations/n8n/` as well (workspace rule).
+Also save the workflow in bb-hub at `brands/business-blueprint/automations/n8n/n8n-marketing-drive-upload.json`
+(workspace rule).
+
+### What the n8n workflow does
+
+| Request from the app | What n8n does |
+|---|---|
+| `start` | Opens a resumable upload in the folder and sends back Google's upload address (the browser uploads to it). |
+| `discard` | Moves an upload that wasn't used to the Drive bin, **only if it's in the Marketing folder**. |
+| `notify` | Optional email or Slack alert to the schedulers. |
+| anything else | Answers "Unknown action" (400). |
 
 ## Notes
 

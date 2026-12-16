@@ -9,15 +9,42 @@
     "responseMode": "responseNode",
     "options": {}
    },
-   "id": "c1df8085-e9a0-427c-b213-05ebdf159617",
+   "id": "5c2835b0-c298-4680-b4cc-cb496156b66c",
    "name": "From the Command Centre",
    "type": "n8n-nodes-base.webhook",
    "typeVersion": 2,
    "position": [
     0,
-    300
+    320
    ],
-   "webhookId": "fd730baa-ae89-4fdc-9c36-802f0b20ed53"
+   "webhookId": "964d0ad3-b6ea-4372-9163-b692d8825725",
+   "notes": "Header Auth credential: Name x-webhook-secret, Value = a long random secret (the same value goes in Vercel as N8N_MARKETING_DRIVE_SECRET)."
+  },
+  {
+   "parameters": {
+    "mode": "manual",
+    "assignments": {
+     "assignments": [
+      {
+       "id": "54e98172-9f95-4269-aa1e-79b6959dfade",
+       "name": "folderId",
+       "value": "PUT_THE_DRIVE_FOLDER_ID_HERE",
+       "type": "string"
+      }
+     ]
+    },
+    "includeOtherFields": true,
+    "options": {}
+   },
+   "id": "d7226511-876c-4dff-99f0-4e532bc87906",
+   "name": "Settings",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    220,
+    320
+   ],
+   "notes": "Put the Google Drive folder id here (the last part of the folder's address). Uploads go into it, and only files in it can be moved to the bin."
   },
   {
    "parameters": {
@@ -32,6 +59,7 @@
         },
         "conditions": [
          {
+          "id": "cabd6743-e128-4472-8ec6-35074913d366",
           "leftValue": "={{ $json.body.action }}",
           "rightValue": "start",
           "operator": {
@@ -54,6 +82,7 @@
         },
         "conditions": [
          {
+          "id": "02cb1fb6-2bc7-4eef-99c2-5a39ae74a4f1",
           "leftValue": "={{ $json.body.action }}",
           "rightValue": "discard",
           "operator": {
@@ -76,6 +105,7 @@
         },
         "conditions": [
          {
+          "id": "500b01ec-a919-4369-af72-1b04ceaa507d",
           "leftValue": "={{ $json.body.action }}",
           "rightValue": "notify",
           "operator": {
@@ -91,15 +121,18 @@
       }
      ]
     },
-    "options": {}
+    "options": {
+     "fallbackOutput": "extra",
+     "renameFallbackOutput": "unknown"
+    }
    },
-   "id": "9456f406-f402-4d75-860d-443843c34ac4",
+   "id": "5d062c55-2e80-46a3-a563-4243f08d7a70",
    "name": "What to do",
    "type": "n8n-nodes-base.switch",
    "typeVersion": 3.2,
    "position": [
-    220,
-    300
+    440,
+    320
    ]
   },
   {
@@ -117,7 +150,7 @@
       },
       {
        "name": "X-Upload-Content-Length",
-       "value": "={{ $json.body.size }}"
+       "value": "={{ String($json.body.size) }}"
       },
       {
        "name": "Origin",
@@ -127,7 +160,7 @@
     },
     "sendBody": true,
     "specifyBody": "json",
-    "jsonBody": "={{ JSON.stringify({ name: $json.body.name, parents: [$json.body.folderId || 'PUT_THE_DRIVE_FOLDER_ID_HERE'] }) }}",
+    "jsonBody": "={{ JSON.stringify({ name: $json.body.name, parents: [($json.body.folderId || $json.folderId)] }) }}",
     "options": {
      "response": {
       "response": {
@@ -136,13 +169,13 @@
      }
     }
    },
-   "id": "85943bf6-79e2-4add-b3f1-2b0e2b156c58",
+   "id": "025bed65-877b-4a3a-b93b-ad51506fce78",
    "name": "Start the Google Drive upload",
    "type": "n8n-nodes-base.httpRequest",
    "typeVersion": 4.2,
    "position": [
-    460,
-    160
+    700,
+    100
    ],
    "onError": "continueErrorOutput"
   },
@@ -152,19 +185,70 @@
     "responseBody": "={{ { uploadUrl: $json.headers.location } }}",
     "options": {}
    },
-   "id": "b97c1721-cdf9-477b-8776-64e102e82773",
+   "id": "48c937a3-2bbd-4e8a-9f39-b7def2f81f67",
    "name": "Send the upload link back",
    "type": "n8n-nodes-base.respondToWebhook",
    "typeVersion": 1.1,
    "position": [
+    960,
+    60
+   ]
+  },
+  {
+   "parameters": {
+    "method": "GET",
+    "url": "=https://www.googleapis.com/drive/v3/files/{{ encodeURIComponent($json.body.fileId) }}?fields=parents,trashed&supportsAllDrives=true",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "googleDriveOAuth2Api",
+    "options": {}
+   },
+   "id": "63a9089e-8649-4292-8c92-8ff3fb4a82bd",
+   "name": "Look up the file",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
     700,
-    120
+    300
+   ],
+   "onError": "continueErrorOutput"
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "fab6ad5a-cb72-4609-85da-a0f19672b1e7",
+       "leftValue": "={{ ($json.parents || []).includes($('Settings').item.json.body.folderId || $('Settings').item.json.folderId) }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "84371ead-c246-40c5-8e7a-fa8aa927cb95",
+   "name": "In the Marketing folder?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "position": [
+    940,
+    300
    ]
   },
   {
    "parameters": {
     "method": "PATCH",
-    "url": "=https://www.googleapis.com/drive/v3/files/{{ $json.body.fileId }}?supportsAllDrives=true",
+    "url": "=https://www.googleapis.com/drive/v3/files/{{ encodeURIComponent($('Settings').item.json.body.fileId) }}?supportsAllDrives=true",
     "authentication": "predefinedCredentialType",
     "nodeCredentialType": "googleDriveOAuth2Api",
     "sendBody": true,
@@ -172,13 +256,13 @@
     "jsonBody": "{\"trashed\": true}",
     "options": {}
    },
-   "id": "57be9aad-a136-4737-9f5c-3963cbdc690b",
+   "id": "7e715352-361f-49b0-a3a3-1d095de4ab52",
    "name": "Move the file to the bin",
    "type": "n8n-nodes-base.httpRequest",
    "typeVersion": 4.2,
    "position": [
-    460,
-    320
+    1180,
+    240
    ],
    "onError": "continueErrorOutput"
   },
@@ -188,26 +272,41 @@
     "responseBody": "={{ { ok: true } }}",
     "options": {}
    },
-   "id": "7396097c-bf08-4f52-bdad-fd4980dd8c02",
+   "id": "a63f1569-c0fa-4f7d-820d-2e34cd166928",
    "name": "Done",
    "type": "n8n-nodes-base.respondToWebhook",
    "typeVersion": 1.1,
    "position": [
-    700,
-    320
+    1420,
+    240
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ { ok: false, reason: 'not in the Marketing folder' } }}",
+    "options": {}
+   },
+   "id": "ebedea23-9a6e-475c-b0c9-eb6fc35da789",
+   "name": "Not ours: left alone",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    1180,
+    400
    ]
   },
   {
    "parameters": {},
-   "id": "85566448-d599-4e3d-9c4a-61132c9bfee3",
+   "id": "0c96bcff-892e-44e4-8fb5-665851e94024",
    "name": "Email or Slack the schedulers (optional)",
    "type": "n8n-nodes-base.noOp",
    "typeVersion": 1,
    "position": [
-    460,
-    480
+    700,
+    520
    ],
-   "notes": "Optional: replace with a Gmail / Slack node. The request has title, contentType, editor, driveLink, link (opens it in the Command Centre) and to (the schedulers' emails)."
+   "notes": "Optional: replace with a Gmail or Slack node. The request body has title, contentType, editor, driveLink, link (opens it in the Command Centre) and to (the schedulers' emails). The in-app bell works without this."
   },
   {
    "parameters": {
@@ -215,13 +314,30 @@
     "responseBody": "={{ { ok: true } }}",
     "options": {}
    },
-   "id": "168b8dd9-7f4a-4689-8207-2ecbafe0dde4",
+   "id": "75fa226b-1f29-4ca0-b1e5-db7761aa8656",
    "name": "Alert sent",
    "type": "n8n-nodes-base.respondToWebhook",
    "typeVersion": 1.1,
    "position": [
+    960,
+    520
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ { error: 'Unknown action' } }}",
+    "options": {
+     "responseCode": 400
+    }
+   },
+   "id": "541ec216-debd-410d-8a50-c9dbd7e56c93",
+   "name": "Unknown request",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
     700,
-    480
+    700
    ]
   },
   {
@@ -232,18 +348,29 @@
      "responseCode": 502
     }
    },
-   "id": "e6cbd711-78f9-4b43-a34d-11ab7786a9b3",
+   "id": "c859c28f-3288-4e1c-86bd-250960b52450",
    "name": "Report the Google error",
    "type": "n8n-nodes-base.respondToWebhook",
    "typeVersion": 1.1,
    "position": [
-    700,
-    260
+    1420,
+    420
    ]
   }
  ],
  "connections": {
   "From the Command Centre": {
+   "main": [
+    [
+     {
+      "node": "Settings",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Settings": {
    "main": [
     [
      {
@@ -265,7 +392,7 @@
     ],
     [
      {
-      "node": "Move the file to the bin",
+      "node": "Look up the file",
       "type": "main",
       "index": 0
      }
@@ -273,6 +400,13 @@
     [
      {
       "node": "Email or Slack the schedulers (optional)",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Unknown request",
       "type": "main",
       "index": 0
      }
@@ -291,6 +425,42 @@
     [
      {
       "node": "Report the Google error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Look up the file": {
+   "main": [
+    [
+     {
+      "node": "In the Marketing folder?",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Report the Google error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "In the Marketing folder?": {
+   "main": [
+    [
+     {
+      "node": "Move the file to the bin",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Not ours: left alone",
       "type": "main",
       "index": 0
      }
@@ -329,5 +499,6 @@
  },
  "settings": {
   "executionOrder": "v1"
- }
+ },
+ "pinData": {}
 }
