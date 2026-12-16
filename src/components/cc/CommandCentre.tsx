@@ -26,6 +26,8 @@ import { useMeetings } from "@/lib/cc/meetings";
 import { TeamView } from "./TeamView";
 import { PageTip } from "./PageTips";
 import { MarketingView, type MkPart } from "@/components/marketing/MarketingView";
+import { NotificationBell } from "@/components/marketing/Intake";
+import { useMarketingLevel } from "@/lib/marketing/data";
 import {
   CC_SECTIONS,
   SidebarLayout,
@@ -67,6 +69,7 @@ export function CommandCentre() {
     query.data?.isAdmin ? { isAdmin: true, byLabel: query.data.byLabel, onBehalfOf: null } : null,
   );
   const syncing = useSyncRunning();
+  const mkLevel = useMarketingLevel(signedIn).data;
   const [nav, setNav] = useState<Nav>(DEFAULT_NAV);
   const [sidebarOn, setSidebarOn] = useSidebarPref();
   const sidebar = { on: sidebarOn, set: setSidebarOn };
@@ -87,6 +90,18 @@ export function CommandCentre() {
   }, []);
 
   const data = query.data;
+  // A link from an email or Slack alert (/command?mk=<content id>): open that Marketing item, then tidy the address.
+  useEffect(() => {
+    if (!data) return;
+    const mk = new URLSearchParams(window.location.search).get("mk");
+    if (!mk || !/^[0-9a-f-]{36}$/i.test(mk)) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    go(
+      data.isAdmin
+        ? { mode: "admin", tab: "mk-schedule", mkFocus: mk }
+        : { mode: "team", teamTab: "marketing", previewId: null, mkFocus: mk },
+    );
+  }, [!!data]); // eslint-disable-line react-hooks/exhaustive-deps
   // Leave requests waiting for approval, for the count beside "Leave" (this leave year).
   const leaveOn = (() => {
     const t = new Date();
@@ -257,6 +272,21 @@ export function CommandCentre() {
         }
         right={
           <>
+            <NotificationBell
+              enabled={!!mkLevel}
+              onOpen={(n) =>
+                go(
+                  data.isAdmin
+                    ? { mode: "admin", tab: "mk-schedule", mkFocus: n.content_id }
+                    : {
+                        mode: "team",
+                        teamTab: "marketing",
+                        previewId: null,
+                        mkFocus: n.content_id,
+                      },
+                )
+              }
+            />
             {syncing && (
               <span
                 role="status"
@@ -322,6 +352,8 @@ export function CommandCentre() {
               <MarketingView
                 part={nav.tab.slice(3) as MkPart}
                 onPart={(p) => go({ tab: `mk-${p}` as AdminTab })}
+                focus={nav.mkFocus}
+                onFocusDone={() => go({ mkFocus: null })}
               />
             )}
             <BulkBar />

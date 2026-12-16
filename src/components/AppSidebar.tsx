@@ -89,6 +89,7 @@ export type CcTab =
   | "recurring"
   | "meetings"
   | "leave"
+  | "mk-schedule"
   | "mk-calendar"
   | "mk-approvals"
   | "mk-campaigns"
@@ -131,6 +132,7 @@ export const CC_SECTIONS: {
     id: "marketing",
     label: "Marketing",
     items: [
+      ["mk-schedule", "Schedule", CalendarClock],
       ["mk-calendar", "Calendar", Megaphone],
       ["mk-approvals", "Approvals", BadgeCheck],
       ["mk-campaigns", "Campaigns", Flag],

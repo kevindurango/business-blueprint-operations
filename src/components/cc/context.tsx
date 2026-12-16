@@ -17,6 +17,7 @@ export type AdminTab =
   | "recurring"
   | "meetings"
   | "leave"
+  | "mk-schedule"
   | "mk-calendar"
   | "mk-approvals"
   | "mk-campaigns"
@@ -30,6 +31,8 @@ export interface Nav {
   /** Admin previewing someone's worklist (team mode). */
   previewId: string | null;
   teamTab: "mine" | "team" | "meetings" | "marketing";
+  /** Marketing content to open (from a notification or a link). */
+  mkFocus?: string | null;
   /** Calendar event to open on the Events & workflows tab. */
   eventKey?: string | null;
 }

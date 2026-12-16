@@ -126,7 +126,13 @@ function PersonWork({ p }: { p: Person }) {
         </div>
       </PageHero>
       {nav.teamTab === "marketing" && mkLevel ? (
-        <MarketingView part={mkPart} onPart={setMkPart} tabs />
+        <MarketingView
+          part={mkPart}
+          onPart={setMkPart}
+          tabs
+          focus={nav.mkFocus}
+          onFocusDone={() => go({ mkFocus: null })}
+        />
       ) : nav.teamTab === "team" ? (
         <MyProjects me={p.id} />
       ) : nav.teamTab === "meetings" ? (

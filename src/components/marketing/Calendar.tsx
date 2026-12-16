@@ -11,12 +11,15 @@ import {
   archive,
   canCreate,
   canEdit,
+  canSchedule,
+  canSubmitVideo,
   planFromTask,
   PRIORITIES,
   setStatus,
   statusOf,
   STATUSES,
   submitForReview,
+  unschedule,
   updateContent,
   useEventContent,
   type MkContent,
@@ -103,12 +106,22 @@ export function MarketingCalendar({
   onOpen,
   onCreate,
   campaignId,
+  hideCreate,
+  onExternalDrop,
 }: {
   d: MkData;
   onOpen: (id: string) => void;
-  onCreate: (defaults: { publish_date?: string | null; campaign_id?: string | null }) => void;
+  onCreate: (defaults: {
+    publish_date?: string | null;
+    campaign_id?: string | null;
+    plan?: boolean;
+  }) => void;
   /** On a campaign's page: only its content, no campaign filter. */
   campaignId?: string;
+  /** The Schedule view has its own queue: no "New content" button. */
+  hideCreate?: boolean;
+  /** A card dragged in from the "Ready to schedule" queue was dropped on a day. */
+  onExternalDrop?: (id: string, date: string) => void;
 }) {
   const run = useMkRun();
   const [view, setView] = useState<CalView>("month");
@@ -158,7 +171,8 @@ export function MarketingCalendar({
       );
     return m;
   }, [shown]);
-  const undated = shown.filter((c) => !c.publish_date);
+  // Videos waiting to be scheduled live in the Schedule queue, not here.
+  const undated = shown.filter((c) => !c.publish_date && c.status !== "ready_to_schedule");
 
   const move = (dir: number) => {
     if (view === "month") setAnchor(`${shiftMonth(ym, dir)}-01`);
@@ -179,9 +193,14 @@ export function MarketingCalendar({
   // Drag a piece onto a day to reschedule it.
   const onDropDay = (date: string) => (e: DragEvent) => {
     e.preventDefault();
+    const queued = e.dataTransfer.getData("text/mk-queue");
+    if (queued) return void onExternalDrop?.(queued, date);
     const id = e.dataTransfer.getData("text/mk-id");
     const c = d.content.find((x) => x.id === id);
     if (!c || c.publish_date === date) return;
+    // A video waiting to be scheduled gets its date through the schedule drawer (with platforms and caption).
+    if (c.status === "ready_to_schedule")
+      return void (onExternalDrop ? onExternalDrop(c.id, date) : onOpen(c.id));
     if (!canEdit(d, c))
       return void toast.error(
         "Only its assignee, creator, collaborators or a manager can reschedule it.",
@@ -193,6 +212,14 @@ export function MarketingCalendar({
     e.preventDefault();
     const c = d.content.find((x) => x.id === e.dataTransfer.getData("text/mk-id"));
     if (!c || c.status === to) return;
+    if (to === "ready_to_schedule")
+      return c.status === "scheduled" && canSchedule(d)
+        ? void run(() => unschedule(c.id), "Back in Ready to schedule")
+        : void toast("Only scheduled videos can go back to Ready to schedule.");
+    if (to === "scheduled" && c.status === "ready_to_schedule") {
+      onOpen(c.id);
+      return void toast("Set the date and platforms, then Schedule Content.");
+    }
     if (to === "internal_review")
       return void run(() => submitForReview(c.id), "Submitted for review");
     if (to === "approved" && c.status === "scheduled")
@@ -349,19 +376,36 @@ export function MarketingCalendar({
           </div>
         )}
         <h2 className="bb-heading text-xl">{title}</h2>
-        {canCreate(d) && (
-          <Button
-            size="sm"
-            className="ml-auto"
-            onClick={() =>
-              onCreate({
-                publish_date: view === "day" ? anchor : null,
-                campaign_id: campaignId ?? null,
-              })
-            }
-          >
-            <Plus className="size-4" /> New content
-          </Button>
+        {!hideCreate && (canSubmitVideo(d) || canCreate(d)) && (
+          <div className="ml-auto flex gap-2">
+            {/* Managers can also plan a post without a video (the full form). */}
+            {canSubmitVideo(d) && canCreate(d) && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  onCreate({
+                    publish_date: view === "day" ? anchor : null,
+                    campaign_id: campaignId ?? null,
+                    plan: true,
+                  })
+                }
+              >
+                Plan a post
+              </Button>
+            )}
+            <Button
+              size="sm"
+              onClick={() =>
+                onCreate({
+                  publish_date: view === "day" ? anchor : null,
+                  campaign_id: campaignId ?? null,
+                })
+              }
+            >
+              <Plus className="size-4" /> New content
+            </Button>
+          </div>
         )}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -448,6 +492,7 @@ export function MarketingCalendar({
                   key={date}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={onDropDay(date)}
+                  data-date={date}
                   className={cn(
                     "min-h-28 rounded-lg border border-border p-1",
                     out && "bg-muted/40",
@@ -471,7 +516,11 @@ export function MarketingCalendar({
                         aria-label={`New content on ${fmtDate(date)}`}
                         className="rounded px-1 text-muted-foreground opacity-50 hover:opacity-100"
                         onClick={() =>
-                          onCreate({ publish_date: date, campaign_id: campaignId ?? null })
+                          onCreate({
+                            publish_date: date,
+                            campaign_id: campaignId ?? null,
+                            plan: true,
+                          })
                         }
                       >
                         +
@@ -522,6 +571,7 @@ export function MarketingCalendar({
                 key={date}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={onDropDay(date)}
+                data-date={date}
                 className={cn(
                   "min-h-72 rounded-lg border border-border p-1.5",
                   date === today() && "border-2 border-[var(--bb-aqua)]",

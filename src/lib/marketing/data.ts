@@ -1,6 +1,7 @@
 // Marketing Content Calendar: types, loading and actions. Everything goes through Supabase, where the access
 // rules and the workflow are enforced (db/migrations/20261218_01_marketing_calendar.sql); the screens only
 // hide what someone can't do anyway.
+import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,7 +12,7 @@ const db = supabase as unknown as SupabaseClient;
 export const MK_QUERY_KEY = ["marketing"] as const;
 const MK_LEVEL_KEY = ["marketing-level"] as const;
 
-export type MkLevel = "manager" | "member" | "approver";
+export type MkLevel = "manager" | "member" | "approver" | "editor" | "scheduler";
 
 export const STATUSES = [
   { id: "idea", label: "Idea", tone: "bg-slate-100 text-slate-700", dot: "#94a3b8" },
@@ -31,6 +32,12 @@ export const STATUSES = [
     dot: "#F15B43",
   },
   { id: "approved", label: "Approved", tone: "bg-emerald-100 text-emerald-900", dot: "#16a34a" },
+  {
+    id: "ready_to_schedule",
+    label: "Ready to schedule",
+    tone: "bg-fuchsia-100 text-fuchsia-900",
+    dot: "#d946ef",
+  },
   { id: "scheduled", label: "Scheduled", tone: "bg-teal-100 text-teal-900", dot: "#00BDDD" },
   { id: "published", label: "Published", tone: "bg-green-700 text-white", dot: "#15803d" },
   { id: "archived", label: "Archived", tone: "bg-slate-200 text-slate-600", dot: "#64748b" },
@@ -139,6 +146,16 @@ export interface MkContent {
   created_by_label: string;
   created_at: string;
   updated_at: string;
+  /** Video intake: who uploaded it (to Google Drive) and the file's Drive details. */
+  uploaded_by: string | null;
+  uploaded_at: string | null;
+  editor_notes: string;
+  drive_file_id: string | null;
+  drive_web_view_link: string | null;
+  drive_thumbnail_link: string | null;
+  drive_file_name: string | null;
+  drive_mime_type: string | null;
+  drive_file_size: number | null;
 }
 export interface MkApproval {
   id: string;
@@ -201,7 +218,7 @@ export interface MkEventTask {
 }
 
 export const CONTENT_FIELDS =
-  "id,title,description,campaign_id,content_type,category,audience,objective,priority,publish_date,publish_time,time_zone,format,publish_url,caption,headline,hashtags,cta,brief,reference_links,creative_direction,assignee_id,reviewer_id,approver_id,due_date,status,revision,published_at,task_id,review_task_id,source_task_id,created_by,created_by_label,created_at,updated_at";
+  "id,title,description,campaign_id,content_type,category,audience,objective,priority,publish_date,publish_time,time_zone,format,publish_url,caption,headline,hashtags,cta,brief,reference_links,creative_direction,assignee_id,reviewer_id,approver_id,due_date,status,revision,published_at,task_id,review_task_id,source_task_id,created_by,created_by_label,created_at,updated_at,uploaded_by,uploaded_at,editor_notes,drive_file_id,drive_web_view_link,drive_thumbnail_link,drive_file_name,drive_mime_type,drive_file_size";
 
 function check<T>(res: { data: T; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);
@@ -303,7 +320,14 @@ async function loadMarketing() {
 export type MkData = Awaited<ReturnType<typeof loadMarketing>>;
 
 export function useMarketing(enabled: boolean) {
-  return useQuery({ queryKey: MK_QUERY_KEY, queryFn: loadMarketing, enabled, staleTime: 15_000 });
+  // Live updates refresh it at once (useMarketingLive); this is the fallback when they're unavailable.
+  return useQuery({
+    queryKey: MK_QUERY_KEY,
+    queryFn: loadMarketing,
+    enabled,
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+  });
 }
 
 /** Event workflow content (social, email, graphics, video steps) between two dates. */
@@ -331,6 +355,9 @@ export function useMkRefresh() {
 // ---------- Permissions (mirrors the database rules, to show only what works) ----------
 export function canEdit(d: MkData, c: MkContent) {
   if (d.level === "manager") return true;
+  if (d.level === "scheduler") return c.status !== "archived";
+  if (d.level === "editor")
+    return c.status === "ready_to_schedule" && !!d.me && c.uploaded_by === d.me;
   if (d.level !== "member" || c.status === "archived" || !d.me) return false;
   return (
     c.assignee_id === d.me ||
@@ -343,6 +370,10 @@ export function canReview(d: MkData, c: MkContent) {
   return !!d.me && (c.reviewer_id === d.me || c.approver_id === d.me);
 }
 export const canCreate = (d: MkData) => d.level === "manager" || d.level === "member";
+/** Upload a video for scheduling ("+ New content" for video editors and managers). */
+export const canSubmitVideo = (d: MkData) => d.level === "manager" || d.level === "editor";
+/** The scheduling queue: schedulers and managers. */
+export const canSchedule = (d: MkData) => d.level === "manager" || d.level === "scheduler";
 
 // ---------- Actions ----------
 export type ContentInput = Partial<
@@ -493,4 +524,111 @@ export async function loadActivity(contentId: string) {
       .order("at", { ascending: false })
       .limit(200),
   ) as MkActivity[];
+}
+
+// ---------- Video intake and scheduling ----------
+export interface DriveMeta {
+  driveFileId: string;
+  driveWebViewLink: string;
+  thumbnailLink: string | null;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+}
+/** What video editors pick from (free text is kept on older content). */
+export const VIDEO_TYPES = ["Facebook", "Instagram", "TikTok", "YouTube Video", "Ad", "Short"];
+
+export const submitUpload = async (
+  title: string,
+  contentType: string,
+  notes: string,
+  drive: DriveMeta,
+) =>
+  check(
+    await db.rpc("marketing_submit_upload", {
+      p_title: title,
+      p_content_type: contentType,
+      p_notes: notes,
+      p_drive: drive,
+    }),
+  ) as string;
+export const scheduleContent = async (
+  id: string,
+  date: string,
+  time: string | null,
+  timeZone: string,
+  platforms: string[],
+  caption: string,
+) =>
+  check(
+    await db.rpc("marketing_schedule", {
+      p_content: id,
+      p_date: date,
+      p_time: time,
+      p_time_zone: timeZone,
+      p_platforms: platforms,
+      p_caption: caption,
+    }),
+  );
+export const unschedule = async (id: string) =>
+  check(await db.rpc("marketing_unschedule", { p_content: id }));
+
+/** A Drive file's preview page (works for anyone signed in to Google with access to the folder). */
+export const drivePreview = (id: string) =>
+  `https://drive.google.com/file/d/${encodeURIComponent(id)}/preview`;
+
+export interface MkNotification {
+  id: string;
+  kind: string;
+  content_id: string | null;
+  text: string;
+  read_at: string | null;
+  created_at: string;
+}
+const NOTES_KEY = [...MK_QUERY_KEY, "notifications"] as const;
+export function useNotifications(enabled: boolean) {
+  return useQuery({
+    queryKey: NOTES_KEY,
+    enabled,
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const r = await db
+        .from("marketing_notifications")
+        .select("id,kind,content_id,text,read_at,created_at")
+        .order("created_at", { ascending: false })
+        .limit(30);
+      // Before the video intake SQL is run the table doesn't exist: no notifications.
+      if (r.error) return [] as MkNotification[];
+      return (r.data ?? []) as MkNotification[];
+    },
+  });
+}
+export const markRead = async (ids: string[] | null) =>
+  check(await db.rpc("marketing_mark_read", { p_ids: ids }));
+
+/** Live updates: new submissions, scheduling and notifications refresh the screens without a reload. */
+export function useMarketingLive(enabled: boolean) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      clearTimeout(t);
+      t = setTimeout(() => void qc.invalidateQueries({ queryKey: MK_QUERY_KEY }), 300);
+    };
+    const ch = db
+      .channel("marketing-live")
+      .on("postgres_changes", { event: "*", schema: "public", table: "marketing_content" }, refresh)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "marketing_notifications" },
+        refresh,
+      )
+      .subscribe();
+    return () => {
+      clearTimeout(t);
+      void db.removeChannel(ch);
+    };
+  }, [enabled, qc]);
 }

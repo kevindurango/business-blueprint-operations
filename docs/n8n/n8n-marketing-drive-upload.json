@@ -1,0 +1,333 @@
+{
+ "name": "BB Command Centre: Marketing video upload to Google Drive",
+ "nodes": [
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "bb-marketing-drive",
+    "authentication": "headerAuth",
+    "responseMode": "responseNode",
+    "options": {}
+   },
+   "id": "c1df8085-e9a0-427c-b213-05ebdf159617",
+   "name": "From the Command Centre",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    300
+   ],
+   "webhookId": "fd730baa-ae89-4fdc-9c36-802f0b20ed53"
+  },
+  {
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "typeValidation": "strict",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $json.body.action }}",
+          "rightValue": "start",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "start"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "typeValidation": "strict",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $json.body.action }}",
+          "rightValue": "discard",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "discard"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "typeValidation": "strict",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $json.body.action }}",
+          "rightValue": "notify",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "notify"
+      }
+     ]
+    },
+    "options": {}
+   },
+   "id": "9456f406-f402-4d75-860d-443843c34ac4",
+   "name": "What to do",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.2,
+   "position": [
+    220,
+    300
+   ]
+  },
+  {
+   "parameters": {
+    "method": "POST",
+    "url": "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,mimeType,size,webViewLink,thumbnailLink",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "googleDriveOAuth2Api",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "X-Upload-Content-Type",
+       "value": "={{ $json.body.mimeType }}"
+      },
+      {
+       "name": "X-Upload-Content-Length",
+       "value": "={{ $json.body.size }}"
+      },
+      {
+       "name": "Origin",
+       "value": "={{ $json.body.origin }}"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ name: $json.body.name, parents: [$json.body.folderId || 'PUT_THE_DRIVE_FOLDER_ID_HERE'] }) }}",
+    "options": {
+     "response": {
+      "response": {
+       "fullResponse": true
+      }
+     }
+    }
+   },
+   "id": "85943bf6-79e2-4add-b3f1-2b0e2b156c58",
+   "name": "Start the Google Drive upload",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    460,
+    160
+   ],
+   "onError": "continueErrorOutput"
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ { uploadUrl: $json.headers.location } }}",
+    "options": {}
+   },
+   "id": "b97c1721-cdf9-477b-8776-64e102e82773",
+   "name": "Send the upload link back",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    700,
+    120
+   ]
+  },
+  {
+   "parameters": {
+    "method": "PATCH",
+    "url": "=https://www.googleapis.com/drive/v3/files/{{ $json.body.fileId }}?supportsAllDrives=true",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "googleDriveOAuth2Api",
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "{\"trashed\": true}",
+    "options": {}
+   },
+   "id": "57be9aad-a136-4737-9f5c-3963cbdc690b",
+   "name": "Move the file to the bin",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    460,
+    320
+   ],
+   "onError": "continueErrorOutput"
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ { ok: true } }}",
+    "options": {}
+   },
+   "id": "7396097c-bf08-4f52-bdad-fd4980dd8c02",
+   "name": "Done",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    700,
+    320
+   ]
+  },
+  {
+   "parameters": {},
+   "id": "85566448-d599-4e3d-9c4a-61132c9bfee3",
+   "name": "Email or Slack the schedulers (optional)",
+   "type": "n8n-nodes-base.noOp",
+   "typeVersion": 1,
+   "position": [
+    460,
+    480
+   ],
+   "notes": "Optional: replace with a Gmail / Slack node. The request has title, contentType, editor, driveLink, link (opens it in the Command Centre) and to (the schedulers' emails)."
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ { ok: true } }}",
+    "options": {}
+   },
+   "id": "168b8dd9-7f4a-4689-8207-2ecbafe0dde4",
+   "name": "Alert sent",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    700,
+    480
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ { error: 'Google Drive: ' + ($json.error?.message || $json.error?.description || 'request failed') } }}",
+    "options": {
+     "responseCode": 502
+    }
+   },
+   "id": "e6cbd711-78f9-4b43-a34d-11ab7786a9b3",
+   "name": "Report the Google error",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    700,
+    260
+   ]
+  }
+ ],
+ "connections": {
+  "From the Command Centre": {
+   "main": [
+    [
+     {
+      "node": "What to do",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "What to do": {
+   "main": [
+    [
+     {
+      "node": "Start the Google Drive upload",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Move the file to the bin",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Email or Slack the schedulers (optional)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Start the Google Drive upload": {
+   "main": [
+    [
+     {
+      "node": "Send the upload link back",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Report the Google error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Move the file to the bin": {
+   "main": [
+    [
+     {
+      "node": "Done",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Report the Google error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Email or Slack the schedulers (optional)": {
+   "main": [
+    [
+     {
+      "node": "Alert sent",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1"
+ }
+}

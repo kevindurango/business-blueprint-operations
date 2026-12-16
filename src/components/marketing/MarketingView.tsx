@@ -1,6 +1,7 @@
-// Marketing: the content calendar, approvals, campaigns and (for managers) who has access.
+// Marketing: the content calendar, approvals, campaigns and (for managers) who has access; for video editors their
+// submissions, and for schedulers the "Ready to schedule" queue.
 // Only Marketing members and Command Centre admins get here; the database refuses everyone else anyway.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { fmtTime, plural, today } from "@/lib/cc/dates";
@@ -8,41 +9,98 @@ import { Card, Empty, fieldClass, Section } from "@/components/cc/bits";
 import { PageHero } from "@/components/cc/Hero";
 import {
   canReview,
+  canSchedule,
+  canSubmitVideo,
   removeMember,
   savePlatform,
   setMember,
   useMarketing,
+  useMarketingLive,
   type MkData,
   type MkLevel,
 } from "@/lib/marketing/data";
 import { MarketingCalendar, Row } from "./Calendar";
 import { CampaignsView } from "./Campaigns";
 import { ContentPanel, useMkRun } from "./ContentPanel";
+import { MySubmissions, queueCount, ScheduleDrawer, ScheduleView, SubmitDrawer } from "./Intake";
 import { isOverdue, isOpenWork } from "./parts";
 
-export type MkPart = "calendar" | "approvals" | "campaigns" | "access";
+export type MkPart = "schedule" | "submissions" | "calendar" | "approvals" | "campaigns" | "access";
 export const MK_PARTS: [MkPart, string][] = [
+  ["submissions", "My submissions"],
+  ["schedule", "Schedule"],
   ["calendar", "Calendar"],
   ["approvals", "Approvals"],
   ["campaigns", "Campaigns"],
   ["access", "Access"],
 ];
+/** Which tabs each level sees (the first is where they start). */
+const PARTS_FOR: Record<MkLevel, MkPart[]> = {
+  editor: ["submissions"],
+  scheduler: ["schedule", "calendar", "campaigns"],
+  manager: ["schedule", "calendar", "approvals", "campaigns", "access"],
+  member: ["calendar", "approvals", "campaigns"],
+  approver: ["approvals", "calendar", "campaigns"],
+};
+export const partsFor = (level: MkLevel | null | undefined) => (level ? PARTS_FOR[level] : []);
+
+type Panel =
+  | { kind: "content"; id: string | null; defaults?: Record<string, unknown> }
+  | { kind: "schedule"; id: string; date?: string }
+  | { kind: "submit" };
 
 export function MarketingView({
   part,
   onPart,
   tabs,
+  focus,
+  onFocusDone,
 }: {
   part: MkPart;
   onPart: (p: MkPart) => void;
   /** Show the section's own tabs (the team view; admins use the Command Centre's sub-tabs). */
   tabs?: boolean;
+  /** Open this content piece (from a notification or a link), then call onFocusDone. */
+  focus?: string | null;
+  onFocusDone?: () => void;
 }) {
   const q = useMarketing(true);
-  const [panel, setPanel] = useState<null | {
-    id: string | null;
-    defaults?: Record<string, unknown>;
-  }>(null);
+  useMarketingLive(!!q.data?.level);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const d = q.data;
+  const allowed = partsFor(d?.level);
+  // The team view opens on this person's own first tab (Schedule for schedulers, My submissions for editors).
+  const started = useRef(false);
+  useEffect(() => {
+    if (!tabs || started.current || !d?.level) return;
+    started.current = true;
+    if (part !== allowed[0] && !focus) onPart(allowed[0]);
+  }, [d?.level]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A tab this person can't use (e.g. after their level changed): go to their first one.
+  useEffect(() => {
+    if (d?.level && !allowed.includes(part)) onPart(allowed[0]);
+  }, [d?.level, part]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Open the piece a notification or link points to.
+  useEffect(() => {
+    if (!focus || !d) return;
+    const c = d.content.find((x) => x.id === focus);
+    if (c) {
+      if (
+        c.uploaded_by &&
+        canSchedule(d) &&
+        (c.status === "ready_to_schedule" || c.status === "scheduled")
+      ) {
+        if (allowed.includes("schedule")) onPart("schedule");
+        setPanel({ kind: "schedule", id: c.id });
+      } else if (d.level === "editor") {
+        onPart("submissions");
+      } else {
+        setPanel({ kind: "content", id: c.id });
+      }
+    }
+    onFocusDone?.();
+  }, [focus, !!d]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (q.isLoading) return <p className="mt-6 text-sm text-muted-foreground">Loading Marketing…</p>;
   if (q.isError)
     return (
@@ -50,8 +108,7 @@ export function MarketingView({
         <Empty>Couldn't load Marketing ({(q.error as Error).message}).</Empty>
       </div>
     );
-  const d = q.data!;
-  if (!d.level)
+  if (!d?.level)
     return (
       <div className="mt-6">
         <Empty>
@@ -75,17 +132,39 @@ export function MarketingView({
       (c.assignee_id === d.me || (d.collaboratorsOf.get(c.id) ?? []).includes(d.me ?? "")),
   );
   const overdue = live.filter((c) => isOverdue(c, now));
-  const visibleParts = MK_PARTS.filter(([p]) => p !== "access" || d.level === "manager");
-  const open = (id: string) => setPanel({ id });
+  const queued = queueCount(d);
+  const myWaiting = live.filter(
+    (c) => c.status === "ready_to_schedule" && c.uploaded_by === d.me,
+  ).length;
+  const visibleParts = MK_PARTS.filter(([p]) => allowed.includes(p)).sort(
+    (a, b) => allowed.indexOf(a[0]) - allowed.indexOf(b[0]),
+  );
+  // Videos waiting to be (or already) scheduled open in the schedule drawer for schedulers.
+  const open = (id: string, date?: string) => {
+    const c = d.content.find((x) => x.id === id);
+    if (
+      c?.uploaded_by &&
+      canSchedule(d) &&
+      (c.status === "ready_to_schedule" || c.status === "scheduled")
+    )
+      setPanel({ kind: "schedule", id, date });
+    else setPanel({ kind: "content", id });
+  };
+  // "+ New content": video editors (and managers) upload a video; "Plan a post" is the full form.
+  const create = (defaults: Record<string, unknown> & { plan?: boolean }) => {
+    const { plan, ...rest } = defaults;
+    if (!plan && canSubmitVideo(d)) setPanel({ kind: "submit" });
+    else setPanel({ kind: "content", id: null, defaults: rest });
+  };
+  const sub =
+    d.level === "editor"
+      ? `${plural(myWaiting, "video")} waiting to be scheduled`
+      : `${plural(live.length, "piece")} planned · ${canSchedule(d) ? `${queued} ready to schedule · ` : ""}${myOpen.length} with you · ${mineToReview.length} waiting for your review${overdue.length ? ` · ${overdue.length} overdue` : ""}`;
 
   return (
     <div>
-      <PageHero
-        compact
-        title="Marketing"
-        sub={`${plural(live.length, "piece")} planned · ${myOpen.length} with you · ${mineToReview.length} waiting for your review${overdue.length ? ` · ${overdue.length} overdue` : ""}`}
-      >
-        {tabs && (
+      <PageHero compact title="Marketing" sub={sub}>
+        {tabs && visibleParts.length > 1 && (
           <div className="flex w-fit flex-wrap gap-1 rounded-full border border-white/20 bg-white/10 p-1">
             {visibleParts.map(([p, label]) => (
               <button
@@ -100,6 +179,7 @@ export function MarketingView({
               >
                 {label}
                 {p === "approvals" && mineToReview.length ? ` (${mineToReview.length})` : ""}
+                {p === "schedule" && queued ? ` (${queued})` : ""}
               </button>
             ))}
           </div>
@@ -107,20 +187,18 @@ export function MarketingView({
       </PageHero>
 
       <div className="mt-4">
-        {part === "calendar" && (
-          <MarketingCalendar
-            d={d}
-            onOpen={open}
-            onCreate={(defaults) => setPanel({ id: null, defaults })}
-          />
+        {part === "submissions" && (
+          <MySubmissions d={d} onNew={() => setPanel({ kind: "submit" })} />
         )}
-        {part === "approvals" && <Approvals d={d} waiting={mineToReview} onOpen={open} />}
+        {part === "schedule" && <ScheduleView d={d} onOpen={open} />}
+        {part === "calendar" && (
+          <MarketingCalendar d={d} onOpen={(id) => open(id)} onCreate={create} />
+        )}
+        {part === "approvals" && (
+          <Approvals d={d} waiting={mineToReview} onOpen={(id) => open(id)} />
+        )}
         {part === "campaigns" && (
-          <CampaignsView
-            d={d}
-            onOpen={open}
-            onCreate={(defaults) => setPanel({ id: null, defaults })}
-          />
+          <CampaignsView d={d} onOpen={(id) => open(id)} onCreate={create} />
         )}
         {part === "access" &&
           (d.level === "manager" ? (
@@ -130,16 +208,26 @@ export function MarketingView({
           ))}
       </div>
 
-      {panel && (
+      {panel?.kind === "content" && (
         <ContentPanel
           key={panel.id ?? "new"}
           d={d}
           id={panel.id}
           defaults={panel.defaults as never}
           onClose={() => setPanel(null)}
-          onOpen={(id) => setPanel({ id })}
+          onOpen={(id) => setPanel({ kind: "content", id })}
         />
       )}
+      {panel?.kind === "schedule" && (
+        <ScheduleDrawer
+          key={`${panel.id}-${panel.date ?? ""}`}
+          d={d}
+          id={panel.id}
+          date={panel.date}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel?.kind === "submit" && <SubmitDrawer onClose={() => setPanel(null)} />}
     </div>
   );
 }
@@ -239,7 +327,17 @@ function Approvals({
 }
 
 const LEVELS: [MkLevel, string, string][] = [
-  ["manager", "Manager", "Everything: assign, review, campaigns, access"],
+  ["manager", "Manager", "Everything: assign, review, schedule, campaigns, access"],
+  [
+    "scheduler",
+    "Scheduler",
+    "The Ready to schedule queue: set the date, platforms and caption (counts as approval)",
+  ],
+  [
+    "editor",
+    "Video editor",
+    "Upload finished videos for scheduling; sees only their own submissions",
+  ],
   ["member", "Member", "Create content, work on their own, submit for review"],
   ["approver", "Approver", "Review: approve or request revisions"],
 ];
