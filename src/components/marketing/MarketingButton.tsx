@@ -9,16 +9,16 @@ import { useMarketingLevel } from "@/lib/marketing/data";
 
 const db = supabase as unknown as SupabaseClient;
 
-export function MarketingButton() {
-  const level = useMarketingLevel().data;
+/** Whether this person has Marketing, and how to open it (the admin section, or their own Marketing tab). */
+export function useOpenMarketing(enabled = true) {
+  const level = useMarketingLevel(enabled).data;
   const admin = useQuery({
     queryKey: ["cc-is-admin"],
-    enabled: !!level,
+    enabled: enabled && !!level,
     staleTime: 60_000,
     queryFn: async () => !!(await db.rpc("cc_is_admin")).data,
   });
   const navigate = useNavigate();
-  if (!level) return null;
   const open = () => {
     // Admins: the Command Centre's Marketing section; members: the Marketing tab in their own view.
     const patch = admin.data
@@ -32,6 +32,12 @@ export function MarketingButton() {
     }
     void navigate({ to: "/command" });
   };
+  return { has: !!level, open };
+}
+
+export function MarketingButton() {
+  const { has, open } = useOpenMarketing();
+  if (!has) return null;
   return (
     <Button variant="outline" size="sm" className="rounded-full" onClick={open}>
       <Megaphone className="size-4" /> Marketing calendar

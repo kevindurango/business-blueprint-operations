@@ -22,12 +22,19 @@ const MIN_LENGTH = 8;
 export function ChangePasswordDialog({
   email,
   trigger,
+  open: openProp,
+  onOpenChange,
 }: {
   email: string;
-  /** Custom button to open the dialog (defaults to an outline pill). */
-  trigger?: React.ReactElement;
+  /** Custom button to open the dialog (defaults to an outline pill); null for no button (opened from a menu). */
+  trigger?: React.ReactElement | null;
+  /** Control it from outside (e.g. an account menu item). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [openInner, setOpenInner] = useState(false);
+  const open = openProp ?? openInner;
+  const setOpen = (o: boolean) => (onOpenChange ? onOpenChange(o) : setOpenInner(o));
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -70,13 +77,15 @@ export function ChangePasswordDialog({
         if (!o) reset();
       }}
     >
-      <DialogTrigger asChild>
-        {trigger ?? (
-          <Button variant="outline" size="sm" className="rounded-full">
-            <KeyRound className="size-4" /> Change password
-          </Button>
-        )}
-      </DialogTrigger>
+      {trigger !== null && (
+        <DialogTrigger asChild>
+          {trigger ?? (
+            <Button variant="outline" size="sm" className="rounded-full">
+              <KeyRound className="size-4" /> Change password
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Change password</DialogTitle>

@@ -73,7 +73,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { ccAdminActor, useEventSync } from "@/lib/cc/use-event-sync";
 import type { Actor } from "@/lib/cc/data";
 import { Link } from "@tanstack/react-router";
-import { MarketingButton } from "@/components/marketing/MarketingButton";
+import { CalendarTopBar } from "@/components/CalendarTopBar";
 import { useServerFn } from "@tanstack/react-start";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -82,7 +82,6 @@ import { useQuery } from "@tanstack/react-query";
 import { LogOut, Lock } from "lucide-react";
 
 import { toast } from "sonner";
-import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import {
   CAL_VIEW_KEY,
   SidebarLayout,
@@ -198,11 +197,12 @@ export function CalendarDashboard() {
         year,
         byDate,
         // Only the event types on this calendar this year.
-        legend: categories.filter(
-          (c) => !hidden.has(c.id) && colors.some((x) => x.id === c.id),
-        ),
+        legend: categories.filter((c) => !hidden.has(c.id) && colors.some((x) => x.id === c.id)),
         logoUrl: bbLogo.url,
-        fileName: pdfFileName(cursor, "year", calendarTitle(calendarView)).replace(/\.pdf$/, ".docx"),
+        fileName: pdfFileName(cursor, "year", calendarTitle(calendarView)).replace(
+          /\.pdf$/,
+          ".docx",
+        ),
       });
     } catch (err) {
       console.error(err);
@@ -275,9 +275,9 @@ export function CalendarDashboard() {
     isEmailSendout(event)
       ? false // shown from the Command Centre, not a calendar entry
       : teamKindOf(event)
-      ? canManageTeam(event, user?.id, canEdit, isTeamMember) &&
-        (calendarView === "team" || canEdit)
-      : canEdit;
+        ? canManageTeam(event, user?.id, canEdit, isTeamMember) &&
+          (calendarView === "team" || canEdit)
+        : canEdit;
   const decideLeave = async (event: CalendarEvent, decision: "approved" | "declined") => {
     try {
       await reviewLeave({ data: { id: event.id, revision: event.revision ?? 1, decision } });
@@ -502,8 +502,10 @@ export function CalendarDashboard() {
   const yearByDate = useMemo<ByDate>(() => {
     if (calendarView !== "team") return byDate;
     const merged: ByDate = { ...byDate };
-    for (const [d, list] of Object.entries(teamHolidays)) merged[d] = [...list, ...(merged[d] ?? [])];
-    for (const [d, list] of Object.entries(emailSendouts)) merged[d] = [...(merged[d] ?? []), ...list];
+    for (const [d, list] of Object.entries(teamHolidays))
+      merged[d] = [...list, ...(merged[d] ?? [])];
+    for (const [d, list] of Object.entries(emailSendouts))
+      merged[d] = [...(merged[d] ?? []), ...list];
     return merged;
   }, [byDate, teamHolidays, emailSendouts, calendarView]);
 
@@ -747,7 +749,9 @@ export function CalendarDashboard() {
 
   const colors = useMemo(() => {
     const list = calendarColors(allByDate, calendarView, cursor.getFullYear());
-    const sendouts = (sendoutsQ.data ?? []).filter((r) => r.day.startsWith(`${cursor.getFullYear()}-`));
+    const sendouts = (sendoutsQ.data ?? []).filter((r) =>
+      r.day.startsWith(`${cursor.getFullYear()}-`),
+    );
     // The Team calendar's email send-outs get their own chip (to show or hide them).
     return calendarView === "team" && sendouts.length
       ? [
@@ -789,6 +793,7 @@ export function CalendarDashboard() {
       }}
     >
       <div className="mx-auto w-full max-w-[1800px] px-3 py-6 sm:px-6 sm:py-10">
+        {!sidebarOn && <CalendarTopBar user={user ?? null} />}
         <div ref={exportRef} className="bg-background">
           <header className="grid grid-cols-1 items-center gap-3 lg:grid-cols-[1fr_auto_1fr]">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -939,6 +944,36 @@ export function CalendarDashboard() {
                 {view === "month" ? format(cursor, "MMMM yyyy") : format(cursor, "yyyy")}
               </h2>
               <div className={`flex items-center gap-2 ${PDF_HIDE_CLASS}`}>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full"
+                      disabled={exporting}
+                    >
+                      <FileDown className="size-4" /> {exporting ? "Exporting…" : "Download"}
+                      <ChevronDown className="size-3.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-52">
+                    <DropdownMenuItem onSelect={() => void handleExportPdf()}>
+                      <FileDown className="size-4" /> PDF
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onSelect={() => void handleExportDocx()}
+                      className="items-start"
+                    >
+                      <FileText className="mt-0.5 size-4" />
+                      <span className="flex flex-col">
+                        <span>Word (.docx)</span>
+                        <span className="text-xs text-muted-foreground">
+                          Opens in Apple Pages too.
+                        </span>
+                      </span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
                 <Button
                   variant="outline"
                   size="icon"
@@ -1026,60 +1061,6 @@ export function CalendarDashboard() {
             )}
           </div>
 
-          <footer className={`mt-4 flex flex-wrap items-center gap-3 ${PDF_HIDE_CLASS}`}>
-            <div className="flex flex-wrap items-center gap-2">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" className="rounded-full" disabled={exporting}>
-                    <FileDown className="size-4" /> {exporting ? "Exporting…" : "Download"}
-                    <ChevronDown className="size-3.5" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52">
-                  <DropdownMenuItem onSelect={() => void handleExportPdf()}>
-                    <FileDown className="size-4" /> PDF
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onSelect={() => void handleExportDocx()}
-                    className="items-start"
-                  >
-                    <FileText className="mt-0.5 size-4" />
-                    <span className="flex flex-col">
-                      <span>Word (.docx)</span>
-                      <span className="text-xs text-muted-foreground">
-                        Opens in Apple Pages too.
-                      </span>
-                    </span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-
-              {!sidebarOn && user && (
-                <Button asChild variant="outline" size="sm" className="rounded-full">
-                  <Link to="/command">Command Centre</Link>
-                </Button>
-              )}
-              {!sidebarOn && user && <MarketingButton />}
-              {!sidebarOn && user?.email && <ChangePasswordDialog email={user.email} />}
-              {sidebarOn ? null : user ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="rounded-full"
-                  onClick={async () => {
-                    await supabase.auth.signOut();
-                    toast("Signed out");
-                  }}
-                >
-                  <LogOut className="size-4" /> Sign out
-                </Button>
-              ) : (
-                <Button asChild variant="outline" size="sm" className="rounded-full">
-                  <Link to="/auth">Team sign in</Link>
-                </Button>
-              )}
-            </div>
-          </footer>
           {/* Colour key on the download: only the colours on this calendar this year (as in "All colors"). */}
           <div className="pdf-export-only mt-4 flex-wrap gap-2">
             {colors
