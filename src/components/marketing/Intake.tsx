@@ -3,9 +3,21 @@
 //   and "My submissions" lists what's still waiting to be scheduled; once scheduled it drops off.
 //   Schedulers: the Schedule view pairs the "Ready to schedule" queue with the calendar. Drag a card onto a day, or
 //   open it, then set the publish date, time, platforms and caption and schedule it (that counts as its approval).
+//   Or "Request Changes": it goes back to an editor's "Revisions Needed" list with notes, a due date and a priority
+//   tag; the editor uploads the next version (v2, v3…) and it comes straight back to the queue.
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { toast } from "sonner";
-import { Bell, CheckCircle2, ExternalLink, FileVideo, Film, Upload, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Bell,
+  CheckCircle2,
+  ExternalLink,
+  FileVideo,
+  Film,
+  Play,
+  Upload,
+  X,
+} from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -24,10 +36,18 @@ import { cn } from "@/lib/utils";
 import { fmtDate, fmtTime, plural, today } from "@/lib/cc/dates";
 import { compactFieldClass, Empty, fieldClass, Section } from "@/components/cc/bits";
 import {
+  canRevise,
   canSchedule,
+  canSubmitVideo,
+  CHANGE_TAGS,
+  changeTagOf,
   drivePreview,
   markRead,
+  requestChanges,
+  revisionsFor,
   scheduleContent,
+  setThumb,
+  submitRevision,
   submitUpload,
   TIME_ZONES,
   TZ_LABEL,
@@ -35,13 +55,22 @@ import {
   updateContent,
   useMarketingLive,
   useNotifications,
+  useThumbs,
   VIDEO_TYPES,
+  videoEditors,
+  type ChangeTag,
   type MkContent,
   type MkData,
   type MkNotification,
 } from "@/lib/marketing/data";
 import { discardDriveFileFn, notifySchedulersFn } from "@/lib/marketing/drive.functions";
-import { fmtBytes, uploadToDrive, type DriveFile } from "@/lib/marketing/drive-upload";
+import {
+  fmtBytes,
+  fmtDuration,
+  uploadToDrive,
+  videoInfo,
+  type DriveFile,
+} from "@/lib/marketing/drive-upload";
 import { MarketingCalendar } from "./Calendar";
 import { useMkRun } from "./ContentPanel";
 import { Field, MkStatusPill, personName, whenText } from "./parts";
@@ -92,12 +121,23 @@ type Up = {
   state: "uploading" | "done" | "failed";
   error?: string;
   drive?: DriveFile;
+  /** Length and preview picture, read from the file in the browser. */
+  info?: { seconds: number | null; thumb: string | null };
 };
 
-export function SubmitDrawer({ onClose }: { onClose: () => void }) {
+/** "+ New content" for video editors; with `revise`, uploading the next version of a video that was sent back. */
+export function SubmitDrawer({
+  onClose,
+  revise,
+  d,
+}: {
+  onClose: () => void;
+  revise?: MkContent;
+  d?: MkData;
+}) {
   const run = useMkRun();
-  const [title, setTitle] = useState("");
-  const [type, setType] = useState("");
+  const [title, setTitle] = useState(revise?.title ?? "");
+  const [type, setType] = useState(revise?.content_type ?? "");
   const [notes, setNotes] = useState("");
   const [showNotes, setShowNotes] = useState(false);
   const [up, setUp] = useState<Up | null>(null);
@@ -131,6 +171,7 @@ export function SubmitDrawer({ onClose }: { onClose: () => void }) {
     abort.current = ctl;
     const next: Up = { file, progress: 0, state: "uploading" };
     setUp(next);
+    void videoInfo(file).then((info) => setUp((u) => (u && u.file === file ? { ...u, info } : u)));
     if (!title.trim())
       setTitle(
         file.name
@@ -168,15 +209,23 @@ export function SubmitDrawer({ onClose }: { onClose: () => void }) {
     onClose();
   };
   const ready = title.trim() && type && up?.state === "done" && up.drive;
+  const nextV = (revise?.video_version ?? 0) + 1;
   const submit = async () => {
     if (!ready) return;
     setBusy(true);
-    let id = "";
-    const ok = await run(async () => {
-      id = await submitUpload(title.trim(), type, notes, up!.drive!);
-    }, "Sent for scheduling");
+    let id = revise?.id ?? "";
+    const drive = { ...up!.drive!, durationSeconds: up!.info?.seconds ?? null };
+    const ok = await run(
+      async () => {
+        if (revise) await submitRevision(revise.id, notes, drive);
+        else id = await submitUpload(title.trim(), type, notes, drive);
+      },
+      revise ? `v${nextV} sent back to the queue` : "Sent for scheduling",
+    );
     setBusy(false);
     if (!ok) return;
+    // The preview picture is a nice-to-have: never hold up the submission for it.
+    if (up?.info?.thumb) void setThumb(id, up.info.thumb).catch(() => {});
     void notifySchedulersFn({ data: { id, origin: window.location.origin } }).catch(() => {});
     setUp(null); // submitted: don't discard the file on close
     onClose();
@@ -195,26 +244,35 @@ export function SubmitDrawer({ onClose }: { onClose: () => void }) {
         onInteractOutside={(e) => uploading && e.preventDefault()}
       >
         <SheetHeader className="text-left">
-          <SheetTitle className="text-xl">New content</SheetTitle>
+          <SheetTitle className="text-xl">
+            {revise ? `Upload revised version (v${nextV})` : "New content"}
+          </SheetTitle>
           <SheetDescription>
-            Upload the finished video. The scheduler sets the date, platforms and caption.
+            {revise
+              ? `${revise.title} · ${revise.content_type}. It goes straight back to the scheduler's queue.`
+              : "Upload the finished video. The scheduler sets the date, platforms and caption."}
           </SheetDescription>
         </SheetHeader>
         <div className="space-y-5 px-4 pb-8">
-          <Field label="Title" htmlFor="mk-up-title">
-            <input
-              id="mk-up-title"
-              className={fieldClass}
-              maxLength={200}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Feb Conference teaser"
-            />
-          </Field>
-          <Field label="Content type">
-            <Pills label="Content type" options={VIDEO_TYPES} value={type} onChange={setType} />
-          </Field>
-          <Field label="Upload to Google Drive">
+          {revise && <ChangeNotes c={revise} d={d} />}
+          {!revise && (
+            <Field label="Title" htmlFor="mk-up-title">
+              <input
+                id="mk-up-title"
+                className={fieldClass}
+                maxLength={200}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Feb Conference teaser"
+              />
+            </Field>
+          )}
+          {!revise && (
+            <Field label="Content type">
+              <Pills label="Content type" options={VIDEO_TYPES} value={type} onChange={setType} />
+            </Field>
+          )}
+          <Field label={revise ? `Upload v${nextV} to Google Drive` : "Upload to Google Drive"}>
             {!up ? (
               <div
                 onDragOver={(e) => {
@@ -229,7 +287,9 @@ export function SubmitDrawer({ onClose }: { onClose: () => void }) {
                 )}
               >
                 <Upload className="size-7 text-muted-foreground" />
-                <p className="text-sm">Drag the video here</p>
+                <p className="text-sm">
+                  {revise ? "Drag the revised video here" : "Drag the video here"}
+                </p>
                 <Button
                   type="button"
                   size="sm"
@@ -250,6 +310,7 @@ export function SubmitDrawer({ onClose }: { onClose: () => void }) {
                     <div className="truncate text-sm font-medium">{up.file.name}</div>
                     <div className="text-xs text-muted-foreground">
                       {fmtBytes(up.file.size)}
+                      {up.info?.seconds != null && ` · ${fmtDuration(up.info.seconds)}`}
                       {up.state === "uploading" && ` · ${Math.floor(up.progress * 100)}%`}
                       {up.state === "done" && " · uploaded to Google Drive"}
                     </div>
@@ -314,7 +375,8 @@ export function SubmitDrawer({ onClose }: { onClose: () => void }) {
               aria-expanded={showNotes}
               onClick={() => setShowNotes(!showNotes)}
             >
-              {showNotes ? "▾" : "▸"} Editor notes (optional)
+              {showNotes ? "▾" : "▸"}{" "}
+              {revise ? "What you changed (optional)" : "Editor notes (optional)"}
             </button>
             {showNotes && (
               <Textarea
@@ -330,7 +392,11 @@ export function SubmitDrawer({ onClose }: { onClose: () => void }) {
           </div>
           <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center gap-2 border-t border-border bg-card/95 px-4 py-3 backdrop-blur">
             <Button disabled={!ready || busy} onClick={() => void submit()}>
-              {busy ? "Sending…" : "Submit for Scheduling"}
+              {busy
+                ? "Sending…"
+                : revise
+                  ? `Send v${nextV} back to the queue`
+                  : "Submit for Scheduling"}
             </Button>
             <Button variant="ghost" onClick={close}>
               Close
@@ -355,25 +421,80 @@ export function SubmitDrawer({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ---------------- Thumbnail ----------------
-function Thumb({ c, size = 56 }: { c: MkContent; size?: number }) {
+// ---------------- Thumbnail, version ----------------
+/** The preview picture made when it was uploaded (or Drive's, or a film icon), with the video's length on it. */
+export function Thumb({ c, size = 56 }: { c: MkContent; size?: number }) {
+  const thumbs = useThumbs(true);
   const [broken, setBroken] = useState(false);
-  return c.drive_thumbnail_link && !broken ? (
-    <img
-      src={c.drive_thumbnail_link}
-      alt=""
-      referrerPolicy="no-referrer"
-      onError={() => setBroken(true)}
-      className="shrink-0 rounded-md object-cover"
-      style={{ width: size, height: size * 0.62 }}
-    />
-  ) : (
+  const own = thumbs.data?.get(c.id);
+  const src =
+    own && own.version === c.video_version
+      ? own.data
+      : c.drive_thumbnail_link && !broken
+        ? c.drive_thumbnail_link
+        : null;
+  return (
     <span
-      className="grid shrink-0 place-items-center rounded-md bg-[var(--bb-navy)]/8 text-[var(--bb-navy)]"
-      style={{ width: size, height: size * 0.62 }}
+      className="relative grid shrink-0 place-items-center overflow-hidden rounded-md bg-[var(--bb-navy)] text-white"
+      style={{ width: size, height: Math.round(size * 0.62) }}
     >
-      <Film className="size-5" />
+      {src ? (
+        <img
+          src={src}
+          alt=""
+          referrerPolicy="no-referrer"
+          onError={() => setBroken(true)}
+          className="absolute inset-0 size-full object-cover"
+        />
+      ) : (
+        <Film className="size-5 opacity-70" />
+      )}
+      {src && <Play className="relative size-4 fill-white/90 text-white/90 drop-shadow" />}
+      {c.video_seconds != null && (
+        <span className="absolute bottom-0.5 right-0.5 rounded bg-black/75 px-1 text-[10px] font-semibold leading-4 text-white">
+          {fmtDuration(c.video_seconds)}
+        </span>
+      )}
     </span>
+  );
+}
+export const VersionBadge = ({ c }: { c: MkContent }) =>
+  (c.video_version ?? 1) > 1 ? (
+    <span className="inline-block rounded-full bg-emerald-100 px-2 py-px text-[11px] font-semibold text-emerald-900">
+      Revised v{c.video_version}
+    </span>
+  ) : (
+    <span className="inline-block rounded-full bg-sky-50 px-2 py-px text-[11px] font-semibold text-sky-900 ring-1 ring-sky-200">
+      v1
+    </span>
+  );
+const TagPill = ({ tag }: { tag: string | null }) => {
+  const t = changeTagOf(tag);
+  return t ? (
+    <span className={cn("rounded-full px-2 py-px text-[11px] font-semibold", t.tone)}>
+      {t.label}
+    </span>
+  ) : null;
+};
+/** The scheduler's feedback on a video that was sent back. */
+function ChangeNotes({ c, d }: { c: MkContent; d?: MkData }) {
+  const late = !!c.change_due && c.change_due < today();
+  return (
+    <div className="rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-950 ring-1 ring-red-200">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+        <span>
+          Feedback from {(d && personName(d, c.change_by)) ?? "the scheduler"}
+          {c.change_at ? ` · ${fmtTime(c.change_at)}` : ""}
+        </span>
+        {c.change_due && (
+          <span className={cn(late && "rounded bg-red-600 px-1.5 text-white")}>
+            {late ? "Overdue: " : "Due "}
+            {fmtDate(c.change_due)}
+          </span>
+        )}
+      </div>
+      <p className="mt-1 whitespace-pre-wrap">{c.change_notes}</p>
+    </div>
   );
 }
 const DriveLink = ({ c }: { c: MkContent }) =>
@@ -390,7 +511,16 @@ const DriveLink = ({ c }: { c: MkContent }) =>
   ) : null;
 
 // ---------------- Video editors: My submissions ----------------
-export function MySubmissions({ d, onNew }: { d: MkData; onNew: () => void }) {
+export function MySubmissions({
+  d,
+  onNew,
+  onRevisions,
+}: {
+  d: MkData;
+  onNew: () => void;
+  onRevisions: () => void;
+}) {
+  const sentBack = revisionsFor(d).length;
   const mine = d.content.filter((c) => c.uploaded_by && c.uploaded_by === d.me);
   const waiting = mine
     .filter((c) => c.status === "ready_to_schedule")
@@ -402,6 +532,17 @@ export function MySubmissions({ d, onNew }: { d: MkData; onNew: () => void }) {
   const [showDone, setShowDone] = useState(false);
   return (
     <div>
+      {sentBack > 0 && (
+        <button
+          type="button"
+          onClick={onRevisions}
+          className="mb-3 flex w-full items-center gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-left text-sm font-semibold text-red-900 ring-1 ring-red-200 hover:bg-red-100"
+        >
+          <span className="rounded-full bg-red-600 px-2 py-px text-xs text-white">{sentBack}</span>
+          {sentBack === 1 ? "A video was" : `${sentBack} videos were`} sent back for changes. Open
+          Revisions Needed →
+        </button>
+      )}
       <Section
         title="Waiting to be scheduled"
         count={waiting.length}
@@ -427,6 +568,7 @@ export function MySubmissions({ d, onNew }: { d: MkData; onNew: () => void }) {
                     {c.content_type} · uploaded {c.uploaded_at ? fmtTime(c.uploaded_at) : ""}
                   </div>
                 </div>
+                <VersionBadge c={c} />
                 <DriveLink c={c} />
                 <MkStatusPill status={c.status} />
               </li>
@@ -467,9 +609,11 @@ export function MySubmissions({ d, onNew }: { d: MkData; onNew: () => void }) {
 export function ScheduleView({
   d,
   onOpen,
+  onRequestChanges,
 }: {
   d: MkData;
   onOpen: (id: string, date?: string) => void;
+  onRequestChanges: (id: string) => void;
 }) {
   const [type, setType] = useState("");
   const [editor, setEditor] = useState("");
@@ -550,19 +694,37 @@ export function ScheduleView({
                 <Thumb c={c} size={64} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">{c.title}</div>
-                  <span className="mt-0.5 inline-block rounded-full bg-muted px-2 py-px text-[11px] font-semibold">
-                    {c.content_type}
-                  </span>
+                  <div className="mt-0.5 flex flex-wrap gap-1">
+                    <span className="inline-block rounded-full bg-muted px-2 py-px text-[11px] font-semibold">
+                      {c.content_type}
+                    </span>
+                    <VersionBadge c={c} />
+                  </div>
                   <div className="mt-0.5 text-[11px] text-muted-foreground">
                     {personName(d, c.uploaded_by) ?? "Someone"} ·{" "}
                     {c.uploaded_at ? fmtTime(c.uploaded_at) : ""}
                   </div>
                 </div>
               </div>
+              {c.editor_notes && (
+                <p className="mt-1.5 line-clamp-2 text-[11px] text-muted-foreground">
+                  “{c.editor_notes}”
+                </p>
+              )}
               <div className="mt-2 flex items-center justify-between gap-2">
                 <DriveLink c={c} />
-                <Button size="sm" className="h-7" onClick={() => onOpen(c.id)}>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
+                <Button size="sm" className="h-8" onClick={() => onOpen(c.id)}>
                   Schedule
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"
+                  onClick={() => onRequestChanges(c.id)}
+                >
+                  Request Changes
                 </Button>
               </div>
             </li>
@@ -598,11 +760,13 @@ export function ScheduleDrawer({
   id,
   date,
   onClose,
+  onRequestChanges,
 }: {
   d: MkData;
   id: string;
   date?: string;
   onClose: () => void;
+  onRequestChanges: () => void;
 }) {
   const run = useMkRun();
   const c = d.content.find((x) => x.id === id);
@@ -653,6 +817,7 @@ export function ScheduleDrawer({
         <SheetHeader className="text-left">
           <div className="flex flex-wrap items-center gap-2">
             <MkStatusPill status={c.status} />
+            <VersionBadge c={c} />
             <span className="text-xs text-muted-foreground">
               Uploaded by {personName(d, c.uploaded_by) ?? "someone"}
               {c.uploaded_at ? ` · ${fmtTime(c.uploaded_at)}` : ""}
@@ -680,6 +845,7 @@ export function ScheduleDrawer({
                 <span>
                   {c.drive_file_name}
                   {c.drive_file_size ? ` · ${fmtBytes(c.drive_file_size)}` : ""}
+                  {c.video_seconds != null ? ` · ${fmtDuration(c.video_seconds)}` : ""}
                 </span>
                 <DriveLink c={c} />
               </div>
@@ -871,6 +1037,15 @@ export function ScheduleDrawer({
                   Move back to Ready to schedule
                 </Button>
               )}
+              {(c.status === "ready_to_schedule" || scheduled) && (
+                <Button
+                  variant="outline"
+                  className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"
+                  onClick={onRequestChanges}
+                >
+                  Request Changes
+                </Button>
+              )}
               <Button variant="ghost" onClick={onClose}>
                 Close
               </Button>
@@ -880,6 +1055,239 @@ export function ScheduleDrawer({
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+// ---------------- Schedulers: Request Changes (send it back to an editor) ----------------
+/** Two working days from today (skipping the weekend): the default revision due date. */
+function inWorkingDays(n: number) {
+  const d = new Date(`${today()}T12:00:00`);
+  while (n > 0) {
+    d.setDate(d.getDate() + 1);
+    if (d.getDay() !== 0 && d.getDay() !== 6) n--;
+  }
+  return d.toISOString().slice(0, 10);
+}
+
+export function RequestChangesDrawer({
+  d,
+  id,
+  onClose,
+  onBack,
+}: {
+  d: MkData;
+  id: string;
+  onClose: () => void;
+  /** Back to the schedule drawer (when it was opened from there). */
+  onBack?: () => void;
+}) {
+  const run = useMkRun();
+  const c = d.content.find((x) => x.id === id);
+  const editors = videoEditors(d);
+  const [notes, setNotes] = useState("");
+  const [to, setTo] = useState(c?.uploaded_by ?? "");
+  const [due, setDue] = useState(inWorkingDays(2));
+  const [tag, setTag] = useState<ChangeTag>("minor");
+  const [busy, setBusy] = useState(false);
+  if (!c) return null;
+  // Whoever uploaded it is always offered (even if their access changed since).
+  const options = editors.some((p) => p.id === c.uploaded_by)
+    ? editors
+    : [...d.people.filter((p) => p.id === c.uploaded_by), ...editors];
+  const send = async () => {
+    if (!notes.trim()) return toast.error("Say what needs to change.");
+    setBusy(true);
+    const ok = await run(
+      () => requestChanges(c.id, notes.trim(), to || null, due || null, tag),
+      `Sent back to ${personName(d, to || c.uploaded_by) ?? "the editor"}`,
+    );
+    setBusy(false);
+    if (ok) onClose();
+  };
+  return (
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="cc-brand w-full overflow-y-auto sm:max-w-xl">
+        <SheetHeader className="text-left">
+          <span className="w-fit rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800">
+            Send back to editor
+          </span>
+          <SheetTitle className="text-xl">Request Changes</SheetTitle>
+          <SheetDescription>
+            {c.title} (v{c.video_version ?? 1})
+            {c.status === "scheduled"
+              ? ". It comes off the calendar until the new version is in."
+              : ""}
+          </SheetDescription>
+        </SheetHeader>
+        <div className="space-y-5 px-4 pb-8">
+          <Field label="Feedback / change notes" htmlFor="mk-rc-notes">
+            <Textarea
+              id="mk-rc-notes"
+              rows={5}
+              maxLength={4000}
+              className="text-sm"
+              value={notes}
+              autoFocus
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="e.g. 0:14: fix the subtitle typo and boost the intro music"
+            />
+          </Field>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Send back to" htmlFor="mk-rc-to">
+              <select
+                id="mk-rc-to"
+                className={fieldClass}
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+              >
+                {options.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                    {p.id === c.uploaded_by ? " (uploaded it)" : ""}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Revision due date" htmlFor="mk-rc-due">
+              <input
+                id="mk-rc-due"
+                type="date"
+                className={fieldClass}
+                value={due}
+                min={today()}
+                onChange={(e) => setDue(e.target.value)}
+              />
+            </Field>
+          </div>
+          <Field label="Priority tag">
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Priority tag">
+              {CHANGE_TAGS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={tag === t.id}
+                  onClick={() => setTag(t.id)}
+                  className={cn(
+                    "h-8 rounded-full border px-3 text-sm transition",
+                    tag === t.id
+                      ? cn(t.solid, "border-transparent font-semibold shadow-sm")
+                      : "border-border bg-card hover:bg-accent",
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <p className="text-xs text-muted-foreground">
+            They get a notification and a "Revise video" task due on that date. When they upload the
+            new version it comes straight back to your queue.
+          </p>
+          <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center gap-2 border-t border-border bg-card/95 px-4 py-3 backdrop-blur">
+            {onBack && (
+              <Button variant="ghost" onClick={onBack}>
+                <ArrowLeft className="size-4" /> Back to schedule
+              </Button>
+            )}
+            <Button
+              className="ml-auto bg-red-600 text-white hover:bg-red-700"
+              disabled={busy || !notes.trim()}
+              onClick={() => void send()}
+            >
+              {busy ? "Sending…" : "Send Back to Editor"}
+            </Button>
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+// ---------------- Revisions Needed ----------------
+export function RevisionsView({
+  d,
+  onUpload,
+  onNew,
+}: {
+  d: MkData;
+  /** Open the upload drawer for the next version. */
+  onUpload: (id: string) => void;
+  onNew: () => void;
+}) {
+  const items = revisionsFor(d);
+  const editorView = d.level === "editor";
+  return (
+    <Section
+      title="Revisions Needed"
+      count={items.length}
+      accent="bad"
+      action={
+        canSubmitVideo(d) ? (
+          <Button size="sm" variant="outline" onClick={onNew}>
+            + Upload brand new content
+          </Button>
+        ) : undefined
+      }
+      description={
+        editorView
+          ? "Videos the scheduler sent back for changes. Upload the revised file and it goes straight back to the queue."
+          : "Videos sent back to the editors, waiting for their revised version."
+      }
+    >
+      {items.length ? (
+        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
+          {items.map((c) => {
+            const can = canRevise(d, c);
+            return (
+              <li
+                key={c.id}
+                data-revision-id={c.id}
+                className="flex min-w-0 flex-col rounded-2xl bg-card p-3.5 ring-1 ring-red-200"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <MkStatusPill status={c.status} />
+                  <TagPill tag={c.change_tag} />
+                </div>
+                <div className="mt-2 flex min-w-0 gap-3">
+                  <Thumb c={c} size={72} />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold leading-snug">{c.title}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {c.content_type} · Sent to{" "}
+                      <b>{personName(d, c.assignee_id) ?? "the editor"}</b> · v
+                      {c.video_version ?? 1}
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-2.5">
+                  <ChangeNotes c={c} d={d} />
+                </div>
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
+                  <span className="min-w-0 truncate text-xs text-muted-foreground">
+                    {c.drive_file_name}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <DriveLink c={c} />
+                    {can && (
+                      <Button size="sm" onClick={() => onUpload(c.id)}>
+                        Upload v{(c.video_version ?? 1) + 1} →
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <Empty>
+          {editorView
+            ? "Nothing to fix. Videos the scheduler sends back show here."
+            : "No videos are waiting on changes."}
+        </Empty>
+      )}
+    </Section>
   );
 }
 
@@ -893,12 +1301,15 @@ export function NotificationBell({
 }) {
   useMarketingLive(enabled);
   const q = useNotifications(enabled);
+  const [open, setOpen] = useState(false);
   if (!enabled) return null;
   const items = q.data ?? [];
   const unread = items.filter((n) => !n.read_at);
   return (
     <DropdownMenu
+      open={open}
       onOpenChange={(o) => {
+        setOpen(o);
         if (!o && unread.length) void markRead(unread.map((n) => n.id)).then(() => q.refetch());
       }}
     >
@@ -925,6 +1336,7 @@ export function NotificationBell({
                 type="button"
                 onClick={() => {
                   void markRead([n.id]).then(() => q.refetch());
+                  setOpen(false);
                   onOpen(n);
                 }}
                 className={cn(
@@ -957,3 +1369,5 @@ export function NotificationBell({
 
 export const queueCount = (d: MkData) =>
   d.content.filter((c) => c.status === "ready_to_schedule").length;
+/** The "Revisions Needed" count for this person's tab. */
+export const revisionsCount = (d: MkData) => revisionsFor(d).length;

@@ -137,3 +137,52 @@ export const fmtBytes = (n: number) =>
     : n >= 1024 ** 2
       ? `${(n / 1024 ** 2).toFixed(1)} MB`
       : `${Math.max(1, Math.round(n / 1024))} KB`;
+
+/** Reads a video's length and grabs a small preview picture (JPEG, about 320px wide), all in the browser.
+ *  Never fails: if the browser can't play the file it returns nulls. */
+export function videoInfo(file: File): Promise<{ seconds: number | null; thumb: string | null }> {
+  if (typeof document === "undefined" || !file.type.startsWith("video/"))
+    return Promise.resolve({ seconds: null, thumb: null });
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement("video");
+    let seconds: number | null = null;
+    let done = false;
+    const finish = (thumb: string | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      v.removeAttribute("src");
+      v.load();
+      URL.revokeObjectURL(url);
+      resolve({ seconds, thumb });
+    };
+    const timer = setTimeout(() => finish(null), 8000);
+    v.muted = true;
+    v.preload = "metadata";
+    v.playsInline = true;
+    v.onerror = () => finish(null);
+    v.onloadedmetadata = () => {
+      if (Number.isFinite(v.duration)) seconds = Math.round(v.duration);
+      // A frame a little way in (the first is often black).
+      v.currentTime = Math.min(1, (v.duration || 0) / 3);
+    };
+    v.onseeked = () => {
+      try {
+        const w = 320;
+        const h = Math.round((w * (v.videoHeight || 180)) / (v.videoWidth || 320));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = Math.min(h, 568);
+        canvas.getContext("2d")?.drawImage(v, 0, 0, canvas.width, canvas.height);
+        const data = canvas.toDataURL("image/jpeg", 0.7);
+        finish(data.length <= 110_000 ? data : null);
+      } catch {
+        finish(null);
+      }
+    };
+    v.src = url;
+  });
+}
+
+export { fmtDuration } from "./video";

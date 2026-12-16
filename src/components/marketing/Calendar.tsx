@@ -172,7 +172,13 @@ export function MarketingCalendar({
     return m;
   }, [shown]);
   // Videos waiting to be scheduled live in the Schedule queue, not here.
-  const undated = shown.filter((c) => !c.publish_date && c.status !== "ready_to_schedule");
+  // Uploaded videos without a date are in the scheduler's queue or with an editor for changes, not "planning".
+  const undated = shown.filter(
+    (c) =>
+      !c.publish_date &&
+      c.status !== "ready_to_schedule" &&
+      !(c.uploaded_by && c.status === "revisions_required"),
+  );
 
   const move = (dir: number) => {
     if (view === "month") setAnchor(`${shiftMonth(ym, dir)}-01`);
@@ -224,6 +230,10 @@ export function MarketingCalendar({
       return void run(() => submitForReview(c.id), "Submitted for review");
     if (to === "approved" && c.status === "scheduled")
       return void run(() => setStatus(c.id, to), "Back to approved");
+    if (to === "revisions_required" && c.uploaded_by) {
+      onOpen(c.id);
+      return void toast("Use Request Changes to send the video back to its editor.");
+    }
     if (to === "approved" || to === "revisions_required" || to === "published") {
       onOpen(c.id);
       return void toast(

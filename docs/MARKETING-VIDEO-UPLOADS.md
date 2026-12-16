@@ -22,6 +22,22 @@ Two roles in Command Centre › **Marketing**:
 Wayne gets an in-app notification (the bell in the Command Centre header, and the count on the Schedule tab) as soon
 as a video is submitted; the editor gets one when it's scheduled. Screens refresh by themselves.
 
+Editors also see the **Calendar** (view only), so they know what's going out and when.
+
+## Sending a video back (Request Changes)
+
+- On a queue card, or in the schedule drawer, the scheduler clicks **Request Changes**: change notes (required), who
+  it goes back to (the editor who uploaded it by default), a revision due date (two working days by default) and a
+  priority tag (**Minor tweak**, **Re-edit**, **Audio/Captions**, **Urgent**). A scheduled video comes off the
+  calendar.
+- The editor gets a notification and a **Revise video: …** task in their Command Centre work, due on that date. Their
+  **Revisions Needed** tab (with a count) shows the feedback; **Upload v2 →** opens the upload drawer for the new
+  file. Sending it puts it straight back in the scheduler's queue, marked **Revised v2**, and the task is done.
+- The earlier version stays in Google Drive; its link is kept in the content's history. Schedulers and managers see
+  every video that's waiting on changes in **Revisions Needed** too.
+- Queue cards show a preview picture and the video's length. Both are read from the file in the editor's browser
+  before it uploads; the picture is a small JPEG (about 10 KB) kept in the database, not the video.
+
 ## How the upload works
 
 1. The editor picks a file. The app's server (`src/lib/marketing/drive.functions.ts`) checks they're a video editor
@@ -36,8 +52,9 @@ as a video is submitted; the editor gets one when it's scheduled. Screens refres
 
 ## Setting it up
 
-1. **Database:** run `db/migrations/20261219_01_marketing_video_intake.sql` in Supabase → SQL Editor (after the
-   Marketing migration `20261218_01_marketing_calendar.sql`). Safe to run again.
+1. **Database:** run `db/migrations/20261219_01_marketing_video_intake.sql`, then
+   `db/migrations/20261219_02_marketing_revisions.sql`, in Supabase → SQL Editor (after the Marketing migration
+   `20261218_01_marketing_calendar.sql`). Both are safe to run again.
 2. **Access:** Command Centre › Marketing › **Access**: set Jeffrey and Ryly to **Video editor** and Wayne to
    **Scheduler**. (Command Centre admins can do both.)
 3. **Google Drive:** a folder for incoming videos, ideally in a **Shared Drive** (so the files belong to the team,

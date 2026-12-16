@@ -1,5 +1,5 @@
 // Marketing: the content calendar, approvals, campaigns and (for managers) who has access; for video editors their
-// submissions, and for schedulers the "Ready to schedule" queue.
+// submissions, and for schedulers the "Ready to schedule" queue; "Revisions Needed" lists videos sent back for changes.
 // Only Marketing members and Command Centre admins get here; the database refuses everyone else anyway.
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Card, Empty, fieldClass, Section } from "@/components/cc/bits";
 import { PageHero } from "@/components/cc/Hero";
 import {
   canReview,
+  canRevise,
   canSchedule,
   canSubmitVideo,
   removeMember,
@@ -22,13 +23,24 @@ import {
 import { MarketingCalendar, Row } from "./Calendar";
 import { CampaignsView } from "./Campaigns";
 import { ContentPanel, useMkRun } from "./ContentPanel";
-import { MySubmissions, queueCount, ScheduleDrawer, ScheduleView, SubmitDrawer } from "./Intake";
+import {
+  MySubmissions,
+  queueCount,
+  RequestChangesDrawer,
+  revisionsCount,
+  RevisionsView,
+  ScheduleDrawer,
+  ScheduleView,
+  SubmitDrawer,
+} from "./Intake";
 import { isOverdue, isOpenWork } from "./parts";
 
-export type MkPart = "schedule" | "submissions" | "calendar" | "approvals" | "campaigns" | "access";
+export type MkPart =
+  "schedule" | "submissions" | "revisions" | "calendar" | "approvals" | "campaigns" | "access";
 export const MK_PARTS: [MkPart, string][] = [
   ["submissions", "My submissions"],
   ["schedule", "Schedule"],
+  ["revisions", "Revisions Needed"],
   ["calendar", "Calendar"],
   ["approvals", "Approvals"],
   ["campaigns", "Campaigns"],
@@ -36,9 +48,9 @@ export const MK_PARTS: [MkPart, string][] = [
 ];
 /** Which tabs each level sees (the first is where they start). */
 const PARTS_FOR: Record<MkLevel, MkPart[]> = {
-  editor: ["submissions"],
-  scheduler: ["schedule", "calendar", "campaigns"],
-  manager: ["schedule", "calendar", "approvals", "campaigns", "access"],
+  editor: ["submissions", "revisions", "calendar"],
+  scheduler: ["schedule", "revisions", "calendar", "campaigns"],
+  manager: ["schedule", "revisions", "calendar", "approvals", "campaigns", "access"],
   member: ["calendar", "approvals", "campaigns"],
   approver: ["approvals", "calendar", "campaigns"],
 };
@@ -47,7 +59,8 @@ export const partsFor = (level: MkLevel | null | undefined) => (level ? PARTS_FO
 type Panel =
   | { kind: "content"; id: string | null; defaults?: Record<string, unknown> }
   | { kind: "schedule"; id: string; date?: string }
-  | { kind: "submit" };
+  | { kind: "changes"; id: string; fromSchedule?: boolean }
+  | { kind: "submit"; revise?: string };
 
 export function MarketingView({
   part,
@@ -85,7 +98,10 @@ export function MarketingView({
     if (!focus || !d) return;
     const c = d.content.find((x) => x.id === focus);
     if (c) {
-      if (
+      if (c.uploaded_by && c.status === "revisions_required" && allowed.includes("revisions")) {
+        onPart("revisions");
+        if (canRevise(d, c)) setPanel({ kind: "submit", revise: c.id });
+      } else if (
         c.uploaded_by &&
         canSchedule(d) &&
         (c.status === "ready_to_schedule" || c.status === "scheduled")
@@ -136,6 +152,7 @@ export function MarketingView({
   const myWaiting = live.filter(
     (c) => c.status === "ready_to_schedule" && c.uploaded_by === d.me,
   ).length;
+  const revisions = revisionsCount(d);
   const visibleParts = MK_PARTS.filter(([p]) => allowed.includes(p)).sort(
     (a, b) => allowed.indexOf(a[0]) - allowed.indexOf(b[0]),
   );
@@ -148,6 +165,8 @@ export function MarketingView({
       (c.status === "ready_to_schedule" || c.status === "scheduled")
     )
       setPanel({ kind: "schedule", id, date });
+    else if (c?.uploaded_by && c.status === "revisions_required" && canRevise(d, c))
+      setPanel({ kind: "submit", revise: id });
     else setPanel({ kind: "content", id });
   };
   // "+ New content": video editors (and managers) upload a video; "Plan a post" is the full form.
@@ -158,7 +177,7 @@ export function MarketingView({
   };
   const sub =
     d.level === "editor"
-      ? `${plural(myWaiting, "video")} waiting to be scheduled`
+      ? `${plural(myWaiting, "video")} waiting to be scheduled${revisions ? ` · ${revisions} sent back for changes` : ""}`
       : `${plural(live.length, "piece")} planned · ${canSchedule(d) ? `${queued} ready to schedule · ` : ""}${myOpen.length} with you · ${mineToReview.length} waiting for your review${overdue.length ? ` · ${overdue.length} overdue` : ""}`;
 
   return (
@@ -180,6 +199,7 @@ export function MarketingView({
                 {label}
                 {p === "approvals" && mineToReview.length ? ` (${mineToReview.length})` : ""}
                 {p === "schedule" && queued ? ` (${queued})` : ""}
+                {p === "revisions" && revisions ? ` (${revisions})` : ""}
               </button>
             ))}
           </div>
@@ -188,11 +208,46 @@ export function MarketingView({
 
       <div className="mt-4">
         {part === "submissions" && (
-          <MySubmissions d={d} onNew={() => setPanel({ kind: "submit" })} />
+          <MySubmissions
+            d={d}
+            onNew={() => setPanel({ kind: "submit" })}
+            onRevisions={() => onPart("revisions")}
+          />
         )}
-        {part === "schedule" && <ScheduleView d={d} onOpen={open} />}
+        {part === "schedule" && (
+          <ScheduleView
+            d={d}
+            onOpen={open}
+            onRequestChanges={(id) => setPanel({ kind: "changes", id })}
+          />
+        )}
+        {part === "revisions" && (
+          <RevisionsView
+            d={d}
+            onUpload={(id) => setPanel({ kind: "submit", revise: id })}
+            onNew={() => setPanel({ kind: "submit" })}
+          />
+        )}
+        {part === "calendar" && d.level === "editor" && (
+          <p className="mb-3 rounded-xl bg-card px-4 py-2.5 text-sm text-[var(--bb-navy)] shadow-[0_6px_18px_rgba(0,37,76,0.08)] ring-1 ring-[var(--bb-blue)]/20">
+            <b>View only.</b> See what's scheduled and when. To add a video use{" "}
+            <button
+              type="button"
+              className="font-semibold text-primary underline"
+              onClick={() => setPanel({ kind: "submit" })}
+            >
+              + New content
+            </button>
+            ; the scheduler puts it on the calendar.
+          </p>
+        )}
         {part === "calendar" && (
-          <MarketingCalendar d={d} onOpen={(id) => open(id)} onCreate={create} />
+          <MarketingCalendar
+            d={d}
+            onOpen={(id) => open(id)}
+            onCreate={create}
+            hideCreate={d.level === "editor"}
+          />
         )}
         {part === "approvals" && (
           <Approvals d={d} waiting={mineToReview} onOpen={(id) => open(id)} />
@@ -225,9 +280,28 @@ export function MarketingView({
           id={panel.id}
           date={panel.date}
           onClose={() => setPanel(null)}
+          onRequestChanges={() => setPanel({ kind: "changes", id: panel.id, fromSchedule: true })}
         />
       )}
-      {panel?.kind === "submit" && <SubmitDrawer onClose={() => setPanel(null)} />}
+      {panel?.kind === "changes" && (
+        <RequestChangesDrawer
+          key={panel.id}
+          d={d}
+          id={panel.id}
+          onClose={() => setPanel(null)}
+          onBack={
+            panel.fromSchedule ? () => setPanel({ kind: "schedule", id: panel.id }) : undefined
+          }
+        />
+      )}
+      {panel?.kind === "submit" && (
+        <SubmitDrawer
+          key={panel.revise ?? "new"}
+          d={d}
+          revise={panel.revise ? d.content.find((c) => c.id === panel.revise) : undefined}
+          onClose={() => setPanel(null)}
+        />
+      )}
     </div>
   );
 }

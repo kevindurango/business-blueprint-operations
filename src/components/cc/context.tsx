@@ -18,6 +18,7 @@ export type AdminTab =
   | "meetings"
   | "leave"
   | "mk-schedule"
+  | "mk-revisions"
   | "mk-calendar"
   | "mk-approvals"
   | "mk-campaigns"

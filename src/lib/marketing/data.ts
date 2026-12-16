@@ -156,6 +156,15 @@ export interface MkContent {
   drive_file_name: string | null;
   drive_mime_type: string | null;
   drive_file_size: number | null;
+  /** Video version (1, then 2, 3… for each revised upload) and length in seconds. */
+  video_version: number;
+  video_seconds: number | null;
+  /** The latest "Request Changes" (sent back to the editor in assignee_id). */
+  change_notes: string;
+  change_tag: ChangeTag | null;
+  change_due: string | null;
+  change_by: string | null;
+  change_at: string | null;
 }
 export interface MkApproval {
   id: string;
@@ -218,7 +227,7 @@ export interface MkEventTask {
 }
 
 export const CONTENT_FIELDS =
-  "id,title,description,campaign_id,content_type,category,audience,objective,priority,publish_date,publish_time,time_zone,format,publish_url,caption,headline,hashtags,cta,brief,reference_links,creative_direction,assignee_id,reviewer_id,approver_id,due_date,status,revision,published_at,task_id,review_task_id,source_task_id,created_by,created_by_label,created_at,updated_at,uploaded_by,uploaded_at,editor_notes,drive_file_id,drive_web_view_link,drive_thumbnail_link,drive_file_name,drive_mime_type,drive_file_size";
+  "id,title,description,campaign_id,content_type,category,audience,objective,priority,publish_date,publish_time,time_zone,format,publish_url,caption,headline,hashtags,cta,brief,reference_links,creative_direction,assignee_id,reviewer_id,approver_id,due_date,status,revision,published_at,task_id,review_task_id,source_task_id,created_by,created_by_label,created_at,updated_at,uploaded_by,uploaded_at,editor_notes,drive_file_id,drive_web_view_link,drive_thumbnail_link,drive_file_name,drive_mime_type,drive_file_size,video_version,video_seconds,change_notes,change_tag,change_due,change_by,change_at";
 
 function check<T>(res: { data: T; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);
@@ -534,6 +543,8 @@ export interface DriveMeta {
   fileName: string;
   mimeType: string;
   fileSize: number;
+  /** Length of the video, read in the browser before uploading. */
+  durationSeconds?: number | null;
 }
 /** What video editors pick from (free text is kept on older content). */
 export const VIDEO_TYPES = ["Facebook", "Instagram", "TikTok", "YouTube Video", "Ad", "Short"];
@@ -570,6 +581,91 @@ export const scheduleContent = async (
       p_caption: caption,
     }),
   );
+export const CHANGE_TAGS = [
+  {
+    id: "minor",
+    label: "Minor tweak",
+    tone: "bg-amber-100 text-amber-900",
+    solid: "bg-amber-500 text-white",
+  },
+  {
+    id: "reedit",
+    label: "Re-edit",
+    tone: "bg-orange-100 text-orange-900",
+    solid: "bg-orange-600 text-white",
+  },
+  {
+    id: "audio",
+    label: "Audio/Captions",
+    tone: "bg-sky-100 text-sky-900",
+    solid: "bg-sky-600 text-white",
+  },
+  {
+    id: "urgent",
+    label: "Urgent",
+    tone: "bg-red-100 text-red-900",
+    solid: "bg-red-600 text-white",
+  },
+] as const;
+export type ChangeTag = (typeof CHANGE_TAGS)[number]["id"];
+export const changeTagOf = (id: string | null) => CHANGE_TAGS.find((t) => t.id === id);
+
+/** Send a video back to an editor with change notes (schedulers and managers). */
+export const requestChanges = async (
+  id: string,
+  notes: string,
+  to: string | null,
+  due: string | null,
+  tag: ChangeTag,
+) =>
+  check(
+    await db.rpc("marketing_request_changes", {
+      p_content: id,
+      p_notes: notes,
+      p_to: to,
+      p_due: due,
+      p_tag: tag,
+    }),
+  );
+/** Upload the revised version of a video that was sent back. */
+export const submitRevision = async (id: string, notes: string, drive: DriveMeta) =>
+  check(
+    await db.rpc("marketing_submit_revision", { p_content: id, p_notes: notes, p_drive: drive }),
+  );
+/** Save the small preview picture made in the browser (best effort). */
+export const setThumb = async (id: string, data: string) =>
+  check(await db.rpc("marketing_set_thumb", { p_content: id, p_data: data }));
+
+/** Preview pictures by content id (loaded apart from the content so the calendar stays light). */
+export function useThumbs(enabled = true) {
+  return useQuery({
+    queryKey: [...MK_QUERY_KEY, "thumbs"],
+    enabled,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const r = await db.from("marketing_video_thumbs").select("content_id,version,data");
+      const map = new Map<string, { version: number; data: string }>();
+      // Before the revisions SQL is run the table doesn't exist: no pictures.
+      if (r.error) return map;
+      for (const t of (r.data ?? []) as { content_id: string; version: number; data: string }[])
+        map.set(t.content_id, { version: t.version, data: t.data });
+      return map;
+    },
+  });
+}
+
+/** Who a video can be sent back to: video editors and Marketing managers. */
+export const videoEditors = (d: MkData) =>
+  d.people.filter(
+    (p) =>
+      p.active &&
+      d.members.some(
+        (m) => m.person_id === p.id && (m.level === "editor" || m.level === "manager"),
+      ),
+  );
+
+export { canRevise, revisionsFor } from "./video";
+
 export const unschedule = async (id: string) =>
   check(await db.rpc("marketing_unschedule", { p_content: id }));
 
