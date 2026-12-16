@@ -26,6 +26,8 @@ import {
   type LucideIcon,
   CalendarCheck2,
   CalendarDays,
+  Flag,
+  Megaphone,
 } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toast } from "sonner";
@@ -35,6 +37,7 @@ import { Avatar } from "@/components/cc/bits";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
+import { useMarketingLevel } from "@/lib/marketing/data";
 import { CALENDAR_VIEWS, type CalendarView } from "@/lib/calendar-views";
 
 /* One sidebar shared by the calendar and the Command Centre. Each viewer chooses whether to use it;
@@ -85,11 +88,15 @@ export type CcTab =
   | "roles"
   | "recurring"
   | "meetings"
-  | "leave";
+  | "leave"
+  | "mk-calendar"
+  | "mk-approvals"
+  | "mk-campaigns"
+  | "mk-access";
 /** The admin pages in five sections: where you work (Home, Projects, Events, Team) and where you configure
  *  (Setup). Each section's pages show as its sub-tabs; the sidebar lists them under the section. */
 export const CC_SECTIONS: {
-  id: "home" | "projects" | "events" | "team" | "setup";
+  id: "home" | "projects" | "events" | "team" | "marketing" | "setup";
   label: string;
   items: [CcTab, string, LucideIcon][];
 }[] = [
@@ -121,6 +128,16 @@ export const CC_SECTIONS: {
     ],
   },
   {
+    id: "marketing",
+    label: "Marketing",
+    items: [
+      ["mk-calendar", "Calendar", Megaphone],
+      ["mk-approvals", "Approvals", BadgeCheck],
+      ["mk-campaigns", "Campaigns", Flag],
+      ["mk-access", "Access", KeyRound],
+    ],
+  },
+  {
     id: "setup",
     label: "Setup",
     items: [
@@ -139,7 +156,7 @@ export const CC_ADMIN_GROUPS = CC_SECTIONS.map((s) => ({ label: s.label, items: 
 export interface CcPatch {
   mode?: "admin" | "team";
   tab?: CcTab;
-  teamTab?: "mine" | "team" | "meetings";
+  teamTab?: "mine" | "team" | "meetings" | "marketing";
   previewId?: string | null;
   projectId?: string | null;
 }
@@ -153,7 +170,7 @@ interface CalendarSide {
 interface CcSide {
   mode: "admin" | "team";
   tab: CcTab;
-  teamTab: "mine" | "team" | "meetings";
+  teamTab: "mine" | "team" | "meetings" | "marketing";
   isAdmin: boolean;
   /** Small counts beside page names, e.g. scheduled tasks or meetings to review. */
   counts?: Partial<Record<CcTab, number>>;
@@ -309,10 +326,21 @@ function SidebarNav({
     (patch.tab === undefined || patch.tab === cc.tab) &&
     (patch.teamTab === undefined || patch.teamTab === cc.teamTab);
 
+  const mkLevel = useMarketingLevel(!!user).data;
   const teamItems: [string, LucideIcon, CcPatch][] = [
     ["My work", UserRound, { mode: "team", teamTab: "mine" }],
     ["My projects", FolderKanban, { mode: "team", teamTab: "team" }],
     ["My meetings", MessagesSquare, { mode: "team", teamTab: "meetings" }],
+    // Marketing members (not admins, who have the Marketing section): their Marketing workspace.
+    ...(mkLevel && !cc?.isAdmin
+      ? [
+          ["Marketing", Megaphone, { mode: "team", teamTab: "marketing" }] as [
+            string,
+            LucideIcon,
+            CcPatch,
+          ],
+        ]
+      : []),
   ];
 
   return (

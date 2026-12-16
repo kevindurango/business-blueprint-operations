@@ -73,6 +73,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { ccAdminActor, useEventSync } from "@/lib/cc/use-event-sync";
 import type { Actor } from "@/lib/cc/data";
 import { Link } from "@tanstack/react-router";
+import { MarketingButton } from "@/components/marketing/MarketingButton";
 import { useServerFn } from "@tanstack/react-start";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -1058,6 +1059,7 @@ export function CalendarDashboard() {
                   <Link to="/command">Command Centre</Link>
                 </Button>
               )}
+              {!sidebarOn && user && <MarketingButton />}
               {!sidebarOn && user?.email && <ChangePasswordDialog email={user.email} />}
               {sidebarOn ? null : user ? (
                 <Button

@@ -33,6 +33,14 @@ const TIPS: Record<AdminTab, string> = {
     "Add a new team member here first, with their work email, so they can sign in and receive tasks.",
   leave:
     "Approve leave here or from the email. The tracker shows each person's unpaid days (the first 5 each July–June year) and paid days.",
+  "mk-calendar":
+    "Content by publish date. Drag a piece to another day to reschedule it, or use Board to move it between stages. Dashed items come from event workflows: Plan turns one into a content piece.",
+  "mk-approvals":
+    "Content waiting for review. Open a piece to see its caption and files, then approve it or request revisions (feedback is required).",
+  "mk-campaigns":
+    "Group content under a campaign, link it to its Command Centre project, and see it together in the calendar.",
+  "mk-access":
+    "Who can use Marketing, and at what level. Command Centre admins always have full access; everyone else is added here.",
   roles:
     "Roles decide who gets each workflow step. When someone changes jobs, update the role here and future event tasks follow.",
 };

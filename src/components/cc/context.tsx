@@ -16,7 +16,11 @@ export type AdminTab =
   | "roles"
   | "recurring"
   | "meetings"
-  | "leave";
+  | "leave"
+  | "mk-calendar"
+  | "mk-approvals"
+  | "mk-campaigns"
+  | "mk-access";
 
 export interface Nav {
   mode: "admin" | "team";
@@ -25,7 +29,7 @@ export interface Nav {
   projectId: string | null;
   /** Admin previewing someone's worklist (team mode). */
   previewId: string | null;
-  teamTab: "mine" | "team" | "meetings";
+  teamTab: "mine" | "team" | "meetings" | "marketing";
   /** Calendar event to open on the Events & workflows tab. */
   eventKey?: string | null;
 }

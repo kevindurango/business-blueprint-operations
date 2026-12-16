@@ -18,6 +18,8 @@ import { GateList } from "./Steps";
 import { RepeatField } from "./Recurring";
 import { saveRecurring, type Cadence } from "@/lib/cc/recurring";
 import { PageHero } from "./Hero";
+import { MarketingView, type MkPart } from "@/components/marketing/MarketingView";
+import { useMarketingLevel } from "@/lib/marketing/data";
 
 export function TeamView() {
   const { m, nav, go, actor } = useCc();
@@ -58,7 +60,10 @@ export function TeamView() {
 }
 
 function PersonWork({ p }: { p: Person }) {
-  const { m, nav, go } = useCc();
+  const { m, nav, go, actor } = useCc();
+  // Marketing: only for the signed-in person's own view (not an admin previewing someone else).
+  const mkLevel = useMarketingLevel(!actor.onBehalfOf).data && !actor.onBehalfOf;
+  const [mkPart, setMkPart] = useState<MkPart>("calendar");
   const s = m.stats(p.id);
   // Past dates that only need confirming aren't counted as overdue here (they're shown separately).
   const toConfirm = s.overdue.filter((t) => t.needs_confirmation).length;
@@ -99,6 +104,8 @@ function PersonWork({ p }: { p: Person }) {
               ["mine", "My work"],
               ["team", "Projects"],
               ["meetings", "Meetings"],
+              // Marketing members only (the database decides who that is).
+              ...(mkLevel ? ([["marketing", "Marketing"]] as const) : []),
             ] as const
           ).map(([k, label]) => (
             <button
@@ -118,7 +125,9 @@ function PersonWork({ p }: { p: Person }) {
           ))}
         </div>
       </PageHero>
-      {nav.teamTab === "team" ? (
+      {nav.teamTab === "marketing" && mkLevel ? (
+        <MarketingView part={mkPart} onPart={setMkPart} tabs />
+      ) : nav.teamTab === "team" ? (
         <MyProjects me={p.id} />
       ) : nav.teamTab === "meetings" ? (
         <MeetingsView mine />

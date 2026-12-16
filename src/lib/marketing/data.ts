@@ -1,0 +1,496 @@
+// Marketing Content Calendar: types, loading and actions. Everything goes through Supabase, where the access
+// rules and the workflow are enforced (db/migrations/20261218_01_marketing_calendar.sql); the screens only
+// hide what someone can't do anyway.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { supabase } from "@/integrations/supabase/client";
+import { fetchAll } from "@/lib/fetch-all";
+import { CC_QUERY_KEY } from "@/lib/cc/data";
+
+const db = supabase as unknown as SupabaseClient;
+export const MK_QUERY_KEY = ["marketing"] as const;
+const MK_LEVEL_KEY = ["marketing-level"] as const;
+
+export type MkLevel = "manager" | "member" | "approver";
+
+export const STATUSES = [
+  { id: "idea", label: "Idea", tone: "bg-slate-100 text-slate-700", dot: "#94a3b8" },
+  { id: "planned", label: "Planned", tone: "bg-indigo-50 text-indigo-800", dot: "#6366f1" },
+  { id: "briefing", label: "Briefing", tone: "bg-violet-50 text-violet-800", dot: "#8b5cf6" },
+  { id: "in_production", label: "In production", tone: "bg-sky-100 text-sky-900", dot: "#0077C1" },
+  {
+    id: "internal_review",
+    label: "Internal review",
+    tone: "bg-amber-100 text-amber-900",
+    dot: "#f59e0b",
+  },
+  {
+    id: "revisions_required",
+    label: "Revisions required",
+    tone: "bg-orange-100 text-orange-900",
+    dot: "#F15B43",
+  },
+  { id: "approved", label: "Approved", tone: "bg-emerald-100 text-emerald-900", dot: "#16a34a" },
+  { id: "scheduled", label: "Scheduled", tone: "bg-teal-100 text-teal-900", dot: "#00BDDD" },
+  { id: "published", label: "Published", tone: "bg-green-700 text-white", dot: "#15803d" },
+  { id: "archived", label: "Archived", tone: "bg-slate-200 text-slate-600", dot: "#64748b" },
+] as const;
+export type MkStatus = (typeof STATUSES)[number]["id"];
+export const statusOf = (id: string) => STATUSES.find((s) => s.id === id) ?? STATUSES[0];
+/** Before review: the stages anyone working on a piece can move it between. */
+export const PLANNING: MkStatus[] = ["idea", "planned", "briefing", "in_production"];
+
+export const PRIORITIES = [
+  { id: "low", label: "Low" },
+  { id: "medium", label: "Medium" },
+  { id: "high", label: "High" },
+  { id: "urgent", label: "Urgent" },
+] as const;
+export type MkPriority = (typeof PRIORITIES)[number]["id"];
+
+/** Suggestions for the free-text fields (people can type their own). */
+export const CONTENT_TYPES = [
+  "Social post",
+  "Reel / short video",
+  "Story",
+  "Carousel",
+  "Video",
+  "Email",
+  "Blog article",
+  "Newsletter",
+  "Ad",
+  "Graphic",
+  "Other",
+];
+export const CATEGORIES = [
+  "Event promotion",
+  "Brand awareness",
+  "Education",
+  "Member success",
+  "Community",
+  "Announcement",
+  "Sales",
+];
+export const FORMATS = ["Image", "Video", "Carousel", "Text", "Email", "Article", "Live"];
+export const TIME_ZONES = ["Australia/Sydney", "Asia/Manila", "Pacific/Auckland"];
+export const TZ_LABEL: Record<string, string> = {
+  "Australia/Sydney": "Sydney",
+  "Asia/Manila": "Manila",
+  "Pacific/Auckland": "Auckland",
+};
+
+export interface MkMember {
+  person_id: string;
+  level: MkLevel;
+}
+export interface MkPlatform {
+  id: string;
+  label: string;
+  sort: number;
+  active: boolean;
+}
+export interface MkCampaign {
+  id: string;
+  name: string;
+  description: string;
+  objective: string;
+  audience: string;
+  start_date: string | null;
+  end_date: string | null;
+  status: "planning" | "active" | "completed" | "archived";
+  owner_id: string | null;
+  project_id: string | null;
+  performance: string;
+  created_at: string;
+}
+export interface MkContent {
+  id: string;
+  title: string;
+  description: string;
+  campaign_id: string | null;
+  content_type: string;
+  category: string;
+  audience: string;
+  objective: string;
+  priority: MkPriority;
+  publish_date: string | null;
+  publish_time: string | null;
+  time_zone: string;
+  format: string;
+  publish_url: string;
+  caption: string;
+  headline: string;
+  hashtags: string;
+  cta: string;
+  brief: string;
+  reference_links: string;
+  creative_direction: string;
+  assignee_id: string | null;
+  reviewer_id: string | null;
+  approver_id: string | null;
+  due_date: string | null;
+  status: MkStatus;
+  revision: number;
+  published_at: string | null;
+  task_id: string | null;
+  review_task_id: string | null;
+  source_task_id: string | null;
+  created_by: string | null;
+  created_by_label: string;
+  created_at: string;
+  updated_at: string;
+}
+export interface MkApproval {
+  id: string;
+  content_id: string;
+  revision: number;
+  action: "submitted" | "approved" | "revisions";
+  by_label: string;
+  by_person: string | null;
+  feedback: string;
+  at: string;
+}
+export interface MkActivity {
+  id: string;
+  content_id: string | null;
+  action: string;
+  field: string | null;
+  old_value: string | null;
+  new_value: string | null;
+  by_label: string;
+  at: string;
+}
+export interface MkComment {
+  id: string;
+  content_id: string;
+  person_id: string | null;
+  by_label: string;
+  text: string;
+  at: string;
+}
+export interface MkAttachment {
+  id: string;
+  content_id: string;
+  kind: "file" | "link";
+  name: string;
+  url: string | null;
+  file_path: string | null;
+  file_size: number | null;
+  file_type: string | null;
+  added_by: string | null;
+  by_label: string;
+  at: string;
+}
+export interface MkPerson {
+  id: string;
+  name: string;
+  role_title: string;
+  active: boolean;
+}
+export interface MkEventTask {
+  id: string;
+  title: string;
+  due: string;
+  status: string;
+  component: string;
+  person_id: string | null;
+  person_name: string | null;
+  project_id: string | null;
+  project_name: string | null;
+  planned: string | null;
+}
+
+export const CONTENT_FIELDS =
+  "id,title,description,campaign_id,content_type,category,audience,objective,priority,publish_date,publish_time,time_zone,format,publish_url,caption,headline,hashtags,cta,brief,reference_links,creative_direction,assignee_id,reviewer_id,approver_id,due_date,status,revision,published_at,task_id,review_task_id,source_task_id,created_by,created_by_label,created_at,updated_at";
+
+function check<T>(res: { data: T; error: { message: string } | null }): T {
+  if (res.error) throw new Error(res.error.message);
+  return res.data;
+}
+type Page<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
+const rows = async <T>(table: string, select: string, order = "id") =>
+  check(
+    await fetchAll<T>(
+      (from, to) =>
+        db.from(table).select(select).order(order).range(from, to) as unknown as Page<T>,
+    ),
+  );
+
+/** The signed-in person's Marketing level (null: no access). */
+export function useMarketingLevel(enabled = true) {
+  return useQuery({
+    queryKey: MK_LEVEL_KEY,
+    enabled,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const r = await db.rpc("marketing_level");
+      // Before the Marketing SQL is run, the function doesn't exist: treat it as no access.
+      if (r.error) return null;
+      return (r.data as MkLevel | null) ?? null;
+    },
+  });
+}
+
+async function loadMarketing() {
+  const [
+    level,
+    members,
+    platforms,
+    campaigns,
+    content,
+    links,
+    collabs,
+    approvals,
+    comments,
+    attachments,
+    people,
+    me,
+  ] = await Promise.all([
+    db.rpc("marketing_level").then((r) => check(r) as MkLevel | null),
+    rows<MkMember>("marketing_members", "person_id,level", "person_id"),
+    rows<MkPlatform>("marketing_platforms", "id,label,sort,active", "sort"),
+    rows<MkCampaign>(
+      "marketing_campaigns",
+      "id,name,description,objective,audience,start_date,end_date,status,owner_id,project_id,performance,created_at",
+      "name",
+    ),
+    rows<MkContent>("marketing_content", CONTENT_FIELDS, "publish_date"),
+    rows<{ content_id: string; platform_id: string }>(
+      "marketing_content_platforms",
+      "content_id,platform_id",
+      "content_id",
+    ),
+    rows<{ content_id: string; person_id: string }>(
+      "marketing_collaborators",
+      "content_id,person_id",
+      "content_id",
+    ),
+    rows<MkApproval>(
+      "marketing_approvals",
+      "id,content_id,revision,action,by_label,by_person,feedback,at",
+      "at",
+    ),
+    rows<MkComment>("marketing_comments", "id,content_id,person_id,by_label,text,at", "at"),
+    rows<MkAttachment>(
+      "marketing_attachments",
+      "id,content_id,kind,name,url,file_path,file_size,file_type,added_by,by_label,at",
+      "at",
+    ),
+    rows<MkPerson>("cc_people", "id,name,role_title,active", "name"),
+    db.rpc("cc_my_person").then((r) => (r.data as string | null) ?? null),
+  ]);
+  const platformsOf = new Map<string, string[]>();
+  for (const l of links)
+    platformsOf.set(l.content_id, [...(platformsOf.get(l.content_id) ?? []), l.platform_id]);
+  const collaboratorsOf = new Map<string, string[]>();
+  for (const c of collabs)
+    collaboratorsOf.set(c.content_id, [...(collaboratorsOf.get(c.content_id) ?? []), c.person_id]);
+  return {
+    level,
+    members,
+    platforms,
+    campaigns,
+    content,
+    platformsOf,
+    collaboratorsOf,
+    approvals,
+    comments,
+    attachments,
+    people,
+    me,
+  };
+}
+export type MkData = Awaited<ReturnType<typeof loadMarketing>>;
+
+export function useMarketing(enabled: boolean) {
+  return useQuery({ queryKey: MK_QUERY_KEY, queryFn: loadMarketing, enabled, staleTime: 15_000 });
+}
+
+/** Event workflow content (social, email, graphics, video steps) between two dates. */
+export function useEventContent(from: string, to: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...MK_QUERY_KEY, "event-tasks", from, to],
+    enabled,
+    staleTime: 60_000,
+    queryFn: async () =>
+      (check(await db.rpc("marketing_event_tasks", { p_from: from, p_to: to })) as MkEventTask[]) ??
+      [],
+  });
+}
+
+/** Refresh Marketing (and the Command Centre, whose tasks follow Marketing content). */
+export function useMkRefresh() {
+  const qc = useQueryClient();
+  return () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: MK_QUERY_KEY }),
+      qc.invalidateQueries({ queryKey: CC_QUERY_KEY }),
+    ]);
+}
+
+// ---------- Permissions (mirrors the database rules, to show only what works) ----------
+export function canEdit(d: MkData, c: MkContent) {
+  if (d.level === "manager") return true;
+  if (d.level !== "member" || c.status === "archived" || !d.me) return false;
+  return (
+    c.assignee_id === d.me ||
+    c.created_by === d.me ||
+    (d.collaboratorsOf.get(c.id) ?? []).includes(d.me)
+  );
+}
+export function canReview(d: MkData, c: MkContent) {
+  if (d.level === "manager" || d.level === "approver") return true;
+  return !!d.me && (c.reviewer_id === d.me || c.approver_id === d.me);
+}
+export const canCreate = (d: MkData) => d.level === "manager" || d.level === "member";
+
+// ---------- Actions ----------
+export type ContentInput = Partial<
+  Omit<
+    MkContent,
+    | "id"
+    | "status"
+    | "revision"
+    | "published_at"
+    | "task_id"
+    | "review_task_id"
+    | "source_task_id"
+    | "created_by"
+    | "created_by_label"
+    | "created_at"
+    | "updated_at"
+  >
+>;
+
+export async function createContent(input: ContentInput, platforms: string[]) {
+  const row = check(await db.from("marketing_content").insert(input).select("id").single()) as {
+    id: string;
+  };
+  if (platforms.length)
+    check(await db.rpc("marketing_set_platforms", { p_content: row.id, p_platforms: platforms }));
+  return row.id;
+}
+export async function updateContent(id: string, patch: ContentInput) {
+  const res = await db.from("marketing_content").update(patch).eq("id", id).select("id");
+  check(res);
+  if (!res.data?.length) throw new Error("You can't edit this content.");
+}
+export const setPlatforms = async (id: string, platforms: string[]) =>
+  check(await db.rpc("marketing_set_platforms", { p_content: id, p_platforms: platforms }));
+export const setCollaborators = async (id: string, people: string[]) =>
+  check(await db.rpc("marketing_set_collaborators", { p_content: id, p_people: people }));
+export const setStatus = async (id: string, to: MkStatus, note = "") =>
+  check(await db.rpc("marketing_set_status", { p_content: id, p_to: to, p_note: note }));
+export const submitForReview = async (id: string, note = "") =>
+  check(await db.rpc("marketing_submit", { p_content: id, p_note: note }));
+export const review = async (id: string, decision: "approved" | "revisions", feedback = "") =>
+  check(
+    await db.rpc("marketing_review", { p_content: id, p_decision: decision, p_feedback: feedback }),
+  );
+export const publish = async (id: string, url = "", at: string | null = null) =>
+  check(await db.rpc("marketing_publish", { p_content: id, p_url: url, p_at: at }));
+export const archive = async (id: string, restore = false) =>
+  check(await db.rpc("marketing_archive", { p_content: id, p_restore: restore }));
+export const planFromTask = async (taskId: string) =>
+  check(await db.rpc("marketing_plan_from_task", { p_task: taskId })) as string;
+
+export async function addComment(contentId: string, me: string, text: string) {
+  check(
+    await db
+      .from("marketing_comments")
+      .insert({ content_id: contentId, person_id: me, text: text.trim() }),
+  );
+}
+export const removeComment = async (id: string) =>
+  check(await db.from("marketing_comments").delete().eq("id", id));
+
+export async function addLink(contentId: string, name: string, url: string) {
+  check(
+    await db.rpc("marketing_add_attachment", {
+      p_content: contentId,
+      p_kind: "link",
+      p_name: name || url,
+      p_url: url,
+      p_file_path: null,
+      p_file_size: null,
+      p_file_type: null,
+    }),
+  );
+}
+export const MAX_FILE_MB = 50;
+export async function uploadFile(contentId: string, file: File) {
+  if (file.size > MAX_FILE_MB * 1024 * 1024)
+    throw new Error(
+      `"${file.name}" is over ${MAX_FILE_MB} MB. Share large videos as a link (Drive, Frame.io) instead.`,
+    );
+  const safe = file.name.replace(/[^\w.\- ]+/g, "_").slice(0, 120) || "file";
+  const path = `${contentId}/${crypto.randomUUID().slice(0, 8)}-${safe}`;
+  const up = await db.storage
+    .from("marketing-files")
+    .upload(path, file, { contentType: file.type || undefined });
+  if (up.error) throw new Error(up.error.message);
+  check(
+    await db.rpc("marketing_add_attachment", {
+      p_content: contentId,
+      p_kind: "file",
+      p_name: file.name,
+      p_url: null,
+      p_file_path: path,
+      p_file_size: file.size,
+      p_file_type: file.type || null,
+    }),
+  );
+}
+export async function removeAttachment(a: MkAttachment) {
+  check(await db.from("marketing_attachments").delete().eq("id", a.id));
+  if (a.file_path) await db.storage.from("marketing-files").remove([a.file_path]);
+}
+export async function fileUrl(path: string) {
+  const r = await db.storage.from("marketing-files").createSignedUrl(path, 600);
+  if (r.error) throw new Error(r.error.message);
+  return r.data.signedUrl;
+}
+
+export type CampaignInput = Partial<Omit<MkCampaign, "id" | "created_at">>;
+export async function saveCampaign(id: string | null, input: CampaignInput) {
+  if (id)
+    check(
+      await db
+        .from("marketing_campaigns")
+        .update({ ...input, updated_at: new Date().toISOString() })
+        .eq("id", id),
+    );
+  else check(await db.from("marketing_campaigns").insert(input));
+}
+
+export async function setMember(personId: string, level: MkLevel, byLabel: string) {
+  check(
+    await db.from("marketing_members").upsert({
+      person_id: personId,
+      level,
+      added_by: byLabel,
+      updated_at: new Date().toISOString(),
+    }),
+  );
+}
+export const removeMember = async (personId: string) =>
+  check(await db.from("marketing_members").delete().eq("person_id", personId));
+export async function savePlatform(p: {
+  id: string;
+  label: string;
+  sort: number;
+  active: boolean;
+}) {
+  check(await db.from("marketing_platforms").upsert(p));
+}
+
+export async function loadActivity(contentId: string) {
+  return check(
+    await db
+      .from("marketing_activity")
+      .select("id,content_id,action,field,old_value,new_value,by_label,at")
+      .eq("content_id", contentId)
+      .order("at", { ascending: false })
+      .limit(200),
+  ) as MkActivity[];
+}

@@ -25,6 +25,7 @@ import { useLeaveAdmin } from "@/lib/leave";
 import { useMeetings } from "@/lib/cc/meetings";
 import { TeamView } from "./TeamView";
 import { PageTip } from "./PageTips";
+import { MarketingView, type MkPart } from "@/components/marketing/MarketingView";
 import {
   CC_SECTIONS,
   SidebarLayout,
@@ -317,6 +318,12 @@ export function CommandCentre() {
             {nav.tab === "meetings" && <MeetingsView />}
             {nav.tab === "leave" && <LeaveView />}
             {nav.tab === "roles" && <RolesView />}
+            {nav.tab.startsWith("mk-") && (
+              <MarketingView
+                part={nav.tab.slice(3) as MkPart}
+                onPart={(p) => go({ tab: `mk-${p}` as AdminTab })}
+              />
+            )}
             <BulkBar />
             {/* room so the selection bar never covers the last rows */}
             <div className="h-20" aria-hidden />
