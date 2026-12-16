@@ -1,6 +1,6 @@
 // Video intake (two roles):
 //   Video editors: "+ New content" opens the submission drawer (title, content type, upload to Google Drive, notes),
-//   and "My submissions" lists what's still waiting to be scheduled; once scheduled it drops off.
+//   and their first screen (Upload) is one big place to drop a finished video, with what's waiting kept small below.
 //   Schedulers: the Schedule view pairs the "Ready to schedule" queue with the calendar. Drag a card onto a day, or
 //   open it, then set the publish date, time, platforms and caption and schedule it (that counts as its approval).
 //   Or "Request Changes": it goes back to an editor's "Revisions Needed" list with notes, a due date and a priority
@@ -130,10 +130,13 @@ export function SubmitDrawer({
   onClose,
   revise,
   d,
+  initialFile,
 }: {
   onClose: () => void;
   revise?: MkContent;
   d?: MkData;
+  /** A file already chosen (dropped on the upload screen): start uploading it straight away. */
+  initialFile?: File;
 }) {
   const run = useMkRun();
   const [title, setTitle] = useState(revise?.title ?? "");
@@ -191,6 +194,13 @@ export function SubmitDrawer({
         setUp((u) => (u && u.file === file ? { ...u, state: "failed", error: e.message } : u));
       });
   };
+  const started = useRef(false);
+  useEffect(() => {
+    if (initialFile && !started.current) {
+      started.current = true;
+      start(initialFile);
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const cancel = () => {
     abort.current?.abort();
     discard(up);
@@ -510,14 +520,16 @@ const DriveLink = ({ c }: { c: MkContent }) =>
     </a>
   ) : null;
 
-// ---------------- Video editors: My submissions ----------------
+// ---------------- Video editors: the Upload screen ----------------
+/** The video editors' first screen: one big place to drop a finished video, with their lists kept small below. */
 export function MySubmissions({
   d,
   onNew,
   onRevisions,
 }: {
   d: MkData;
-  onNew: () => void;
+  /** Open the upload drawer (with the file already chosen, when one was dropped or picked here). */
+  onNew: (file?: File) => void;
   onRevisions: () => void;
 }) {
   const sentBack = revisionsFor(d).length;
@@ -529,9 +541,12 @@ export function MySubmissions({
     .filter((c) => c.status === "scheduled" || c.status === "published")
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
     .slice(0, 20);
+  const [showWaiting, setShowWaiting] = useState(false);
   const [showDone, setShowDone] = useState(false);
+  const [over, setOver] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
   return (
-    <div>
+    <div className="mx-auto max-w-3xl">
       {sentBack > 0 && (
         <button
           type="button"
@@ -543,63 +558,123 @@ export function MySubmissions({
           Revisions Needed →
         </button>
       )}
-      <Section
-        title="Waiting to be scheduled"
-        count={waiting.length}
-        accent="aqua"
-        action={
-          <Button size="sm" onClick={onNew}>
-            + New content
-          </Button>
-        }
-        description="Once the scheduler schedules a video it leaves this list."
-      >
-        {waiting.length ? (
-          <ul className="space-y-2">
-            {waiting.map((c) => (
-              <li
-                key={c.id}
-                className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl bg-card p-3 ring-1 ring-border"
-              >
-                <Thumb c={c} />
-                <div className="min-w-0 flex-[1_1_12rem]">
-                  <div className="truncate font-medium">{c.title}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {c.content_type} · uploaded {c.uploaded_at ? fmtTime(c.uploaded_at) : ""}
-                  </div>
-                </div>
-                <VersionBadge c={c} />
-                <DriveLink c={c} />
-                <MkStatusPill status={c.status} />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <Empty>Nothing waiting. Use + New content to upload a finished video.</Empty>
+      <div
+        data-upload-zone
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          const f = e.dataTransfer.files?.[0];
+          if (f) onNew(f);
+        }}
+        className={cn(
+          "flex flex-col items-center justify-center rounded-3xl border-2 border-dashed bg-card px-6 py-10 text-center shadow-[0_10px_30px_rgba(0,37,76,0.08)] transition sm:py-14",
+          over ? "border-[var(--bb-blue)] bg-[var(--bb-blue)]/5" : "border-[var(--bb-blue)]/30",
         )}
-      </Section>
-      {done.length > 0 && (
-        <Section title="Recently scheduled" count={done.length}>
-          <button
-            type="button"
-            className="text-sm font-semibold"
-            aria-expanded={showDone}
-            onClick={() => setShowDone(!showDone)}
-          >
-            {showDone ? "▾ Hide" : "▸ Show"}
-          </button>
-          {showDone && (
-            <ul className="mt-2 divide-y divide-border">
-              {done.map((c) => (
-                <li key={c.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
-                  <span className="min-w-0 flex-1 truncate">{c.title}</span>
-                  <span className="text-xs text-muted-foreground">{whenText(c)}</span>
-                  <MkStatusPill status={c.status} />
-                </li>
-              ))}
-            </ul>
+      >
+        <span className="grid size-16 place-items-center rounded-full bg-[var(--bb-blue)]/10 text-[var(--bb-blue)]">
+          <Upload className="size-8" />
+        </span>
+        <h2 className="mt-4 text-2xl font-bold text-[var(--bb-navy)]">Upload a finished video</h2>
+        <p className="mt-1 max-w-md text-sm text-muted-foreground">
+          Drag it here, or choose the file. Then give it a title and type, and it goes to the
+          scheduler.
+        </p>
+        <Button
+          size="lg"
+          className="mt-5 h-12 rounded-full px-8 text-base"
+          onClick={() => input.current?.click()}
+        >
+          Choose a video
+        </Button>
+        <p className="mt-3 text-xs text-muted-foreground">
+          Large files are fine: it uploads straight to Google Drive.
+        </p>
+        <input
+          ref={input}
+          type="file"
+          accept="video/*,image/*"
+          className="sr-only"
+          aria-label="Choose a video to upload"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) onNew(f);
+          }}
+        />
+      </div>
+
+      {(waiting.length > 0 || done.length > 0) && (
+        <div className="mt-5 divide-y divide-border rounded-2xl bg-card px-4 ring-1 ring-border">
+          {waiting.length > 0 && (
+            <div className="py-3">
+              <button
+                type="button"
+                className="flex w-full items-center justify-between gap-2 text-left text-sm font-semibold"
+                aria-expanded={showWaiting}
+                onClick={() => setShowWaiting(!showWaiting)}
+              >
+                <span>
+                  Waiting to be scheduled{" "}
+                  <span className="ml-1 rounded-full bg-[var(--bb-aqua)]/20 px-2 py-px text-xs">
+                    {waiting.length}
+                  </span>
+                </span>
+                <span className="text-muted-foreground">{showWaiting ? "Hide ▾" : "Show ▸"}</span>
+              </button>
+              {showWaiting && (
+                <ul className="mt-2 space-y-2">
+                  {waiting.map((c) => (
+                    <li key={c.id} className="flex min-w-0 flex-wrap items-center gap-3 py-1">
+                      <Thumb c={c} />
+                      <div className="min-w-0 flex-[1_1_12rem]">
+                        <div className="truncate text-sm font-medium">{c.title}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {c.content_type} · uploaded {c.uploaded_at ? fmtTime(c.uploaded_at) : ""}
+                        </div>
+                      </div>
+                      <VersionBadge c={c} />
+                      <DriveLink c={c} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
-        </Section>
+          {done.length > 0 && (
+            <div className="py-3">
+              <button
+                type="button"
+                className="flex w-full items-center justify-between gap-2 text-left text-sm font-semibold"
+                aria-expanded={showDone}
+                onClick={() => setShowDone(!showDone)}
+              >
+                <span>
+                  Recently scheduled{" "}
+                  <span className="ml-1 rounded-full bg-muted px-2 py-px text-xs">
+                    {done.length}
+                  </span>
+                </span>
+                <span className="text-muted-foreground">{showDone ? "Hide ▾" : "Show ▸"}</span>
+              </button>
+              {showDone && (
+                <ul className="mt-2 divide-y divide-border">
+                  {done.map((c) => (
+                    <li key={c.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                      <span className="min-w-0 flex-1 truncate">{c.title}</span>
+                      <span className="text-xs text-muted-foreground">{whenText(c)}</span>
+                      <MkStatusPill status={c.status} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
