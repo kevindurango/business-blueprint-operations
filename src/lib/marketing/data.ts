@@ -703,6 +703,7 @@ export function useNotifications(enabled: boolean) {
 export const markRead = async (ids: string[] | null) =>
   check(await db.rpc("marketing_mark_read", { p_ids: ids }));
 
+let liveChannels = 0;
 /** Live updates: new submissions, scheduling and notifications refresh the screens without a reload. */
 export function useMarketingLive(enabled: boolean) {
   const qc = useQueryClient();
@@ -713,18 +714,30 @@ export function useMarketingLive(enabled: boolean) {
       clearTimeout(t);
       t = setTimeout(() => void qc.invalidateQueries({ queryKey: MK_QUERY_KEY }), 300);
     };
-    const ch = db
-      .channel("marketing-live")
-      .on("postgres_changes", { event: "*", schema: "public", table: "marketing_content" }, refresh)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "marketing_notifications" },
-        refresh,
-      )
-      .subscribe();
+    // Each screen gets its own channel: Supabase hands back an existing channel with the same name, and adding
+    // listeners to one that's already subscribed throws (the bell and the Marketing page both listen).
+    // Live updates are a nice-to-have: if they fail, the 30-second refresh still keeps screens current.
+    let ch: ReturnType<typeof db.channel> | undefined;
+    try {
+      ch = db
+        .channel(`marketing-live-${++liveChannels}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "marketing_content" },
+          refresh,
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "marketing_notifications" },
+          refresh,
+        )
+        .subscribe();
+    } catch (e) {
+      console.warn("Marketing live updates unavailable", e);
+    }
     return () => {
       clearTimeout(t);
-      void db.removeChannel(ch);
+      if (ch) void db.removeChannel(ch);
     };
   }, [enabled, qc]);
 }
