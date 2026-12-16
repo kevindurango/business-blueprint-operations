@@ -72,6 +72,7 @@ function PersonWork({ p }: { p: Person }) {
     <div>
       <UrgentPopup p={p} />
       <PageHero
+        compact={false}
         eyebrow={fmtDate(m.now)}
         title={
           <>

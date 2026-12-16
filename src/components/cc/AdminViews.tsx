@@ -87,6 +87,7 @@ export function Overview() {
   return (
     <div>
       <PageHero
+        compact={false}
         eyebrow={fmtDate(m.now)}
         title={
           <>

@@ -120,14 +120,7 @@ export function EventsView({ part = "upcoming" }: { part?: "upcoming" | "approve
     <div>
       <PageHero
         title="Upcoming events"
-        sub={
-          <span className="block max-w-3xl">
-            Events come straight from the calendar. Small and medium events with a finished workflow
-            create their tasks as soon as they're in the calendar; if an event moves or is
-            cancelled, its tasks move or cancel with it. Only big events wait for you, under To
-            approve.
-          </span>
-        }
+        sub="Every event in the calendar and where its workflow is up to."
       />
       <div className="mt-6">
         <CalendarEvents data={data} />

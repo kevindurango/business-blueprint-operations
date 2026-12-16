@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   Megaphone,
+  PanelLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -50,10 +51,14 @@ function useMyName(email: string | undefined) {
   });
 }
 
-export function CalendarTopBar({ user }: { user: User | null }) {
+export function CalendarTopBar({
+  user,
+  onShowSidebar,
+}: {
+  user: User | null;
+  onShowSidebar?: () => void;
+}) {
   const marketing = useOpenMarketing(!!user);
-  const name = useMyName(user?.email).data ?? null;
-  const [pwOpen, setPwOpen] = useState(false);
 
   if (!user)
     return (
@@ -133,17 +138,55 @@ export function CalendarTopBar({ user }: { user: User | null }) {
         </DropdownMenuContent>
       </DropdownMenu>
 
+      <AccountMenu user={user} onShowSidebar={onShowSidebar} />
+    </nav>
+  );
+}
+
+/** Your initials; opens your name and email, Change password, Show sidebar and Sign out. Used on every page. */
+export function AccountMenu({
+  user,
+  onShowSidebar,
+  tone = "light",
+}: {
+  user: User;
+  /** Offered when the sidebar is off. */
+  onShowSidebar?: () => void;
+  /** "dark" on the Command Centre's navy header. */
+  tone?: "light" | "dark";
+}) {
+  const name = useMyName(user.email).data ?? null;
+  const [pwOpen, setPwOpen] = useState(false);
+  return (
+    <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             aria-label="Your account"
-            className="ml-auto inline-flex items-center gap-1 rounded-full p-0.5 pr-2 ring-1 ring-border transition hover:bg-accent"
+            className={cn(
+              "ml-auto inline-flex items-center gap-1 rounded-full p-0.5 pr-2 transition",
+              tone === "dark"
+                ? "ring-1 ring-white/25 hover:bg-white/10"
+                : "ring-1 ring-border hover:bg-accent",
+            )}
           >
-            <span className="grid size-8 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+            <span
+              className={cn(
+                "grid size-8 place-items-center rounded-full text-xs font-bold",
+                tone === "dark"
+                  ? "bg-white text-[var(--bb-navy)]"
+                  : "bg-primary text-primary-foreground",
+              )}
+            >
               {initialsOf(name, user.email)}
             </span>
-            <ChevronDown className="size-3.5 text-muted-foreground" />
+            <ChevronDown
+              className={cn(
+                "size-3.5",
+                tone === "dark" ? "text-[#cfe3f3]" : "text-muted-foreground",
+              )}
+            />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">
@@ -152,11 +195,17 @@ export function CalendarTopBar({ user }: { user: User | null }) {
             <div className="truncate text-xs text-muted-foreground">{user.email}</div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+          {onShowSidebar && (
+            <DropdownMenuItem onSelect={onShowSidebar}>
+              <PanelLeft className="size-4" /> Show sidebar
+            </DropdownMenuItem>
+          )}
           {user.email && (
             <DropdownMenuItem onSelect={() => setPwOpen(true)}>
               <KeyRound className="size-4" /> Change password
             </DropdownMenuItem>
           )}
+          <DropdownMenuSeparator />
           <DropdownMenuItem
             onSelect={async () => {
               await supabase.auth.signOut();
@@ -175,6 +224,6 @@ export function CalendarTopBar({ user }: { user: User | null }) {
           onOpenChange={setPwOpen}
         />
       )}
-    </nav>
+    </>
   );
 }

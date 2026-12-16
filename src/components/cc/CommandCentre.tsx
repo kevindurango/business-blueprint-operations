@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react";
+import { CalendarDays, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -26,12 +26,12 @@ import { useMeetings } from "@/lib/cc/meetings";
 import { TeamView } from "./TeamView";
 import { PageTip } from "./PageTips";
 import { MarketingView, type MkPart } from "@/components/marketing/MarketingView";
+import { AccountMenu } from "@/components/CalendarTopBar";
 import { NotificationBell } from "@/components/marketing/Intake";
 import { useMarketingLevel } from "@/lib/marketing/data";
 import {
   CC_SECTIONS,
   SidebarLayout,
-  SidebarToggle,
   useSidebarPref,
   sectionOf,
   type CcPatch,
@@ -265,11 +265,6 @@ export function CommandCentre() {
           go: (patch: CcPatch) => go(patch),
         }}
         tabs={mode === "admin" && !sidebarOn ? sectionTabs : undefined}
-        note={
-          nav.tab !== "overview" && mode === "admin"
-            ? undefined
-            : `Signed in as ${actor.byLabel}.${data.isAdmin ? " Restricted projects and management notes are visible to admins only." : ""}`
-        }
         right={
           <>
             <NotificationBell
@@ -303,7 +298,7 @@ export function CommandCentre() {
                 {(
                   [
                     ["admin", "Admin"],
-                    ["team", "Team view"],
+                    ["team", "My view"],
                   ] as const
                 ).map(([m, label]) => (
                   <button
@@ -385,6 +380,7 @@ function Shell({
   note?: string;
 }) {
   const [slot, setSlot] = useHeroSlot();
+  const user = useAuth().session?.user ?? null;
   return (
     <SidebarLayout on={sidebar.on} onHide={() => sidebar.set(false)} cc={cc}>
       <div className="cc-brand min-h-screen bg-[#F3F6FA] [--radius:0.5rem]">
@@ -407,15 +403,17 @@ function Shell({
               <div className="flex flex-wrap items-center gap-2">
                 {right}
                 {!sidebar.on && (
-                  <>
-                    <SidebarToggle tone="dark" onClick={() => sidebar.set(true)} />
-                    <Link
-                      to="/"
-                      className="inline-flex h-8 items-center rounded-full border border-white/20 px-3 text-[13px] font-semibold text-[#cfe3f3] hover:bg-white/10 hover:text-white"
-                    >
-                      Calendar
-                    </Link>
-                  </>
+                  <Link
+                    to="/"
+                    aria-label="Calendar"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/20 px-3 text-[13px] font-semibold text-[#cfe3f3] hover:bg-white/10 hover:text-white"
+                  >
+                    <CalendarDays className="size-3.5" aria-hidden />
+                    <span className="hidden sm:inline">Calendar</span>
+                  </Link>
+                )}
+                {!sidebar.on && user && (
+                  <AccountMenu user={user} tone="dark" onShowSidebar={() => sidebar.set(true)} />
                 )}
               </div>
             </header>

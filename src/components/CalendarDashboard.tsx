@@ -85,7 +85,6 @@ import { toast } from "sonner";
 import {
   CAL_VIEW_KEY,
   SidebarLayout,
-  SidebarToggle,
   useSidebarPref,
 } from "@/components/AppSidebar";
 import {
@@ -793,7 +792,9 @@ export function CalendarDashboard() {
       }}
     >
       <div className="mx-auto w-full max-w-[1800px] px-3 py-6 sm:px-6 sm:py-10">
-        {!sidebarOn && <CalendarTopBar user={user ?? null} />}
+        {!sidebarOn && (
+          <CalendarTopBar user={user ?? null} onShowSidebar={() => setSidebarOn(true)} />
+        )}
         <div ref={exportRef} className="bg-background">
           <header className="grid grid-cols-1 items-center gap-3 lg:grid-cols-[1fr_auto_1fr]">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -847,7 +848,6 @@ export function CalendarDashboard() {
               {calendarTitle(calendarView)} {cursor.getFullYear()}
             </div>
             <div className={`flex flex-wrap items-center gap-2 lg:justify-end ${PDF_HIDE_CLASS}`}>
-              {sidebarOn ? null : <SidebarToggle onClick={() => setSidebarOn(true)} />}
               <Select
                 value={calendarView}
                 onValueChange={(value) => changeView(value as CalendarView)}

@@ -35,9 +35,11 @@ export function PageHero({
   action?: ReactNode;
   /** Extra content in the band, e.g. the numbers on Team overview. */
   children?: ReactNode;
-  /** Working pages (tables and lists): a smaller title so the content starts higher up. */
+  /** A smaller title so the content starts higher up: the default for working pages. Greeting pages (Home,
+   *  a team member's own page) pass compact={false}. */
   compact?: boolean;
 }) {
+  compact = compact ?? true;
   const el = useContext(SlotCtx);
   const content = (
     <div className={compact ? "pt-3 sm:pt-4" : "pt-6 sm:pt-8"}>
