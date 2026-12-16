@@ -546,8 +546,20 @@ export interface DriveMeta {
   /** Length of the video, read in the browser before uploading. */
   durationSeconds?: number | null;
 }
-/** What video editors pick from (free text is kept on older content). */
-export const VIDEO_TYPES = ["Facebook", "Instagram", "TikTok", "YouTube Video", "Ad", "Short"];
+/** What content creators pick from when they upload. Each type has its own subfolder in the Marketing Drive
+ *  folder (made the first time it's used). Older content keeps whatever type it had. */
+export const UPLOAD_TYPES = [
+  "Carousel",
+  "Photos",
+  "Graphics",
+  "Graphic Quote",
+  "Quote Reel",
+  "Short Reel",
+  "Long Form Reel",
+  "Article Blog",
+];
+/** What the upload accepts: videos, images, PDFs, Word documents and ZIPs (e.g. a carousel's slides). */
+export const UPLOAD_ACCEPT = "video/*,image/*,application/pdf,.doc,.docx,.zip";
 
 export const submitUpload = async (
   title: string,

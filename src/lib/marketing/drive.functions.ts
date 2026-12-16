@@ -63,7 +63,8 @@ async function requireLevel(db: SupabaseClient, levels: string[]) {
     throw new Error("Only video editors and Marketing managers can upload videos.");
 }
 
-const ALLOWED = /^(video|image)\/|^application\/(pdf|zip|octet-stream)$/;
+const ALLOWED =
+  /^(video|image)\/|^application\/(pdf|zip|x-zip-compressed|octet-stream|msword|vnd\.openxmlformats-officedocument\.wordprocessingml\.document)$/;
 
 /** Opens a resumable Google Drive upload for one file; returns the session address the browser uploads to. */
 export const startDriveUploadFn = createServerFn({ method: "POST" })
@@ -85,7 +86,8 @@ export const startDriveUploadFn = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await requireLevel(context.supabase as unknown as SupabaseClient, ["editor", "manager"]);
     const mimeType = data.mimeType || "application/octet-stream";
-    if (!ALLOWED.test(mimeType)) throw new Error("Upload a video or image file.");
+    if (!ALLOWED.test(mimeType))
+      throw new Error("Upload a video, photo, graphic, PDF, Word document or ZIP.");
     const out = await callN8n({
       action: "start",
       name: data.name,
@@ -185,6 +187,49 @@ export const notifySchedulersFn = createServerFn({ method: "POST" })
       return { ok: true };
     } catch {
       // The alert is optional: the in-app notification has already been made.
+      return { ok: false };
+    }
+  });
+
+/** Files a submitted upload into its content type's subfolder in the Marketing folder (e.g. "Short Reel"), which
+ *  n8n makes the first time it's needed. Best effort: if it fails, the file stays in the Marketing folder. */
+export const fileByTypeFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    if (!process.env["N8N_MARKETING_DRIVE_URL"]?.trim()) return { ok: false };
+    const db = context.supabase as unknown as SupabaseClient;
+    const level = (await db.rpc("marketing_level")).data as string | null;
+    if (!level || !["editor", "manager", "scheduler"].includes(level)) return { ok: false };
+    const c = await db
+      .from("marketing_content")
+      .select("drive_file_id,content_type,uploaded_by")
+      .eq("id", data.id)
+      .maybeSingle();
+    const row = c.data as {
+      drive_file_id: string | null;
+      content_type: string;
+      uploaded_by: string | null;
+    } | null;
+    if (!row?.drive_file_id || !row.uploaded_by) return { ok: false };
+    // Editors only file their own uploads.
+    if (level === "editor" && (await db.rpc("cc_my_person")).data !== row.uploaded_by)
+      return { ok: false };
+    const folderName = row.content_type
+      .replace(/[\\/'"<>|:*?]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 60);
+    if (!folderName) return { ok: false };
+    try {
+      await callN8n({
+        action: "file",
+        fileId: row.drive_file_id,
+        contentType: folderName,
+        folderId: process.env["MARKETING_DRIVE_FOLDER_ID"]?.trim() || undefined,
+      });
+      return { ok: true };
+    } catch {
       return { ok: false };
     }
   });

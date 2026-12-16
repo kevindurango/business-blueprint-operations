@@ -119,6 +119,29 @@
        },
        "renameOutput": true,
        "outputKey": "notify"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "typeValidation": "strict",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "374e6d8b-1afb-486f-a3f0-ccebc8a46852",
+          "leftValue": "={{ $json.body.action }}",
+          "rightValue": "file",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "file"
       }
      ]
     },
@@ -357,6 +380,133 @@
     1420,
     420
    ]
+  },
+  {
+   "parameters": {
+    "method": "GET",
+    "url": "=https://www.googleapis.com/drive/v3/files/{{ encodeURIComponent($json.body.fileId) }}?fields=parents&supportsAllDrives=true",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "googleDriveOAuth2Api",
+    "options": {}
+   },
+   "id": "f185393c-8f9f-4d86-8290-9490bf4c4eb2",
+   "name": "Look up the upload",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    700,
+    880
+   ],
+   "onError": "continueErrorOutput",
+   "notes": "Moves a submitted upload into the subfolder named after its content type (e.g. Short Reel), making the folder the first time."
+  },
+  {
+   "parameters": {
+    "method": "GET",
+    "url": "=https://www.googleapis.com/drive/v3/files?q={{ encodeURIComponent(\"'\" + ($('Settings').item.json.body.folderId || $('Settings').item.json.folderId) + \"' in parents and name = '\" + $('Settings').item.json.body.contentType.replace(/'/g, \"\\\\'\") + \"' and mimeType = 'application/vnd.google-apps.folder' and trashed = false\") }}&fields=files(id)&supportsAllDrives=true&includeItemsFromAllDrives=true&corpora=allDrives",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "googleDriveOAuth2Api",
+    "options": {}
+   },
+   "id": "4eb2ad6a-d8da-4d68-8b97-ae8be708aba6",
+   "name": "Find the type folder",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    940,
+    880
+   ],
+   "onError": "continueErrorOutput"
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "fd79aaf6-43b5-42f1-95ce-182219a9eadd",
+       "leftValue": "={{ ($json.files || []).length > 0 }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "7ae216a4-a0b7-49d2-a657-1f54d143e67c",
+   "name": "Folder already there?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "position": [
+    1180,
+    880
+   ]
+  },
+  {
+   "parameters": {
+    "method": "POST",
+    "url": "https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "googleDriveOAuth2Api",
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ name: $('Settings').item.json.body.contentType, mimeType: 'application/vnd.google-apps.folder', parents: [($('Settings').item.json.body.folderId || $('Settings').item.json.folderId)] }) }}",
+    "options": {}
+   },
+   "id": "a4d11ab9-f4da-4c2f-859f-7c1d213e8ea4",
+   "name": "Make the type folder",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    1420,
+    980
+   ],
+   "onError": "continueErrorOutput"
+  },
+  {
+   "parameters": {
+    "method": "PATCH",
+    "url": "=https://www.googleapis.com/drive/v3/files/{{ encodeURIComponent($('Settings').item.json.body.fileId) }}?addParents={{ ($json.files ? $json.files[0].id : $json.id) }}{{ (($('Look up the upload').item.json.parents || []).filter(p => p !== ($json.files ? $json.files[0].id : $json.id)).join(',')) ? '&removeParents=' + ($('Look up the upload').item.json.parents || []).filter(p => p !== ($json.files ? $json.files[0].id : $json.id)).join(',') : '' }}&supportsAllDrives=true",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "googleDriveOAuth2Api",
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "{}",
+    "options": {}
+   },
+   "id": "62627a0b-b6ec-47ef-95cc-85ea31524384",
+   "name": "Move it into the folder",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    1660,
+    880
+   ],
+   "onError": "continueErrorOutput"
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ { ok: true } }}",
+    "options": {}
+   },
+   "id": "fdf4b804-3d86-4bc7-b991-a9be39949050",
+   "name": "Filed",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    1900,
+    880
+   ]
   }
  ],
  "connections": {
@@ -401,6 +551,13 @@
     [
      {
       "node": "Email or Slack the schedulers (optional)",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Look up the upload",
       "type": "main",
       "index": 0
      }
@@ -491,6 +648,96 @@
     [
      {
       "node": "Alert sent",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Look up the upload": {
+   "main": [
+    [
+     {
+      "node": "Find the type folder",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Report the Google error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find the type folder": {
+   "main": [
+    [
+     {
+      "node": "Folder already there?",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Report the Google error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Folder already there?": {
+   "main": [
+    [
+     {
+      "node": "Move it into the folder",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Make the type folder",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Make the type folder": {
+   "main": [
+    [
+     {
+      "node": "Move it into the folder",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Report the Google error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Move it into the folder": {
+   "main": [
+    [
+     {
+      "node": "Filed",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Report the Google error",
       "type": "main",
       "index": 0
      }

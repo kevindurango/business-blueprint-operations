@@ -1,6 +1,6 @@
 // Video intake (two roles):
 //   Video editors: "+ New content" opens the submission drawer (title, content type, upload to Google Drive, notes),
-//   and their first screen (Upload) is one big place to drop a finished video, with what's waiting kept small below.
+//   and their first screen (Upload) is one big place to drop finished content, with what's waiting kept small below.
 //   Schedulers: the Schedule view pairs the "Ready to schedule" queue with the calendar. Drag a card onto a day, or
 //   open it, then set the publish date, time, platforms and caption and schedule it (that counts as its approval).
 //   Or "Request Changes": it goes back to an editor's "Revisions Needed" list with notes, a due date and a priority
@@ -12,6 +12,9 @@ import {
   Bell,
   CheckCircle2,
   ExternalLink,
+  FileArchive,
+  FileImage,
+  FileText,
   FileVideo,
   Film,
   Play,
@@ -56,14 +59,19 @@ import {
   useMarketingLive,
   useNotifications,
   useThumbs,
-  VIDEO_TYPES,
+  UPLOAD_ACCEPT,
+  UPLOAD_TYPES,
   videoEditors,
   type ChangeTag,
   type MkContent,
   type MkData,
   type MkNotification,
 } from "@/lib/marketing/data";
-import { discardDriveFileFn, notifySchedulersFn } from "@/lib/marketing/drive.functions";
+import {
+  discardDriveFileFn,
+  fileByTypeFn,
+  notifySchedulersFn,
+} from "@/lib/marketing/drive.functions";
 import {
   fmtBytes,
   fmtDuration,
@@ -113,6 +121,14 @@ function Pills({
     </div>
   );
 }
+
+/** Videos, images, PDFs, Word documents and ZIPs (some browsers leave the type blank: go by the name). */
+const isUploadable = (f: File) =>
+  /^(video|image)\//.test(f.type) ||
+  /^application\/(pdf|zip|x-zip-compressed|msword|vnd\.openxmlformats-officedocument\.wordprocessingml\.document)$/.test(
+    f.type,
+  ) ||
+  /\.(pdf|zip|docx?)$/i.test(f.name);
 
 // ---------------- Submission drawer (video editors) ----------------
 type Up = {
@@ -168,8 +184,8 @@ export function SubmitDrawer({
   const start = (file: File) => {
     abort.current?.abort();
     discard(up);
-    if (!/^(video|image)\//.test(file.type))
-      return void toast.error("Choose a video (or image) file.");
+    if (!isUploadable(file))
+      return void toast.error("Choose a video, photo, graphic, PDF, Word document or ZIP.");
     const ctl = new AbortController();
     abort.current = ctl;
     const next: Up = { file, progress: 0, state: "uploading" };
@@ -207,12 +223,12 @@ export function SubmitDrawer({
     setUp(null);
   };
   const close = () => {
-    if (uploading && !window.confirm("The video is still uploading. Close and cancel the upload?"))
+    if (uploading && !window.confirm("The file is still uploading. Close and cancel the upload?"))
       return;
     if (
       !uploading &&
       up?.drive &&
-      !window.confirm("The video is uploaded but not submitted. Close and discard it?")
+      !window.confirm("The file is uploaded but not submitted. Close and discard it?")
     )
       return;
     cancel();
@@ -236,6 +252,8 @@ export function SubmitDrawer({
     if (!ok) return;
     // The preview picture is a nice-to-have: never hold up the submission for it.
     if (up?.info?.thumb) void setThumb(id, up.info.thumb).catch(() => {});
+    // Into its content type's subfolder in Drive (best effort: otherwise it stays in the Marketing folder).
+    void fileByTypeFn({ data: { id } }).catch(() => {});
     void notifySchedulersFn({ data: { id, origin: window.location.origin } }).catch(() => {});
     setUp(null); // submitted: don't discard the file on close
     onClose();
@@ -260,7 +278,7 @@ export function SubmitDrawer({
           <SheetDescription>
             {revise
               ? `${revise.title} · ${revise.content_type}. It goes straight back to the scheduler's queue.`
-              : "Upload the finished video. The scheduler sets the date, platforms and caption."}
+              : "Upload the finished content. The scheduler sets the date, platforms and caption."}
           </SheetDescription>
         </SheetHeader>
         <div className="space-y-5 px-4 pb-8">
@@ -279,7 +297,7 @@ export function SubmitDrawer({
           )}
           {!revise && (
             <Field label="Content type">
-              <Pills label="Content type" options={VIDEO_TYPES} value={type} onChange={setType} />
+              <Pills label="Content type" options={UPLOAD_TYPES} value={type} onChange={setType} />
             </Field>
           )}
           <Field label={revise ? `Upload v${nextV} to Google Drive` : "Upload to Google Drive"}>
@@ -298,7 +316,7 @@ export function SubmitDrawer({
               >
                 <Upload className="size-7 text-muted-foreground" />
                 <p className="text-sm">
-                  {revise ? "Drag the revised video here" : "Drag the video here"}
+                  {revise ? "Drag the revised file here" : "Drag the file here"}
                 </p>
                 <Button
                   type="button"
@@ -315,7 +333,16 @@ export function SubmitDrawer({
             ) : (
               <div className="rounded-xl border border-border p-3">
                 <div className="flex items-center gap-3">
-                  <FileVideo className="size-8 shrink-0 text-[var(--bb-blue)]" />
+                  {(() => {
+                    const Icon = up.file.type.startsWith("image/")
+                      ? FileImage
+                      : up.file.type.startsWith("video/")
+                        ? FileVideo
+                        : /zip/i.test(up.file.type) || /\.zip$/i.test(up.file.name)
+                          ? FileArchive
+                          : FileText;
+                    return <Icon className="size-8 shrink-0 text-[var(--bb-blue)]" />;
+                  })()}
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium">{up.file.name}</div>
                     <div className="text-xs text-muted-foreground">
@@ -368,9 +395,9 @@ export function SubmitDrawer({
             <input
               ref={input}
               type="file"
-              accept="video/*,image/*"
+              accept={UPLOAD_ACCEPT}
               className="sr-only"
-              aria-label="Choose a video"
+              aria-label="Choose a file"
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 e.target.value = "";
@@ -414,7 +441,7 @@ export function SubmitDrawer({
             {!ready && (
               <span className="text-xs text-muted-foreground">
                 {!up
-                  ? "Upload the video"
+                  ? "Upload the file"
                   : uploading
                     ? "Waiting for the upload…"
                     : !title.trim()
@@ -521,7 +548,7 @@ const DriveLink = ({ c }: { c: MkContent }) =>
   ) : null;
 
 // ---------------- Video editors: the Upload screen ----------------
-/** The video editors' first screen: one big place to drop a finished video, with their lists kept small below. */
+/** The content creators' first screen: one big place to drop finished content, with their lists kept small below. */
 export function MySubmissions({
   d,
   onNew,
@@ -554,7 +581,7 @@ export function MySubmissions({
           className="mb-3 flex w-full items-center gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-left text-sm font-semibold text-red-900 ring-1 ring-red-200 hover:bg-red-100"
         >
           <span className="rounded-full bg-red-600 px-2 py-px text-xs text-white">{sentBack}</span>
-          {sentBack === 1 ? "A video was" : `${sentBack} videos were`} sent back for changes. Open
+          {sentBack === 1 ? "1 piece was" : `${sentBack} pieces were`} sent back for changes. Open
           Revisions Needed →
         </button>
       )}
@@ -579,17 +606,17 @@ export function MySubmissions({
         <span className="grid size-16 place-items-center rounded-full bg-[var(--bb-blue)]/10 text-[var(--bb-blue)]">
           <Upload className="size-8" />
         </span>
-        <h2 className="mt-4 text-2xl font-bold text-[var(--bb-navy)]">Upload a finished video</h2>
+        <h2 className="mt-4 text-2xl font-bold text-[var(--bb-navy)]">Upload your content</h2>
         <p className="mt-1 max-w-md text-sm text-muted-foreground">
-          Drag it here, or choose the file. Then give it a title and type, and it goes to the
-          scheduler.
+          Drag a video, photo, graphic or file here, or click Upload content. Then pick its type,
+          and it goes to the scheduler.
         </p>
         <Button
           size="lg"
           className="mt-5 h-12 rounded-full px-8 text-base"
           onClick={() => input.current?.click()}
         >
-          Choose a video
+          Upload content
         </Button>
         <p className="mt-3 text-xs text-muted-foreground">
           Large files are fine: it uploads straight to Google Drive.
@@ -597,9 +624,9 @@ export function MySubmissions({
         <input
           ref={input}
           type="file"
-          accept="video/*,image/*"
+          accept={UPLOAD_ACCEPT}
           className="sr-only"
-          aria-label="Choose a video to upload"
+          aria-label="Choose content to upload"
           onChange={(e) => {
             const f = e.target.files?.[0];
             e.target.value = "";
@@ -880,6 +907,9 @@ export function ScheduleDrawer({
           reviewer_id: reviewer || null,
         });
         await scheduleContent(c.id, pub, time || null, tz, plats, caption);
+        // A new content type: move the file to that type's Drive subfolder.
+        if (type !== c.content_type && c.drive_file_id)
+          void fileByTypeFn({ data: { id: c.id } }).catch(() => {});
       },
       scheduled ? "Schedule updated" : `Scheduled for ${fmtDate(pub)}`,
     );
@@ -949,7 +979,7 @@ export function ScheduleDrawer({
             <Field label="Content type" className="sm:col-span-2">
               <Pills
                 label="Content type"
-                options={[...new Set([...VIDEO_TYPES, ...(type ? [type] : [])])]}
+                options={[...new Set([...UPLOAD_TYPES, ...(type ? [type] : [])])]}
                 value={type}
                 onChange={setType}
                 disabled={!can}
@@ -1306,8 +1336,8 @@ export function RevisionsView({
       }
       description={
         editorView
-          ? "Videos the scheduler sent back for changes. Upload the revised file and it goes straight back to the queue."
-          : "Videos sent back to the editors, waiting for their revised version."
+          ? "Content the scheduler sent back for changes. Upload the revised file and it goes straight back to the queue."
+          : "Content sent back to the creators, waiting for their revised version."
       }
     >
       {items.length ? (
@@ -1358,8 +1388,8 @@ export function RevisionsView({
       ) : (
         <Empty>
           {editorView
-            ? "Nothing to fix. Videos the scheduler sends back show here."
-            : "No videos are waiting on changes."}
+            ? "Nothing to fix. Anything the scheduler sends back shows here."
+            : "Nothing is waiting on changes."}
         </Empty>
       )}
     </Section>

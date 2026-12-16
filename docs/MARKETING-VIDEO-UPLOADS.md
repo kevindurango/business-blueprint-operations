@@ -38,6 +38,16 @@ Editors also see the **Calendar** (view only), so they know what's going out and
 - Queue cards show a preview picture and the video's length. Both are read from the file in the editor's browser
   before it uploads; the picture is a small JPEG (about 10 KB) kept in the database, not the video.
 
+## Content types and Drive subfolders
+
+Creators pick one of: **Carousel, Photos, Graphics, Graphic Quote, Quote Reel, Short Reel, Long Form Reel, Article
+Blog**. They can upload videos, photos and graphics, PDFs, Word documents or a ZIP (for example a carousel's slides).
+
+The file uploads into the Marketing folder, and when it's submitted n8n moves it into the subfolder with its type's
+name, creating the subfolder the first time. If the scheduler changes the type, the file moves to the new type's
+subfolder. You can create the eight subfolders yourself in advance (use exactly these names) and n8n will use them.
+If filing ever fails, the file simply stays in the Marketing folder.
+
 ## How the upload works
 
 1. The editor picks a file. The app's server (`src/lib/marketing/drive.functions.ts`) checks they're a video editor
@@ -99,6 +109,7 @@ Also save the workflow in bb-hub at `brands/business-blueprint/automations/n8n/n
 | Request from the app | What n8n does |
 |---|---|
 | `start` | Opens a resumable upload in the folder and sends back Google's upload address (the browser uploads to it). |
+| `file` | After a creator submits, moves the file into the subfolder named after its content type (e.g. *Short Reel*), making that subfolder the first time. |
 | `discard` | Moves an upload that wasn't used to the Drive bin, **only if it's in the Marketing folder**. |
 | `notify` | Optional email or Slack alert to the schedulers. |
 | anything else | Answers "Unknown action" (400). |

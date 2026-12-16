@@ -141,8 +141,10 @@ export const fmtBytes = (n: number) =>
 /** Reads a video's length and grabs a small preview picture (JPEG, about 320px wide), all in the browser.
  *  Never fails: if the browser can't play the file it returns nulls. */
 export function videoInfo(file: File): Promise<{ seconds: number | null; thumb: string | null }> {
-  if (typeof document === "undefined" || !file.type.startsWith("video/"))
-    return Promise.resolve({ seconds: null, thumb: null });
+  if (typeof document === "undefined") return Promise.resolve({ seconds: null, thumb: null });
+  if (file.type.startsWith("image/"))
+    return imageThumb(file).then((thumb) => ({ seconds: null, thumb }));
+  if (!file.type.startsWith("video/")) return Promise.resolve({ seconds: null, thumb: null });
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const v = document.createElement("video");
@@ -182,6 +184,36 @@ export function videoInfo(file: File): Promise<{ seconds: number | null; thumb: 
       }
     };
     v.src = url;
+  });
+}
+
+/** A small JPEG of a photo or graphic (about 320px wide), or null if the browser can't read it. */
+function imageThumb(file: File): Promise<string | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    const done = (v: string | null) => {
+      URL.revokeObjectURL(url);
+      resolve(v);
+    };
+    img.onerror = () => done(null);
+    img.onload = () => {
+      try {
+        const w = 320;
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = Math.min(
+          Math.round((w * img.naturalHeight) / (img.naturalWidth || w)),
+          568,
+        );
+        canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const data = canvas.toDataURL("image/jpeg", 0.7);
+        done(data.length <= 110_000 ? data : null);
+      } catch {
+        done(null);
+      }
+    };
+    img.src = url;
   });
 }
 

@@ -177,7 +177,7 @@ export function MarketingView({
   };
   const sub =
     d.level === "editor"
-      ? `${plural(myWaiting, "video")} waiting to be scheduled${revisions ? ` · ${revisions} sent back for changes` : ""}`
+      ? `${plural(myWaiting, "piece")} waiting to be scheduled${revisions ? ` · ${revisions} sent back for changes` : ""}`
       : `${plural(live.length, "piece")} planned · ${canSchedule(d) ? `${queued} ready to schedule · ` : ""}${myOpen.length} with you · ${mineToReview.length} waiting for your review${overdue.length ? ` · ${overdue.length} overdue` : ""}`;
 
   return (
@@ -411,7 +411,7 @@ const LEVELS: [MkLevel, string, string][] = [
   [
     "editor",
     "Video editor",
-    "Upload finished videos for scheduling; sees only their own submissions",
+    "Upload finished content for scheduling; sees only their own submissions",
   ],
   ["member", "Member", "Create content, work on their own, submit for review"],
   ["approver", "Approver", "Review: approve or request revisions"],
