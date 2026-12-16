@@ -50,7 +50,7 @@ export const MK_PARTS: [MkPart, string][] = [
 const PARTS_FOR: Record<MkLevel, MkPart[]> = {
   editor: ["submissions", "revisions", "calendar"],
   scheduler: ["schedule", "revisions", "calendar", "campaigns"],
-  manager: ["schedule", "revisions", "calendar", "approvals", "campaigns", "access"],
+  manager: ["schedule", "submissions", "revisions", "calendar", "approvals", "campaigns", "access"],
   member: ["calendar", "approvals", "campaigns"],
   approver: ["approvals", "calendar", "campaigns"],
 };

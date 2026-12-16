@@ -5,6 +5,7 @@ import {
   Sprout,
   CalendarClock,
   RotateCcw,
+  Upload,
   CalendarOff,
   CalendarRange,
   FolderKanban,
@@ -91,6 +92,7 @@ export type CcTab =
   | "meetings"
   | "leave"
   | "mk-schedule"
+  | "mk-submissions"
   | "mk-revisions"
   | "mk-calendar"
   | "mk-approvals"
@@ -135,6 +137,7 @@ export const CC_SECTIONS: {
     label: "Marketing",
     items: [
       ["mk-schedule", "Schedule", CalendarClock],
+      ["mk-submissions", "Upload", Upload],
       ["mk-revisions", "Revisions", RotateCcw],
       ["mk-calendar", "Calendar", Megaphone],
       ["mk-approvals", "Approvals", BadgeCheck],

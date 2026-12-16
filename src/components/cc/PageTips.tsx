@@ -35,6 +35,8 @@ const TIPS: Record<AdminTab, string> = {
     "Approve leave here or from the email. The tracker shows each person's unpaid days (the first 5 each July–June year) and paid days.",
   "mk-schedule":
     "Videos the editors have uploaded, waiting for a date. Drag one onto a day or click Schedule, then set the time, platforms and caption. Scheduling it counts as its approval.",
+  "mk-submissions":
+    "Upload finished content here (videos, photos, graphics, PDFs). Pick its type and it goes into the Schedule queue, filed in its type's Google Drive folder.",
   "mk-revisions":
     "Videos sent back to the editors with Request Changes. The editor uploads the next version (v2, v3…) and it goes straight back to the Schedule queue.",
   "mk-calendar":
