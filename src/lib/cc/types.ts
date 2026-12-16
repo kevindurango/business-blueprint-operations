@@ -203,7 +203,6 @@ export interface CcData {
   tasks: Task[]; // not removed
   removed: Task[];
   notes: Note[];
-  activity: Activity[];
   focus: Focus[];
   /** Empty until the steps migration has run. */
   deps: TaskDep[];

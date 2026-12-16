@@ -76,31 +76,19 @@ async function loadAll(): Promise<CcLoad | null> {
       }),
     ),
   );
-  const [
-    people,
-    projects,
-    milestones,
-    tasks,
-    notes,
-    activity,
-    focus,
-    deps,
-    evidence,
-    gates,
-    taskGates,
-  ] = await Promise.all([
-    rows<Person>("cc_people"),
-    rows<Project>("cc_projects"),
-    rows<Milestone>("cc_milestones"),
-    rows<Task>("cc_tasks"),
-    rows<Note>("cc_notes"),
-    rows<Activity>("cc_activity"),
-    rows<Focus>("cc_focus", null),
-    optionalRows<TaskDep>("cc_task_deps", null),
-    optionalRows<Evidence>("cc_task_evidence"),
-    optionalRows<Gate>("cc_gates"),
-    optionalRows<TaskGate>("cc_task_gates", null),
-  ]);
+  const [people, projects, milestones, tasks, notes, focus, deps, evidence, gates, taskGates] =
+    await Promise.all([
+      rows<Person>("cc_people"),
+      rows<Project>("cc_projects"),
+      rows<Milestone>("cc_milestones"),
+      rows<Task>("cc_tasks"),
+      rows<Note>("cc_notes"),
+      rows<Focus>("cc_focus", null),
+      optionalRows<TaskDep>("cc_task_deps", null),
+      optionalRows<Evidence>("cc_task_evidence"),
+      optionalRows<Gate>("cc_gates"),
+      optionalRows<TaskGate>("cc_task_gates", null),
+    ]);
   const removedIds = new Set(tasks.filter((t) => t.removed).map((t) => t.id));
   return {
     isAdmin,
@@ -115,7 +103,6 @@ async function loadAll(): Promise<CcLoad | null> {
       .filter((t) => t.removed)
       .sort((a, b) => (b.removed_at ?? "").localeCompare(a.removed_at ?? "")),
     notes,
-    activity,
     focus,
     deps,
     evidence,
@@ -129,8 +116,27 @@ export function useCcData(enabled: boolean) {
     queryKey: CC_QUERY_KEY,
     queryFn: loadAll,
     enabled,
-    staleTime: 30_000,
+    // Fresh for 90 seconds: switching back to the tab doesn't reload everything each time.
+    staleTime: 90_000,
     refetchOnWindowFocus: true,
+  });
+}
+
+/** A task's or project's history, read when it's opened (the full history isn't loaded up front: it only grows). */
+export function useHistory(kind: "task" | "project", id: string) {
+  return useQuery({
+    queryKey: [...CC_QUERY_KEY, "history", kind, id],
+    staleTime: 30_000,
+    queryFn: async () => {
+      const r = await db
+        .from("cc_activity")
+        .select("id,task_id,project_id,text,by_label,as_admin,internal,on_behalf_of,at")
+        .eq(kind === "task" ? "task_id" : "project_id", id)
+        .order("at", { ascending: false })
+        .limit(500);
+      if (r.error) throw new Error(r.error.message);
+      return (r.data ?? []) as Activity[];
+    },
   });
 }
 

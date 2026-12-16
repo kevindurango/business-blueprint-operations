@@ -28,6 +28,13 @@ export const order = (a: Task, b: Task) =>
 
 export type Mode = "admin" | "team";
 
+/** Adds to a list in a map (one pass, no copying). */
+function push<K, V>(map: Map<K, V[]>, key: K, value: V) {
+  const list = map.get(key);
+  if (list) list.push(value);
+  else map.set(key, [value]);
+}
+
 export function createModel(data: CcData, mode: Mode) {
   const now = today();
   const people = [...data.people]
@@ -107,8 +114,7 @@ export function createModel(data: CcData, mode: Mode) {
   const allTasks = data.tasks.filter(visible);
   const taskById = new Map(data.tasks.map((t) => [t.id, t]));
   const stepsByParent = new Map<string, Task[]>();
-  for (const t of allTasks)
-    if (t.parent_id) stepsByParent.set(t.parent_id, [...(stepsByParent.get(t.parent_id) ?? []), t]);
+  for (const t of allTasks) if (t.parent_id) push(stepsByParent, t.parent_id, t);
   for (const list of stepsByParent.values())
     list.sort(
       (a, b) =>
@@ -118,8 +124,7 @@ export function createModel(data: CcData, mode: Mode) {
   const isMain = (t: Task) => stepsOf(t.id).length > 0;
   const mainOf = (t: Task) => (t.parent_id ? taskById.get(t.parent_id) : undefined);
   const prereqIds = new Map<string, string[]>();
-  for (const d of data.deps)
-    prereqIds.set(d.task_id, [...(prereqIds.get(d.task_id) ?? []), d.depends_on]);
+  for (const d of data.deps) push(prereqIds, d.task_id, d.depends_on);
   /** The steps this one waits for (removed ones don't count). */
   const prereqs = (t: Task) =>
     (prereqIds.get(t.id) ?? [])
@@ -141,8 +146,10 @@ export function createModel(data: CcData, mode: Mode) {
       .filter((g) => g.project_id === projectId)
       .sort((a, b) => a.name.localeCompare(b.name));
   const isLocked = (t: Task) => waitingFor(t).length > 0 || pendingGates(t).length > 0;
+  const evidenceByTask = new Map<string, CcData["evidence"]>();
+  for (const e of data.evidence) push(evidenceByTask, e.task_id, e);
   const evidenceOf = (id: string) =>
-    data.evidence.filter((e) => e.task_id === id).sort((a, b) => a.at.localeCompare(b.at));
+    [...(evidenceByTask.get(id) ?? [])].sort((a, b) => a.at.localeCompare(b.at));
   const hasEvidence = (t: Task) =>
     !t.evidence ||
     evidenceOf(t.id).some(
@@ -189,12 +196,15 @@ export function createModel(data: CcData, mode: Mode) {
   };
 
   const tasks = allTasks.filter((t) => !isMain(t));
+  const workTaskById = new Map(tasks.map((t) => [t.id, t]));
   const mainTasks = allTasks.filter(isMain);
   const milestones = data.milestones.filter((m) => visible(m) && m.status !== "cancelled");
   const projects = data.projects.filter(visible).sort((a, b) => a.name.localeCompare(b.name));
 
   /** A person's working list: their tasks that aren't scheduled for later (done included). */
-  const tasksOf = (pid: string) => tasks.filter((t) => t.person_id === pid && !isScheduled(t));
+  const tasksByPerson = new Map<string, Task[]>();
+  for (const t of tasks) if (t.person_id) push(tasksByPerson, t.person_id, t);
+  const tasksOf = (pid: string) => (tasksByPerson.get(pid) ?? []).filter((t) => !isScheduled(t));
   const milestonesOf = (pid: string) =>
     milestones.filter((m) => m.owner_id === pid && !msScheduled(m));
   const scheduledTasks = () =>
@@ -296,7 +306,7 @@ export function createModel(data: CcData, mode: Mode) {
     const chosen = chosenFocus(pid);
     if (chosen && Array.isArray(chosen.ids)) {
       const items = chosen.ids
-        .map((id) => tasks.find((t) => t.id === id))
+        .map((id) => workTaskById.get(id))
         .filter((t): t is Task => !!t && t.person_id === pid && isOpen(t) && !isScheduled(t))
         .slice(0, 5);
       return { items, chosen, suggestedIds: new Set(suggested(pid).map((x) => x.t.id)) };
@@ -311,11 +321,27 @@ export function createModel(data: CcData, mode: Mode) {
   };
 
   // ----- Projects -----
-  const projTasks = (id: string) => tasks.filter((t) => t.project_id === id);
-  const projMs = (id: string) =>
-    milestones
-      .filter((m) => m.project_id === id)
-      .sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name));
+  // Looked up once here, not scanned again for every project and row.
+  const tasksByProject = new Map<string, Task[]>();
+  for (const t of tasks) if (t.project_id) push(tasksByProject, t.project_id, t);
+  const msByProject = new Map<string, Milestone[]>();
+  for (const ms of milestones) if (ms.project_id) push(msByProject, ms.project_id, ms);
+  for (const list of msByProject.values())
+    list.sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name));
+  const projTasks = (id: string) => [...(tasksByProject.get(id) ?? [])];
+  const projMs = (id: string) => [...(msByProject.get(id) ?? [])];
+  // Notes for a task (oldest first) or project (newest first).
+  const notesByTask = new Map<string, CcData["notes"]>();
+  const notesByProject = new Map<string, CcData["notes"]>();
+  for (const n of data.notes) {
+    if (n.task_id) push(notesByTask, n.task_id, n);
+    if (n.project_id) push(notesByProject, n.project_id, n);
+  }
+  const taskNotes = (id: string) =>
+    [...(notesByTask.get(id) ?? [])].sort((a, b) => a.at.localeCompare(b.at));
+  const projectNotes = (id: string) =>
+    [...(notesByProject.get(id) ?? [])].sort((a, b) => b.at.localeCompare(a.at));
+
   const counts = (ts: Task[]) => {
     const done = ts.filter((t) => t.status === "done").length;
     return {
@@ -341,7 +367,9 @@ export function createModel(data: CcData, mode: Mode) {
     if ((!pr.health || !pr.health_reviewed) && !auto) g.push("Status not reviewed");
     return g;
   };
-  const msTasks = (mid: string) => tasks.filter((t) => t.milestone_id === mid);
+  const tasksByMilestone = new Map<string, Task[]>();
+  for (const t of tasks) if (t.milestone_id) push(tasksByMilestone, t.milestone_id, t);
+  const msTasks = (mid: string) => [...(tasksByMilestone.get(mid) ?? [])];
   const msAtRisk = (m: Milestone) => {
     const c = counts(msTasks(m.id));
     const n = dayDiff(m.due);
@@ -376,6 +404,8 @@ export function createModel(data: CcData, mode: Mode) {
   };
 
   return {
+    taskNotes,
+    projectNotes,
     now,
     data,
     mode,

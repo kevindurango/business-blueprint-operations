@@ -383,12 +383,8 @@ function TaskBody({ t, addRef, onOfferRef }: { t: Task; addRef: number; onOfferR
   const isMain = m.isMain(t);
   const [blocking, setBlocking] = useState(false);
   const [editing, setEditing] = useState(false);
-  const notes = m.data.notes
-    .filter((n) => n.task_id === t.id && (adminMode || !n.internal))
-    .sort((a, b) => a.at.localeCompare(b.at));
-  const history = m.data.activity
-    .filter((a) => a.task_id === t.id && (adminMode || !a.internal))
-    .sort((a, b) => b.at.localeCompare(a.at));
+  const notes = m.taskNotes(t.id).filter((n) => adminMode || !n.internal);
+  const history = (act.useHistory("task", t.id).data ?? []).filter((a) => adminMode || !a.internal);
   const forName = actor.onBehalfOf ? firstName(m.person(actor.onBehalfOf)) : undefined;
 
   const changeStatus = (s: TaskStatus, reason = "") => {

@@ -84,7 +84,6 @@ export function avoidLeave(
 export const leaveText = (name: string, l: Leave) =>
   `${name} is on approved leave ${fmtDate(l.start)}${l.end !== l.start ? ` – ${fmtDate(l.end)}` : ""}`;
 
-
 // ----- Office closures (e.g. the Christmas break) -----
 // No workflow task is due, or starts, while the office is closed: its date moves back to the last working day
 // before the closure. The dates come from the calendar's "Office closed" entries (category "teamaway"); they're set

@@ -1,6 +1,6 @@
 // Runs the calendar → event projects sync (automatic tasks, moved and cancelled events) for Command Centre admins:
-// when the Command Centre or the calendar opens, and again after calendar events change. Throttled, and only one
-// run at a time per browser tab.
+// when the calendar's events have changed since the last run, or at most every 10 minutes otherwise (remembered
+// across page loads in this browser, so opening pages doesn't re-run it each time). One run at a time per tab.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -12,7 +12,29 @@ import { EVENTS_QUERY_KEY } from "./events";
 import { plural } from "./dates";
 
 let running = false;
-let lastRun = 0;
+const KEY = "bb.eventSync";
+/** When this browser last ran the sync, and the calendar it ran against (kept across page loads). */
+function lastSync(): { at: number; sig: string | null } {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? "{}") as { at?: number; sig?: string | null };
+    return { at: typeof v.at === "number" ? v.at : 0, sig: v.sig ?? null };
+  } catch {
+    return { at: 0, sig: null };
+  }
+}
+function saveSync(at: number, sig: string | null) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ at, sig }));
+  } catch {
+    /* private window: it just runs a little more often */
+  }
+}
+/** Short fingerprint of the calendar (so a long event list isn't stored). */
+function hash(s: string) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return `${s.length}:${h >>> 0}`;
+}
 // Whether a sync is running, for the "Updating tasks from the calendar…" note.
 const listeners = new Set<() => void>();
 function setRunning(on: boolean) {
@@ -42,18 +64,26 @@ export function useSyncRunning(delayMs = 1500) {
   }, [on, delayMs]);
   return shown;
 }
-const MIN_GAP_MS = 60_000;
+const MIN_GAP_MS = 10 * 60_000;
 
 /** `actor`: who's signed in (null until known; only admins sync). `trigger`: changes when calendar events change. */
 export function useEventSync(actor: Actor | null, trigger?: unknown) {
   const qc = useQueryClient();
   useEffect(() => {
     if (!actor?.isAdmin || running) return;
-    const wait = Math.max(0, lastRun + (trigger === undefined ? MIN_GAP_MS : 5_000) - Date.now());
+    // The calendar's events haven't loaded yet: wait for them rather than syncing against nothing.
+    if (trigger === "") return;
+    const sig = typeof trigger === "string" ? hash(trigger) : null;
+    const last = lastSync();
+    const changed = sig !== null && sig !== last.sig;
+    // Nothing new: the calendar is as it was at the last run, and that was recent.
+    if (!changed && Date.now() - last.at < MIN_GAP_MS) return;
+    // Calendar edits come in bursts: wait a moment so one run covers them.
+    const wait = changed && last.at ? Math.max(0, last.at + 5_000 - Date.now()) : 0;
     const timer = setTimeout(() => {
       if (running) return;
       setRunning(true);
-      lastRun = Date.now();
+      saveSync(Date.now(), sig ?? last.sig);
       syncEventWorkflows(actor)
         .then(async (r) => {
           const parts = [

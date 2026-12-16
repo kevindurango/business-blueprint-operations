@@ -287,12 +287,8 @@ function ProjectPage({ pr }: { pr: Project }) {
   const mss = m.projMs(pr.id);
   const c = m.counts(ts);
   const gaps = m.gaps(pr);
-  const notes = m.data.notes
-    .filter((n) => n.project_id === pr.id)
-    .sort((a, b) => b.at.localeCompare(a.at));
-  const history = m.data.activity
-    .filter((a) => a.project_id === pr.id)
-    .sort((a, b) => b.at.localeCompare(a.at));
+  const notes = m.projectNotes(pr.id);
+  const history = act.useHistory("project", pr.id).data ?? [];
   const days = dayDiff(pr.target);
   const open = ts.filter(isOpen);
   const within7 = (t: Task) => {
