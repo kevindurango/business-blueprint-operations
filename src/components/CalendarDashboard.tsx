@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { sortLegend } from "@/lib/legend-order";
 import { friendlyError } from "@/lib/friendly-error";
 import { calendarColors, colorIdOn } from "@/lib/calendar-colors";
 import { AllColors, ColorChip } from "@/components/CalendarColorControls";
@@ -192,9 +193,8 @@ export function CalendarDashboard() {
           year: cursor.getFullYear(),
           byDate: yearByDate,
           // The same colour keys as the chips above the calendar (shown ones only).
-          legend: colors
-            .filter((c) => !hidden.has(c.id))
-            .map((c) => ({
+          // Big events first, small ones last, as on the printed planner.
+          legend: sortLegend(colors.filter((c) => !hidden.has(c.id))).map((c) => ({
               label: c.label,
               color: c.color,
               appearance: c.appearance,
@@ -225,7 +225,9 @@ export function CalendarDashboard() {
         year,
         byDate,
         // Only the event types on this calendar this year.
-        legend: categories.filter((c) => !hidden.has(c.id) && colors.some((x) => x.id === c.id)),
+        legend: sortLegend(
+          categories.filter((c) => !hidden.has(c.id) && colors.some((x) => x.id === c.id)),
+        ),
         logoUrl: bbLogo.url,
         fileName: pdfFileName(cursor, "year", calendarTitle(calendarView)).replace(
           /\.pdf$/,
