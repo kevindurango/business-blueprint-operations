@@ -4,7 +4,9 @@ import {
   BadgeCheck,
   Sprout,
   CalendarClock,
+  Moon,
   RotateCcw,
+  Sun,
   Upload,
   CalendarOff,
   CalendarRange,
@@ -40,6 +42,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import { useMarketingLevel } from "@/lib/marketing/level";
+import { useTheme } from "@/lib/theme";
 import { CALENDAR_VIEWS, type CalendarView } from "@/lib/calendar-views";
 
 /* One sidebar shared by the calendar and the Command Centre. Each viewer chooses whether to use it;
@@ -431,6 +434,7 @@ function SidebarNav({
             >
               {user.email}
             </span>
+            <ThemeToggle />
             <ChangePasswordDialog
               email={user.email}
               trigger={
@@ -544,3 +548,21 @@ const IconButton = ({
     {children}
   </button>
 );
+
+/** Light / dark switch for the sidebar (the full choice, incl. "Match my device", is in the account menu). */
+function ThemeToggle() {
+  const [theme, setTheme] = useTheme();
+  const dark =
+    theme === "dark" ||
+    (theme === "system" &&
+      typeof document !== "undefined" &&
+      document.documentElement.classList.contains("dark"));
+  return (
+    <IconButton
+      label={dark ? "Light mode" : "Dark mode"}
+      onClick={() => setTheme(dark ? "light" : "dark")}
+    >
+      {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+    </IconButton>
+  );
+}

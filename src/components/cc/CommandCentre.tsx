@@ -65,6 +65,26 @@ const MarketingView = lazy(() =>
 );
 const PageLoading = () => <p className="mt-6 text-sm text-muted-foreground">Loading…</p>;
 
+/** Sub-tabs grouped by job: Marketing reads Upload → Schedule → Revisions, then Calendar and Approvals, with its
+ *  setup pages (Campaigns, Access) on the right. Other sections are a single group. */
+const SUBTAB_GROUPS: Partial<Record<(typeof CC_SECTIONS)[number]["id"], AdminTab[][]>> = {
+  marketing: [
+    ["mk-submissions", "mk-schedule", "mk-revisions"],
+    ["mk-calendar", "mk-approvals"],
+    ["mk-campaigns", "mk-access"],
+  ],
+};
+function subTabGroups(sec: (typeof CC_SECTIONS)[number]) {
+  const groups = SUBTAB_GROUPS[sec.id];
+  if (!groups) return [sec.items];
+  const byId = new Map(sec.items.map((it) => [it[0], it]));
+  const out = groups.map((g) => g.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])));
+  // Anything not listed stays visible in the first group.
+  const listed = new Set(groups.flat());
+  out[0] = [...out[0], ...sec.items.filter(([id]) => !listed.has(id))];
+  return out.filter((g) => g.length);
+}
+
 export function CommandCentre() {
   const auth = useAuth();
   const signedIn = !!auth.session;
@@ -233,25 +253,54 @@ export function CommandCentre() {
       </nav>
       {current && current.items.length > 1 && (
         <nav
-          className="flex gap-1.5 overflow-x-auto whitespace-nowrap pb-1 [scrollbar-width:none]"
+          className="flex items-end gap-x-1 overflow-x-auto whitespace-nowrap border-b border-white/15 [scrollbar-width:none]"
           aria-label={`${current.label} pages`}
         >
-          {current.items.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => go({ tab: id })}
-              aria-current={nav.tab === id ? "page" : undefined}
+          {subTabGroups(current).map((group, gi, all) => (
+            <div
+              key={gi}
               className={cn(
-                "shrink-0 rounded-full border px-3 py-1 text-[13px] font-bold transition-colors",
-                nav.tab === id
-                  ? "border-[var(--bb-aqua)] bg-[var(--bb-aqua)] text-[var(--bb-navy)]"
-                  : "border-white/30 bg-white/5 text-[#e6f0fa] hover:bg-white/10",
+                "flex items-end gap-x-1",
+                // The last group (setup pages) sits on the right when a section has several.
+                all.length > 1 && gi === all.length - 1 && "ml-auto pl-4",
               )}
             >
-              {label}
-              {counts[id] ? ` (${counts[id]})` : ""}
-            </button>
+              {gi > 0 && !(all.length > 1 && gi === all.length - 1) && (
+                <span aria-hidden className="mx-2 mb-2.5 h-4 w-px self-end bg-white/20" />
+              )}
+              {group.map(([id, label, Icon]) => {
+                const on = nav.tab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => go({ tab: id })}
+                    aria-current={on ? "page" : undefined}
+                    className={cn(
+                      "-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 pb-2 pt-1 text-[13px] font-semibold transition-colors",
+                      on
+                        ? "border-[var(--bb-aqua)] text-white"
+                        : "border-transparent text-[#bcd7ee] hover:border-white/30 hover:text-white",
+                    )}
+                  >
+                    <Icon className={cn("size-3.5", on ? "text-[var(--bb-aqua)]" : "opacity-70")} />
+                    {label}
+                    {counts[id] ? (
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 text-[11px] font-bold",
+                          on
+                            ? "bg-[var(--bb-aqua)] text-[var(--bb-navy)]"
+                            : "bg-white/15 text-white",
+                        )}
+                      >
+                        {counts[id]}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
           ))}
         </nav>
       )}

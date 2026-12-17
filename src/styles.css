@@ -434,3 +434,70 @@ html:not(.dark) .cc-brand {
   .auth-glow, .auth-sparkle, .auth-sparkle > svg, .auth-spin, .auth-wiggle, .auth-marquee { animation: none; }
   .auth-burst { display: none; }
 }
+
+/* ---------- Dark mode (Appearance › Dark in the account menu) ----------
+   Most screens use the theme colours above. These map the remaining hard-coded light colours to dark ones. The
+   navy header band (.cc-hero) is dark in both modes, so its white pills and navy-on-white text are left alone. */
+.dark .cc-brand {
+  --bb-blue-ink: #8cc8f0;
+  --bb-bad-ink: #ff9b85;
+  --bb-warn-ink: #f5c37a;
+  --bb-good-ink: #9ad67e;
+  --bb-pink-ink: #ff8cc4;
+  --foreground: oklch(0.96 0.01 240);
+  --card-foreground: oklch(0.96 0.01 240);
+}
+.dark .cc-brand.min-h-screen,
+.dark .bg-\[\#F3F6FA\] {
+  background-color: var(--background);
+}
+/* Light panels → dark panels (outside the header band). */
+.dark :is(.bg-white, .bg-white\/90, .bg-\[\#F1F5F9\], .bg-\[\#EEF2F7\], .bg-\[\#EEF3F8\], .bg-slate-50, .bg-slate-100):not(.cc-hero *) {
+  background-color: var(--card);
+}
+.dark :is(.bg-\[\#EEF6FC\], .bg-\[\#E8F3FB\], .bg-\[\#E2F0FA\], .bg-\[\#EAF8FC\], .bg-sky-50, .bg-sky-100):not(.cc-hero *) {
+  background-color: color-mix(in srgb, var(--bb-blue, #0077c1) 18%, var(--card));
+}
+.dark :is(.bg-red-50, .bg-red-100, .bg-\[\#FFF3F0\], .bg-\[\#FFE8E2\]):not(.cc-hero *) {
+  background-color: color-mix(in srgb, #f15b43 18%, var(--card));
+}
+.dark :is(.bg-amber-50, .bg-amber-50\/60, .bg-orange-100):not(.cc-hero *) {
+  background-color: color-mix(in srgb, #f5a623 18%, var(--card));
+}
+.dark :is(.bg-emerald-50, .bg-emerald-100):not(.cc-hero *) {
+  background-color: color-mix(in srgb, #3fae5a 18%, var(--card));
+}
+.dark :is(.bg-violet-50):not(.cc-hero *) {
+  background-color: color-mix(in srgb, #8b5cf6 18%, var(--card));
+}
+.dark .to-\[\#EEF6FC\] {
+  --tw-gradient-to: var(--card);
+}
+/* Dark text → light text. */
+.dark :is(.text-\[var\(--bb-navy\)\], .text-\[\#00254c\], .text-\[\#00254C\], .text-\[\#33475F\], .text-\[\#3D5068\], .text-slate-700, .text-slate-800):not(.cc-hero *) {
+  color: var(--foreground);
+}
+.dark :is(.text-\[\#4B5D73\], .text-\[\#7A8CA3\], .text-\[\#8A9BB0\]):not(.cc-hero *) {
+  color: var(--muted-foreground);
+}
+.dark :is(.text-red-700, .text-red-800, .text-red-900, .text-red-950, .text-\[\#c23a24\], .text-\[\#C2412D\]):not(.cc-hero *) {
+  color: #ff9b85;
+}
+.dark :is(.text-amber-700, .text-amber-900, .text-orange-900, .text-\[\#a8540a\]):not(.cc-hero *) {
+  color: #f5c37a;
+}
+.dark :is(.text-emerald-900):not(.cc-hero *) {
+  color: #8fe0a8;
+}
+.dark :is(.text-sky-900, .text-\[\#0077C1\], .text-\[\#0077c1\]):not(.cc-hero *) {
+  color: #8cc8f0;
+}
+/* Light borders → subtle borders. */
+.dark :is(.border-\[\#E7ECF2\], .border-red-200, .ring-red-200, .ring-sky-200, .border-emerald-50):not(.cc-hero *) {
+  border-color: var(--border);
+  --tw-ring-color: var(--border);
+}
+/* The light logo on dark pages. */
+.dark img[src="/bb-logo.png"]:not(.cc-hero *) {
+  content: url("/bb-logo-light.png");
+}

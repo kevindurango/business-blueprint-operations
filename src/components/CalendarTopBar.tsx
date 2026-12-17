@@ -11,7 +11,9 @@ import {
   LayoutDashboard,
   LogOut,
   Megaphone,
+  Moon,
   PanelLeft,
+  Sun,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -21,9 +23,15 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useTheme, type ThemeChoice } from "@/lib/theme";
 import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import { useOpenMarketing } from "@/components/marketing/MarketingButton";
 import { cn } from "@/lib/utils";
@@ -157,6 +165,7 @@ export function AccountMenu({
 }) {
   const name = useMyName(user.email).data ?? null;
   const [pwOpen, setPwOpen] = useState(false);
+  const [theme, setTheme] = useTheme();
   return (
     <>
       <DropdownMenu>
@@ -205,6 +214,22 @@ export function AccountMenu({
               <KeyRound className="size-4" /> Change password
             </DropdownMenuItem>
           )}
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              {theme === "dark" ? <Moon className="size-4" /> : <Sun className="size-4" />}
+              Appearance
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuRadioGroup
+                value={theme}
+                onValueChange={(v) => setTheme(v as ThemeChoice)}
+              >
+                <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="system">Match my device</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             onSelect={async () => {
