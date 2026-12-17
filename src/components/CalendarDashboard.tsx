@@ -2,9 +2,16 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { friendlyError } from "@/lib/friendly-error";
 import { calendarColors, colorIdOn } from "@/lib/calendar-colors";
 import { AllColors, ColorChip } from "@/components/CalendarColorControls";
-import { PDF_HIDE_CLASS, exportElementToPdf, pdfFileName } from "@/lib/export-pdf";
+import { PDF_HIDE_CLASS, pdfFileName } from "@/lib/export-pdf";
 import { exportCalendarToDocx } from "@/lib/export-docx";
-import { PLANNER_COLS, labelSegment, runLength } from "@/lib/year-planner";
+import {
+  DOT_CATEGORIES,
+  NO_LABEL_CATEGORIES,
+  PLANNER_COLS,
+  closedRun,
+  labelSegment,
+  runLength,
+} from "@/lib/year-planner";
 import { cityLabel, sortDay } from "@/lib/day-order";
 import {
   DropdownMenu,
@@ -172,21 +179,39 @@ export function CalendarDashboard() {
   const exportRef = useRef<HTMLDivElement>(null);
   const [exporting, setExporting] = useState(false);
 
+  /** The year Wall Planner as a one-page A4 PDF, laid out like the printed Pages planner (whatever view is open). */
   const handleExportPdf = async () => {
-    if (!exportRef.current) return;
     setExporting(true);
     try {
-      exportRef.current.classList.add("calendar-pdf-export");
-      await exportElementToPdf(
-        exportRef.current,
-        pdfFileName(cursor, view === "list" ? "month" : view, calendarTitle(calendarView)),
-        view === "list" || (view === "month" && isMobile) ? "portrait" : "landscape",
+      const title = calendarTitle(calendarView);
+      const { downloadWallPlannerPdf } = await import("@/lib/wall-planner");
+      const fileName = pdfFileName(cursor, "year", title);
+      await downloadWallPlannerPdf(
+        {
+          title,
+          year: cursor.getFullYear(),
+          byDate: yearByDate,
+          // The same colour keys as the chips above the calendar (shown ones only).
+          legend: colors
+            .filter((c) => !hidden.has(c.id))
+            .map((c) => ({
+              label: c.label,
+              color: c.color,
+              appearance: c.appearance,
+              text: categoryById[c.id]?.text,
+            })),
+          logoUrl: bbLogo.url,
+          absences,
+          travelLines,
+          closures,
+        },
+        fileName,
       );
+      toast.success(`Downloaded ${fileName}`);
     } catch (err) {
       console.error(err);
       toast.error("Could not generate the PDF. Please try again.");
     } finally {
-      exportRef.current?.classList.remove("calendar-pdf-export");
       setExporting(false);
     }
   };
@@ -1008,8 +1033,17 @@ export function CalendarDashboard() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-52">
-                    <DropdownMenuItem onSelect={() => void handleExportPdf()}>
-                      <FileDown className="size-4" /> PDF
+                    <DropdownMenuItem
+                      onSelect={() => void handleExportPdf()}
+                      className="items-start"
+                    >
+                      <FileDown className="mt-0.5 size-4" />
+                      <span className="flex flex-col">
+                        <span>PDF wall planner</span>
+                        <span className="text-xs text-muted-foreground">
+                          {cursor.getFullYear()} on one A4 page.
+                        </span>
+                      </span>
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       onSelect={() => void handleExportDocx()}
@@ -1805,17 +1839,6 @@ function MonthGrid({
 const COLS = PLANNER_COLS;
 
 /** Wall-planner style annual view: one row per month, days aligned by weekday. */
-/** How many days in a row (from this day, within the month) the office is closed. */
-function closedRun(closures: ByDate, year: number, m: number, day: number, total: number) {
-  let n = 1;
-  while (day + n <= total && closures[isoOf(year, m, day + n)]?.length) n++;
-  return n;
-}
-
-/** Shown as a dot beside the day number instead of a colour band (as on the printed planner). */
-const DOT_CATEGORIES = new Set(["adventureclub"]);
-/** Coloured in, but with no text: the legend says what they are. */
-const NO_LABEL_CATEGORIES = new Set(["workweek"]);
 
 function YearPlanner({
   year,

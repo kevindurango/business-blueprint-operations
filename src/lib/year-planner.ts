@@ -82,3 +82,15 @@ export function labelSegment(
     (a, b) => Number(fits(b)) - Number(fits(a)) || b.len - a.len || a.start - b.start,
   )[0];
 }
+
+/** Shown as a dot beside the day number instead of a colour band (as on the printed planner). */
+export const DOT_CATEGORIES = new Set(["adventureclub"]);
+/** Coloured in, but with no text: the legend says what they are. */
+export const NO_LABEL_CATEGORIES = new Set(["workweek"]);
+
+/** How many days in a row (from this day, within the month) the office is closed. */
+export function closedRun(closures: ByDate, year: number, m: number, day: number, total: number) {
+  let n = 1;
+  while (day + n <= total && closures[isoOf(year, m, day + n)]?.length) n++;
+  return n;
+}
