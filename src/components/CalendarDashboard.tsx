@@ -2026,9 +2026,11 @@ function YearPlanner({
                             ? teamKindOf(bandTop) === "travel"
                               ? "var(--team-light-text)"
                               : "var(--team-dark-text)"
-                            : primaryCat?.text === "light"
-                              ? "oklch(0.99 0 0)"
-                              : "oklch(0.22 0.03 220)",
+                            : !primaryCat
+                              ? "var(--foreground)" // empty day: the theme's text colour (light in dark mode)
+                              : primaryCat.text === "light"
+                                ? "oklch(0.99 0 0)"
+                                : "oklch(0.22 0.03 220)",
                         textShadow: primaryCat
                           ? primaryCat.text === "light"
                             ? "0 1px 2px rgba(0,0,0,0.45)"
