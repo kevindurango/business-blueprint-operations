@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { fmtTime, plural, today } from "@/lib/cc/dates";
-import { Card, Empty, fieldClass, Section } from "@/components/cc/bits";
+import { Card, ContentSkeleton, Empty, fieldClass, Section } from "@/components/cc/bits";
 import { PageHero } from "@/components/cc/Hero";
 import {
   canReview,
@@ -117,7 +117,7 @@ export function MarketingView({
     onFocusDone?.();
   }, [focus, !!d]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (q.isLoading) return <p className="mt-6 text-sm text-muted-foreground">Loading Marketing…</p>;
+  if (q.isLoading) return <ContentSkeleton label="Loading Marketing" />;
   if (q.isError)
     return (
       <div className="mt-6">

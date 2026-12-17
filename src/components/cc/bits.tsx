@@ -244,6 +244,36 @@ export const LOAD_BAR = {
 } as const;
 
 /** Grey placeholder shapes in the page's layout while data loads. */
+/** Grey placeholder blocks in the shape of a page's content, while a page or its data loads (instead of "Loading…"). */
+export function ContentSkeleton({ label = "Loading" }: { label?: string }) {
+  const block = "animate-pulse rounded-md bg-muted";
+  return (
+    <div role="status" aria-label={label} className="mt-2 space-y-4">
+      <div className="rounded-2xl border border-border bg-card p-5">
+        <div className={cn(block, "h-5 w-48")} />
+        <div className={cn(block, "mt-3 h-3 w-72 max-w-full")} />
+        <div className="mt-5 space-y-3">
+          {[92, 78, 85, 64].map((w, i) => (
+            <div key={i} className="flex items-center gap-3">
+              <div className={cn(block, "size-4 shrink-0 rounded-full")} />
+              <div className={cn(block, "h-4")} style={{ width: `${w}%` }} />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {[0, 1].map((i) => (
+          <div key={i} className="rounded-2xl border border-border bg-card p-5">
+            <div className={cn(block, "h-4 w-40")} />
+            <div className={cn(block, "mt-3 h-3 w-full")} />
+            <div className={cn(block, "mt-2 h-3 w-2/3")} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function LoadingPage({ label = "Loading" }: { label?: string }) {
   const block = "animate-pulse rounded-md bg-muted";
   return (

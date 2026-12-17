@@ -1,5 +1,9 @@
-// Search (Ctrl+K / ⌘K): find a task, project or person and jump to it.
+// Search (Ctrl+K / ⌘K): go to any page, or find a task, project or person and jump to it.
 import { useEffect, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { CalendarDays } from "lucide-react";
+import { CC_SECTIONS } from "@/components/AppSidebar";
+import { useMarketingLevel } from "@/lib/marketing/level";
 import {
   CommandDialog,
   CommandEmpty,
@@ -33,8 +37,18 @@ function revealTask(id: string, tries = 12) {
   window.setTimeout(() => el.classList.remove("cc-flash"), 1800);
 }
 
+/** The team view's tabs, for "Go to" in My view. */
+const TEAM_PAGES: [string, "mine" | "team" | "meetings" | "marketing"][] = [
+  ["My work", "mine"],
+  ["Projects", "team"],
+  ["Meetings", "meetings"],
+  ["Marketing", "marketing"],
+];
+
 export function SearchButton() {
   const { m, nav, go } = useCc();
+  const navigate = useNavigate();
+  const hasMarketing = !!useMarketingLevel().data;
   const [open, setOpen] = useState(false);
   const admin = nav.mode === "admin";
   const me = m.data.myPersonId;
@@ -80,7 +94,7 @@ export function SearchButton() {
         type="button"
         className="inline-flex h-8 items-center gap-2 rounded-full border border-white/20 bg-white/5 px-3 text-[13px] font-semibold text-[#cfe3f3] transition-colors hover:bg-white/10 hover:text-white"
         onClick={() => setOpen(true)}
-        aria-label="Search tasks, projects and people"
+        aria-label="Search pages, tasks, projects and people"
       >
         <svg
           width="14"
@@ -102,11 +116,54 @@ export function SearchButton() {
       <CommandDialog open={open} onOpenChange={setOpen} filter={matchWords}>
         <CommandInput
           placeholder={
-            admin ? "Search tasks, projects and people…" : "Search your tasks and projects…"
+            admin
+              ? "Go to a page, or search tasks, projects and people…"
+              : "Go to a page, or search your tasks and projects…"
           }
         />
         <CommandList className="max-h-[60vh]">
           <CommandEmpty>Nothing matches.</CommandEmpty>
+          <CommandGroup heading="Go to">
+            {admin
+              ? CC_SECTIONS.flatMap((sec) =>
+                  sec.items.map(([id, label, Icon]) => (
+                    <CommandItem
+                      key={id}
+                      value={`go ${sec.label} ${label}`}
+                      onSelect={() => {
+                        setOpen(false);
+                        go({ mode: "admin", tab: id, projectId: null });
+                      }}
+                    >
+                      <Icon className="size-4 text-muted-foreground" />
+                      <span className="text-muted-foreground">{sec.label} ›</span> {label}
+                    </CommandItem>
+                  )),
+                )
+              : TEAM_PAGES.filter(([, t]) => t !== "marketing" || hasMarketing).map(
+                  ([label, teamTab]) => (
+                    <CommandItem
+                      key={teamTab}
+                      value={`go ${label}`}
+                      onSelect={() => {
+                        setOpen(false);
+                        go({ teamTab });
+                      }}
+                    >
+                      {label}
+                    </CommandItem>
+                  ),
+                )}
+            <CommandItem
+              value="go calendar master"
+              onSelect={() => {
+                setOpen(false);
+                void navigate({ to: "/" });
+              }}
+            >
+              <CalendarDays className="size-4 text-muted-foreground" /> Calendar
+            </CommandItem>
+          </CommandGroup>
           {people.length > 0 && (
             <CommandGroup heading="People">
               {people.map((p) => (

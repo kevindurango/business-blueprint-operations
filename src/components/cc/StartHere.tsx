@@ -115,13 +115,13 @@ export function StartHere({ attention }: { attention: number }) {
       </ul>
       <p className="mt-3 text-xs text-muted-foreground">
         New to the Command Centre? Where you work: Home, Projects, Events and Team; where you
-        configure: Setup. Each page has a short tip at the top.{" "}
+        configure: Setup. The <b>?</b> button at the top explains whichever page you're on.{" "}
         <button
           type="button"
           onClick={resetTips}
           className="font-semibold text-[var(--bb-blue)] underline-offset-2 hover:underline"
         >
-          Show the tips again
+          How this page works
         </button>
       </p>
     </section>

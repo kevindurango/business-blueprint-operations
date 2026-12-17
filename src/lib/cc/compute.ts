@@ -215,6 +215,11 @@ export function createModel(data: CcData, mode: Mode) {
           activation(a)!.date.localeCompare(activation(b)!.date) ||
           (a.due ?? "9999").localeCompare(b.due ?? "9999"),
       );
+  /** Scheduled tasks that start within the next `days` days (the "Coming up" count). */
+  const startingWithin = (days: number) => {
+    const until = addDays(now, days);
+    return scheduledTasks().filter((t) => activation(t)!.date <= until);
+  };
 
   // ----- People -----
   const stats = (pid: string) => {
@@ -404,6 +409,7 @@ export function createModel(data: CcData, mode: Mode) {
   };
 
   return {
+    startingWithin,
     taskNotes,
     projectNotes,
     now,

@@ -385,7 +385,7 @@ export function MarketingCalendar({
             </Button>
           </div>
         )}
-        <h2 className="bb-heading text-xl">{title}</h2>
+        <h2 className="bb-heading rounded-full bg-card px-3 py-0.5 text-xl shadow-sm">{title}</h2>
         {!hideCreate && (canSubmitVideo(d) || canCreate(d)) && (
           <div className="ml-auto flex gap-2">
             {/* Managers can also plan a post without a video (the full form). */}

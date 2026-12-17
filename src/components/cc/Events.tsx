@@ -227,8 +227,8 @@ function CalendarEvents({ data }: { data: EventData }) {
         </Empty>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border bg-card">
-          {/* keeps its columns readable on phones; the box scrolls sideways instead */}
-          <table className="w-full min-w-[760px] text-sm">
+          {/* On phones each row becomes a small card (cc-stack-table in styles.css). */}
+          <table className="cc-stack-table w-full text-sm md:min-w-[760px]">
             <thead className="text-left text-xs text-muted-foreground">
               <tr>
                 {["Date", "Event", "Type", "Tier", "Workflow", ""].map((h, i) => (

@@ -11,7 +11,17 @@ import { dayDiff, fmtDate, fmtTime, isMonday, plural } from "@/lib/cc/dates";
 import { firstName, isOpen, late, order } from "@/lib/cc/compute";
 import * as act from "@/lib/cc/data";
 import { PRIORITIES, PRIORITY_LABEL, type Person, type Task } from "@/lib/cc/types";
-import { Card, CountBadge, Empty, Label, Section, StatusBar, StatusPill, fieldClass } from "./bits";
+import {
+  Card,
+  ContentSkeleton,
+  CountBadge,
+  Empty,
+  Label,
+  Section,
+  StatusBar,
+  StatusPill,
+  fieldClass,
+} from "./bits";
 import { useCc, useRun } from "./context";
 import { TaskList } from "./TaskRow";
 import { GateList } from "./Steps";
@@ -132,7 +142,7 @@ function PersonWork({ p }: { p: Person }) {
         </div>
       </PageHero>
       {nav.teamTab === "marketing" && mkLevel ? (
-        <Suspense fallback={<p className="mt-6 text-sm text-muted-foreground">Loading…</p>}>
+        <Suspense fallback={<ContentSkeleton label="Loading Marketing" />}>
           <MarketingView
             part={mkPart}
             onPart={setMkPart}

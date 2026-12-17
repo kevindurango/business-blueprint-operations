@@ -910,16 +910,9 @@ export function CalendarDashboard() {
           )}
           <div
             aria-label="Colors"
-            className={`mt-4 flex flex-wrap items-center gap-1.5 ${PDF_HIDE_CLASS}`}
+            className={`mt-4 flex flex-nowrap items-center gap-1.5 overflow-hidden ${PDF_HIDE_CLASS}`}
           >
-            {colors.slice(0, 5).map((color) => (
-              <ColorChip key={color.id} color={color} hidden={hidden} onToggle={toggleCategory} />
-            ))}
-            <span className="hidden sm:contents">
-              {colors.slice(5, 9).map((color) => (
-                <ColorChip key={color.id} color={color} hidden={hidden} onToggle={toggleCategory} />
-              ))}
-            </span>
+            {/* One row: the filter (every colour) first, then the main colours that fit. */}
             <AllColors
               colors={colors}
               hidden={hidden}
@@ -935,6 +928,14 @@ export function CalendarDashboard() {
               side="bottom"
               {...(canEdit ? { onAddType: () => setTypeDialogOpen(true) } : {})}
             />
+            {colors.slice(0, 8).map((color, i) => (
+              <span
+                key={color.id}
+                className={i < 2 ? "contents" : i < 5 ? "hidden md:contents" : "hidden xl:contents"}
+              >
+                <ColorChip color={color} hidden={hidden} onToggle={toggleCategory} />
+              </span>
+            ))}
           </div>
           <div className={`mt-3 ${PDF_HIDE_CLASS}`}>
             <LeaveNotifications userId={user?.id} version={notificationVersion} />
@@ -1544,7 +1545,7 @@ function AgendaView({
               <span className="flex min-w-0 flex-1 flex-col gap-1.5">
                 {closures[k]?.length ? (
                   <span className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-                    <span className="size-2.5 shrink-0 rounded-full bg-[#6b6b6b]" />
+                    <span className="office-closed size-2.5 shrink-0 rounded-full ring-1 ring-[#c5ced9]" />
                     Office closed
                   </span>
                 ) : null}

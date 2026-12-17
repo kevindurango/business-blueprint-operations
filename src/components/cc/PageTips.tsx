@@ -1,13 +1,11 @@
 import { useEffect, useState } from "react";
 import { Lightbulb } from "lucide-react";
 import { HEAVY_LOAD, LOAD_DAYS } from "@/lib/cc/compute";
+import { cn } from "@/lib/utils";
 import type { AdminTab } from "./context";
 
 /* One short tip per admin page, shown until the viewer clicks "Got it". Which tips were dismissed is a
    per-browser convenience kept in localStorage; without it the tips simply show again. */
-
-const KEY = "cc.tips.seen";
-const RESET = "cc-tips-reset";
 
 const TIPS: Record<AdminTab, string> = {
   overview:
@@ -51,43 +49,61 @@ const TIPS: Record<AdminTab, string> = {
     "Roles decide who gets each workflow step. When someone changes jobs, update the role here and future event tasks follow.",
 };
 
-function readSeen(): string[] {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "[]") as string[];
-  } catch {
-    return [];
-  }
+// Tips are closed by default and opened from the "?" button in the header (one click away on every page, without
+// taking a row on each page). Open/closed is shared between the button and the tip.
+let openTip = false;
+const listeners = new Set<() => void>();
+const setOpenTip = (on: boolean) => {
+  openTip = on;
+  listeners.forEach((l) => l());
+};
+function useTipOpen() {
+  const [on, setOn] = useState(openTip);
+  useEffect(() => {
+    const l = () => setOn(openTip);
+    listeners.add(l);
+    return () => void listeners.delete(l);
+  }, []);
+  return on;
 }
 
-/** Bring every page tip back. */
+/** Close the tip (when moving to another page). */
+export function closeTip() {
+  if (openTip) setOpenTip(false);
+}
+
+/** Open the current page's tip (the "How this page works" link on Home). */
 export function resetTips() {
-  try {
-    localStorage.removeItem(KEY);
-  } catch {
-    /* nothing stored */
-  }
-  window.dispatchEvent(new Event(RESET));
+  setOpenTip(true);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+/** The "?" button in the header: shows or hides this page's tip. */
+export function PageTipButton({ tab }: { tab: AdminTab }) {
+  const on = useTipOpen();
+  if (!TIPS[tab]) return null;
+  return (
+    <button
+      type="button"
+      aria-label={on ? "Hide the tip for this page" : "How this page works"}
+      aria-pressed={on}
+      title="How this page works"
+      onClick={() => setOpenTip(!on)}
+      className={cn(
+        "grid size-8 place-items-center rounded-full border text-[13px] font-bold transition",
+        on
+          ? "border-[var(--bb-aqua)] bg-[var(--bb-aqua)] text-[var(--bb-navy)]"
+          : "border-white/20 text-[#cfe3f3] hover:bg-white/10 hover:text-white",
+      )}
+    >
+      ?
+    </button>
+  );
 }
 
 export function PageTip({ tab }: { tab: AdminTab }) {
-  // Hidden until we've read storage, so a dismissed tip never flashes on load.
-  const [seen, setSeen] = useState<string[] | null>(null);
-  useEffect(() => {
-    const load = () => setSeen(readSeen());
-    load();
-    window.addEventListener(RESET, load);
-    return () => window.removeEventListener(RESET, load);
-  }, []);
-  if (!seen || seen.includes(tab)) return null;
-  const dismiss = () => {
-    const next = [...seen, tab];
-    setSeen(next);
-    try {
-      localStorage.setItem(KEY, JSON.stringify(next));
-    } catch {
-      /* private window: it shows again next time */
-    }
-  };
+  const on = useTipOpen();
+  if (!on || !TIPS[tab]) return null;
   return (
     <div
       role="note"
@@ -97,7 +113,7 @@ export function PageTip({ tab }: { tab: AdminTab }) {
       <p className="min-w-0 flex-1">{TIPS[tab]}</p>
       <button
         type="button"
-        onClick={dismiss}
+        onClick={() => setOpenTip(false)}
         className="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold text-[var(--bb-blue)] hover:bg-white"
       >
         Got it

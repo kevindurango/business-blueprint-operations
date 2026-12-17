@@ -23,7 +23,7 @@ export function ColorChip({
       aria-pressed={!off}
       title={color.label}
       onClick={() => onToggle(color.id)}
-      className={`h-7 max-w-full gap-1.5 rounded-full px-2.5 text-[11px] ${off ? "text-muted-foreground line-through opacity-60" : "bg-surface"}`}
+      className={`h-7 max-w-full shrink-0 gap-1.5 rounded-full px-2.5 text-[11px] ${off ? "text-muted-foreground line-through opacity-60" : "bg-surface"}`}
     >
       <span
         className={`team-legend-swatch shrink-0 ring-1 ring-border ${color.appearance ?? ""}`}
@@ -71,11 +71,11 @@ export function AllColors({
         <Button
           variant="outline"
           size="sm"
-          className={`h-7 rounded-full px-2.5 text-[11px] ${allOn ? "" : "border-primary text-primary"}`}
+          className={`h-7 shrink-0 rounded-full px-2.5 text-[11px] ${allOn ? "" : "border-primary text-primary"}`}
         >
           {allOn ? (
             <>
-              All colors{" "}
+              Filter colors{" "}
               <span className="rounded-full bg-muted px-1.5 text-[10px]">{colors.length}</span>
             </>
           ) : (

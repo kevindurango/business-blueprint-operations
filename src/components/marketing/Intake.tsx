@@ -17,6 +17,7 @@ import {
   FileVideo,
   Film,
   Play,
+  RotateCcw,
   Upload,
   X,
 } from "lucide-react";
@@ -709,6 +710,22 @@ export function ScheduleView({
 }) {
   const [type, setType] = useState("");
   const [editor, setEditor] = useState("");
+  // Compact queue (remembered in this browser): one line per upload, so many more fit on screen.
+  const [compact, setCompactState] = useState(() => {
+    try {
+      return typeof window !== "undefined" && localStorage.getItem("mk.queueCompact") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setCompact = (on: boolean) => {
+    setCompactState(on);
+    try {
+      localStorage.setItem("mk.queueCompact", on ? "1" : "0");
+    } catch {
+      /* private window: just for now */
+    }
+  };
   const queue = useMemo(
     () =>
       d.content
@@ -731,6 +748,15 @@ export function ScheduleView({
       <aside className="min-w-0 rounded-2xl bg-card p-3 shadow-[0_6px_18px_rgba(0,37,76,0.06)] xl:sticky xl:top-2 xl:max-h-[calc(100vh-1rem)] xl:overflow-y-auto">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
           Ready to schedule
+          <button
+            type="button"
+            aria-pressed={compact}
+            onClick={() => setCompact(!compact)}
+            className="order-last ml-auto rounded-full border border-border px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground hover:bg-accent"
+            title={compact ? "Show full cards" : "Fit more on screen"}
+          >
+            {compact ? "Full cards" : "Compact"}
+          </button>
           <span
             className={cn(
               "rounded-full px-2 py-0.5 text-xs font-bold",
@@ -779,46 +805,79 @@ export function ScheduleView({
                 e.dataTransfer.setData("text/mk-queue", c.id);
                 e.dataTransfer.effectAllowed = "move";
               }}
-              className="cursor-grab rounded-xl border border-border bg-card p-2.5 hover:border-primary/50 active:cursor-grabbing"
+              className={cn(
+                "cursor-grab rounded-xl border border-border bg-card hover:border-primary/50 active:cursor-grabbing",
+                compact ? "p-1.5" : "p-2.5",
+              )}
               data-queue-id={c.id}
             >
-              <div className="flex min-w-0 gap-2.5">
-                <Thumb c={c} size={64} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">{c.title}</div>
-                  <div className="mt-0.5 flex flex-wrap gap-1">
-                    <span className="inline-block rounded-full bg-muted px-2 py-px text-[11px] font-semibold">
+              {compact ? (
+                // Compact: one line each (thumbnail, title and type, Schedule, send back).
+                <div className="flex min-w-0 items-center gap-2">
+                  <Thumb c={c} size={40} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[13px] font-medium">{c.title}</div>
+                    <div className="truncate text-[11px] text-muted-foreground">
                       {c.content_type}
-                    </span>
-                    <VersionBadge c={c} />
+                      {(c.video_version ?? 1) > 1 ? ` · Revised v${c.video_version}` : ""}
+                      {" · "}
+                      {personName(d, c.uploaded_by) ?? "Someone"}
+                    </div>
                   </div>
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">
-                    {personName(d, c.uploaded_by) ?? "Someone"} ·{" "}
-                    {c.uploaded_at ? fmtTime(c.uploaded_at) : ""}
-                  </div>
+                  <Button size="sm" className="h-7 px-2.5" onClick={() => onOpen(c.id)}>
+                    Schedule
+                  </Button>
+                  <button
+                    type="button"
+                    aria-label={`Request changes to ${c.title}`}
+                    title="Request Changes"
+                    onClick={() => onRequestChanges(c.id)}
+                    className="grid size-7 shrink-0 place-items-center rounded-full border border-red-200 text-red-700 hover:bg-red-50"
+                  >
+                    <RotateCcw className="size-3.5" />
+                  </button>
                 </div>
-              </div>
-              {c.editor_notes && (
-                <p className="mt-1.5 line-clamp-2 text-[11px] text-muted-foreground">
-                  “{c.editor_notes}”
-                </p>
+              ) : (
+                <>
+                  <div className="flex min-w-0 gap-2.5">
+                    <Thumb c={c} size={64} />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium">{c.title}</div>
+                      <div className="mt-0.5 flex flex-wrap gap-1">
+                        <span className="inline-block rounded-full bg-muted px-2 py-px text-[11px] font-semibold">
+                          {c.content_type}
+                        </span>
+                        <VersionBadge c={c} />
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">
+                        {personName(d, c.uploaded_by) ?? "Someone"} ·{" "}
+                        {c.uploaded_at ? fmtTime(c.uploaded_at) : ""}
+                      </div>
+                    </div>
+                  </div>
+                  {c.editor_notes && (
+                    <p className="mt-1.5 line-clamp-2 text-[11px] text-muted-foreground">
+                      “{c.editor_notes}”
+                    </p>
+                  )}
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <DriveLink c={c} />
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-1.5">
+                    <Button size="sm" className="h-8" onClick={() => onOpen(c.id)}>
+                      Schedule
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"
+                      onClick={() => onRequestChanges(c.id)}
+                    >
+                      Request Changes
+                    </Button>
+                  </div>
+                </>
               )}
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <DriveLink c={c} />
-              </div>
-              <div className="mt-2 grid grid-cols-2 gap-1.5">
-                <Button size="sm" className="h-8" onClick={() => onOpen(c.id)}>
-                  Schedule
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-8 border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"
-                  onClick={() => onRequestChanges(c.id)}
-                >
-                  Request Changes
-                </Button>
-              </div>
             </li>
           ))}
           {!queue.length && (

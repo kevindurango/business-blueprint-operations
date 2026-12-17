@@ -53,6 +53,7 @@ export function Overview() {
   const run = useRun();
   const open = m.tasks.filter((t) => isOpen(t) && !m.isScheduled(t));
   const sched = m.scheduledTasks();
+  const startingThisWeek = m.startingWithin(7);
   const blocked = open.filter((t) => t.status === "blocked");
   const overdue = open.filter((t) => late(t) && !t.needs_confirmation);
   const toConfirm = open.filter((t) => late(t) && t.needs_confirmation);
@@ -105,7 +106,9 @@ export function Overview() {
             {sched.length > 0 && (
               <>
                 {" "}
-                {plural(sched.length, "scheduled task")} held back until they start ·{" "}
+                {startingThisWeek.length
+                  ? `${plural(startingThisWeek.length, "task")} start${startingThisWeek.length === 1 ? "s" : ""} this week · `
+                  : "Nothing new starts this week · "}
                 <button
                   type="button"
                   className="font-semibold text-white underline-offset-2 hover:underline"

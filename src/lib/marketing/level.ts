@@ -23,3 +23,29 @@ export function useMarketingLevel(enabled = true) {
     },
   });
 }
+
+/** How many uploads wait in the Schedule queue, and how many were sent back for changes: for the tab counts.
+ *  Two count-only queries (no rows downloaded), refreshed every minute. */
+export function useMarketingCounts(enabled: boolean) {
+  return useQuery({
+    queryKey: ["marketing", "tab-counts"],
+    enabled,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const count = async (status: string) => {
+        const r = await db
+          .from("marketing_content")
+          .select("id", { count: "exact", head: true })
+          .eq("status", status)
+          .not("uploaded_by", "is", null);
+        return r.error ? 0 : (r.count ?? 0);
+      };
+      const [queue, revisions] = await Promise.all([
+        count("ready_to_schedule"),
+        count("revisions_required"),
+      ]);
+      return { queue, revisions };
+    },
+  });
+}

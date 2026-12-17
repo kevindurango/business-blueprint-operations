@@ -8,7 +8,7 @@ import { createModel } from "@/lib/cc/compute";
 import { useCcData, useRefresh } from "@/lib/cc/data";
 import { useEventSync, useSyncRunning } from "@/lib/cc/use-event-sync";
 import { firstName } from "@/lib/cc/compute";
-import { Empty, LoadingPage } from "./bits";
+import { ContentSkeleton, Empty, LoadingPage } from "./bits";
 import { BulkBar, SelectionProvider } from "./Bulk";
 import { SearchButton } from "./Search";
 import { HeroSlotProvider, useHeroSlot } from "./Hero";
@@ -16,11 +16,11 @@ import { CcProvider, type AdminTab, type Nav } from "./context";
 import { FutureWork, Overview, PeopleView, Workload } from "./AdminViews";
 import { useLeaveAdmin } from "@/lib/leave";
 import { useMeetings } from "@/lib/cc/meetings";
-import { PageTip } from "./PageTips";
+import { closeTip, PageTip, PageTipButton } from "./PageTips";
 import type { MkPart } from "@/components/marketing/MarketingView";
 import { AccountMenu } from "@/components/CalendarTopBar";
 import { NotificationBell } from "@/components/marketing/NotificationBell";
-import { useMarketingLevel } from "@/lib/marketing/data";
+import { useMarketingCounts, useMarketingLevel } from "@/lib/marketing/level";
 import {
   CC_SECTIONS,
   SidebarLayout,
@@ -63,7 +63,7 @@ const TeamView = lazy(() => import("./TeamView").then((m) => ({ default: m.TeamV
 const MarketingView = lazy(() =>
   import("@/components/marketing/MarketingView").then((m) => ({ default: m.MarketingView })),
 );
-const PageLoading = () => <p className="mt-6 text-sm text-muted-foreground">Loading…</p>;
+const PageLoading = () => <ContentSkeleton />;
 
 /** Sub-tabs grouped by job: Marketing reads Upload → Schedule → Revisions, then Calendar and Approvals, with its
  *  setup pages (Campaigns, Access) on the right. Other sections are a single group. */
@@ -96,10 +96,13 @@ export function CommandCentre() {
   );
   const syncing = useSyncRunning();
   const mkLevel = useMarketingLevel(signedIn).data;
+  const mkCounts = useMarketingCounts(mkLevel === "manager" || mkLevel === "scheduler");
   const [nav, setNav] = useState<Nav>(DEFAULT_NAV);
   const [sidebarOn, setSidebarOn] = useSidebarPref();
   const sidebar = { on: sidebarOn, set: setSidebarOn };
   useEffect(() => setNav(loadNav()), []);
+  // A tip opened on one page closes when you move to another.
+  useEffect(() => closeTip(), [nav.tab, nav.mode]);
   const go = useCallback((patch: Partial<Nav>) => {
     setNav((n) => {
       const next = { ...n, ...patch };
@@ -196,7 +199,8 @@ export function CommandCentre() {
   };
   const previewName = actor.onBehalfOf ? model.person(actor.onBehalfOf)?.name : null;
   const counts: Partial<Record<AdminTab, number>> = {
-    future: model.scheduledTasks().length,
+    // Only what starts this week: the full list of held-back tasks runs into the thousands.
+    future: model.startingWithin(7).length,
     approve:
       eventData.data?.ref && data.isAdmin
         ? eventsWaiting(
@@ -209,6 +213,8 @@ export function CommandCentre() {
         : 0,
     leave: (leaveAdmin.data?.requests ?? []).filter((r) => r.status === "pending").length,
     meetings: (meetings.data?.meetings ?? []).filter((x) => x.status === "ready").length,
+    "mk-schedule": mkCounts.data?.queue ?? 0,
+    "mk-revisions": mkCounts.data?.revisions ?? 0,
   };
 
   // Five sections (Home, Projects, Events, Team, Setup); the current section's pages show as sub-tabs below.
@@ -226,8 +232,30 @@ export function CommandCentre() {
     );
   const sectionTabs = (
     <div className="space-y-2">
+      {/* Phones: one dropdown instead of a row that runs off the screen. */}
+      <label className="block sm:hidden">
+        <span className="sr-only">Section</span>
+        <select
+          value={current?.id ?? ""}
+          onChange={(e) => {
+            const sec = CC_SECTIONS.find((x) => x.id === e.target.value);
+            if (sec) go({ tab: sec.items[0][0] });
+          }}
+          className="h-9 w-full rounded-full border-0 bg-white px-4 text-sm font-semibold text-[var(--bb-navy)]"
+        >
+          {CC_SECTIONS.map((sec) => {
+            const n = sectionCount(sec);
+            return (
+              <option key={sec.id} value={sec.id}>
+                {sec.label}
+                {n ? ` (${n})` : ""}
+              </option>
+            );
+          })}
+        </select>
+      </label>
       <nav
-        className="flex gap-1 overflow-x-auto whitespace-nowrap pb-1 [scrollbar-width:none]"
+        className="hidden gap-1 overflow-x-auto whitespace-nowrap pb-1 [scrollbar-width:none] sm:flex"
         aria-label="Command Centre sections"
       >
         {CC_SECTIONS.map((sec) => {
@@ -347,6 +375,7 @@ export function CommandCentre() {
                 Updating tasks from the calendar…
               </span>
             )}
+            {mode === "admin" && <PageTipButton tab={nav.tab} />}
             <SearchButton />
             {data.isAdmin && !sidebarOn && (
               <div className="flex items-center gap-0.5 rounded-full border border-white/20 bg-white/5 p-1">
