@@ -975,8 +975,7 @@ export function ScheduleDrawer({
         });
         await scheduleContent(c.id, pub, time || null, tz, plats, caption);
         // A new content type: move the file to that type's Drive subfolder.
-        if (type !== c.content_type && c.drive_file_id)
-          void fileIntoTypeFolder(c.id);
+        if (type !== c.content_type && c.drive_file_id) void fileIntoTypeFolder(c.id);
       },
       scheduled ? "Schedule updated" : `Scheduled for ${fmtDate(pub)}`,
     );
