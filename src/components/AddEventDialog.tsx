@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/friendly-error";
 import { useEffect, useMemo, useState } from "react";
 import { format, parseISO } from "date-fns";
 import { Button } from "@/components/ui/button";
@@ -338,7 +339,7 @@ export function AddEventDialog({
       }
       onOpenChange(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Saving failed. Please try again.");
+      setError(friendlyError(err, "Saving failed. Please try again."));
       setIsSubmitting(false);
     }
   };

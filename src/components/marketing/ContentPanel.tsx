@@ -1,6 +1,7 @@
 // One content piece: create or edit it, its files and links, the workflow buttons, review history, activity
 // and comments. Opens as a side panel over the calendar.
-import { useEffect, useMemo, useState } from "react";
+import { friendlyError } from "@/lib/friendly-error";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ExternalLink, FileText, Link2, Paperclip, Trash2 } from "lucide-react";
 import {
@@ -51,6 +52,7 @@ import {
   type MkStatus,
 } from "@/lib/marketing/data";
 import { Field, MkStatusPill, overdueText, personName, whenText } from "./parts";
+import { confirmAction } from "@/components/ConfirmHost";
 
 type Form = Required<
   Pick<
@@ -123,7 +125,7 @@ export function useMkRun() {
       if (ok) toast.success(ok);
       return true;
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't save. Try again.");
+      toast.error(friendlyError(e, "Couldn't save. Try again."));
       return false;
     } finally {
       await refresh();
@@ -161,13 +163,25 @@ export function ContentPanel({
     c ? (d.collaboratorsOf.get(c.id) ?? []) : [],
   );
   const [busy, setBusy] = useState(false);
-  // Refill when another piece is opened, or after a save brings new values.
+  // Someone else saved this piece while it had unsaved edits here: keep the edits, offer their version.
+  const [stale, setStale] = useState(false);
+  const refill = () => {
+    if (!c) return;
+    setForm(toForm(c));
+    setPlats(d.platformsOf.get(c.id) ?? []);
+    setCollabs(d.collaboratorsOf.get(c.id) ?? []);
+    setStale(false);
+  };
+  const shownId = useRef(c?.id);
+  const editingRef = useRef(false); // set below, once "changed" is known
+  // Refill when another piece is opened, or when new values arrive and nothing here is unsaved.
+  // Never overwrite edits someone is in the middle of: say so instead.
   useEffect(() => {
-    if (c) {
-      setForm(toForm(c));
-      setPlats(d.platformsOf.get(c.id) ?? []);
-      setCollabs(d.collaboratorsOf.get(c.id) ?? []);
-    }
+    if (!c) return;
+    if (shownId.current !== c.id || !editingRef.current) {
+      shownId.current = c.id;
+      refill();
+    } else setStale(true);
   }, [c?.id, c?.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -216,9 +230,34 @@ export function ContentPanel({
         JSON.stringify([...collabs].sort())
     );
   }, [c, form, platforms, collabs, d]);
+  // Anything typed that isn't saved yet (for a new piece: anything typed at all).
+  const blank = useRef(JSON.stringify(form));
+  const changed = creating
+    ? JSON.stringify(form) !== blank.current || platforms.length > 0 || collabs.length > 0
+    : dirty;
+  editingRef.current = editable && changed;
+  const close = async () => {
+    if (
+      editable &&
+      changed &&
+      !(await confirmAction({
+        title: "Discard your unsaved changes?",
+        description: "What you've typed here hasn't been saved and will be lost.",
+        confirm: "Discard changes",
+        cancel: "Keep editing",
+        destructive: true,
+      }))
+    )
+      return;
+    onClose();
+  };
 
-  async function save() {
-    if (!form.title.trim()) return toast.error("Give it a title.");
+  /** Saves the form; true when it saved (or there was nothing to save). */
+  async function save(): Promise<boolean> {
+    if (!form.title.trim()) {
+      toast.error("Give it a title.");
+      return false;
+    }
     setBusy(true);
     const input: ContentInput = {
       ...form,
@@ -233,7 +272,7 @@ export function ContentPanel({
       }, "Content created");
       setBusy(false);
       if (ok && newId) onOpen(newId);
-      return;
+      return ok;
     }
     // Members can't change who it's assigned to or who reviews it: don't send those fields.
     const patch: ContentInput = { ...input };
@@ -242,7 +281,7 @@ export function ContentPanel({
       delete patch.reviewer_id;
       delete patch.approver_id;
     }
-    await run(async () => {
+    const ok = await run(async () => {
       await updateContent(c!.id, patch);
       if (
         JSON.stringify([...(d.platformsOf.get(c!.id) ?? [])].sort()) !==
@@ -257,6 +296,8 @@ export function ContentPanel({
         await setCollaborators(c!.id, collabs);
     }, "Saved");
     setBusy(false);
+    if (ok) setStale(false);
+    return ok;
   }
 
   const ro = !editable;
@@ -330,7 +371,7 @@ export function ContentPanel({
   const late = c ? overdueText(c) : "";
 
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()}>
+    <Sheet open onOpenChange={(o) => !o && void close()}>
       <SheetContent className="cc-brand w-full overflow-y-auto sm:max-w-2xl">
         <SheetHeader className="text-left">
           <div className="flex flex-wrap items-center gap-2">
@@ -358,7 +399,21 @@ export function ContentPanel({
 
         {!creating && !c ? null : (
           <div className="space-y-6 px-4 pb-8">
-            {c && <WorkflowBar d={d} c={c} />}
+            {stale && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+              >
+                <span className="min-w-0 flex-1">
+                  Someone else saved changes to this while you were editing. Your edits are still
+                  here: saving will replace theirs.
+                </span>
+                <Button size="sm" variant="outline" onClick={refill}>
+                  Load their version
+                </Button>
+              </div>
+            )}
+            {c && <WorkflowBar d={d} c={c} flush={editable && dirty ? save : undefined} />}
             {locked && editable && (
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
                 The copy and platforms are locked while it's in review or approved, so what goes out
@@ -579,7 +634,7 @@ export function ContentPanel({
                 {!creating && dirty && (
                   <span className="text-xs text-muted-foreground">Unsaved changes</span>
                 )}
-                <Button variant="ghost" onClick={onClose}>
+                <Button variant="ghost" onClick={() => void close()}>
                   Close
                 </Button>
               </div>
@@ -621,7 +676,16 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 }
 
 /** The workflow buttons this person can use on this piece, right now. */
-function WorkflowBar({ d, c }: { d: MkData; c: MkContent }) {
+function WorkflowBar({
+  d,
+  c,
+  flush,
+}: {
+  d: MkData;
+  c: MkContent;
+  /** Unsaved edits in the form: save them before changing the stage, so they aren't lost. */
+  flush?: () => Promise<boolean>;
+}) {
   const run = useMkRun();
   const edit = canEdit(d, c);
   const rev = canReview(d, c);
@@ -631,6 +695,7 @@ function WorkflowBar({ d, c }: { d: MkData; c: MkContent }) {
   const [url, setUrl] = useState(c.publish_url);
   const [when, setWhen] = useState("");
   const go = async (fn: () => Promise<unknown>, ok: string) => {
+    if (flush && !(await flush())) return;
     if (await run(fn, ok)) {
       setMode(null);
       setText("");
@@ -739,7 +804,17 @@ function WorkflowBar({ d, c }: { d: MkData; c: MkContent }) {
         key="arch"
         size="sm"
         variant="ghost"
-        onClick={() => void go(() => archive(c.id), "Archived")}
+        onClick={async () => {
+          if (
+            await confirmAction({
+              title: `Archive "${c.title}"?`,
+              description:
+                "It leaves the calendar and every list. A manager can restore it from Archived.",
+              confirm: "Archive",
+            })
+          )
+            void go(() => archive(c.id), "Archived");
+        }}
       >
         Archive
       </Button>,
@@ -914,7 +989,17 @@ function Attachments({ d, c, editable }: { d: MkData; c: MkContent; editable: bo
                   type="button"
                   aria-label={`Remove ${a.name}`}
                   className="rounded p-1 text-muted-foreground hover:text-destructive"
-                  onClick={() => void run(() => removeAttachment(a), "Removed")}
+                  onClick={async () => {
+                    if (
+                      await confirmAction({
+                        title: `Remove "${a.name}"?`,
+                        description: "It's removed from this piece for everyone.",
+                        confirm: "Remove",
+                        destructive: true,
+                      })
+                    )
+                      void run(() => removeAttachment(a), "Removed");
+                  }}
                 >
                   <Trash2 className="size-4" />
                 </button>
@@ -1052,7 +1137,17 @@ function Comments({ d, c }: { d: MkData; c: MkContent }) {
                 <button
                   type="button"
                   className="hover:text-destructive"
-                  onClick={() => void run(() => removeComment(x.id), "Comment deleted")}
+                  onClick={async () => {
+                    if (
+                      await confirmAction({
+                        title: "Delete this comment?",
+                        description: "It can't be brought back.",
+                        confirm: "Delete comment",
+                        destructive: true,
+                      })
+                    )
+                      void run(() => removeComment(x.id), "Comment deleted");
+                  }}
                 >
                   Delete
                 </button>

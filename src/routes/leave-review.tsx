@@ -5,6 +5,7 @@ import { z } from "zod";
 import { format, parseISO } from "date-fns";
 import { useAuth } from "@/hooks/use-auth";
 import { getLeaveReviewFn, reviewTeamLeaveFn } from "@/lib/team-calendar.functions";
+import { confirmDecline } from "@/components/ConfirmHost";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/leave-review")({
@@ -37,21 +38,62 @@ function LeaveReview() {
   const getReview = useServerFn(getLeaveReviewFn);
   const review = useServerFn(reviewTeamLeaveFn);
   const [entry, setEntry] = useState<Awaited<ReturnType<typeof getLeaveReviewFn>>>(null);
+  // loading → found / missing / failed. Never say "unavailable" before the request has actually loaded.
+  const [phase, setPhase] = useState<"loading" | "found" | "missing" | "failed">("loading");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  const load = () => {
     if (!user || !canReviewLeave || !search.id) return;
+    setPhase("loading");
     void getReview({ data: { id: search.id } })
-      .then(setEntry)
-      .catch((e: unknown) => setMessage(e instanceof Error ? e.message : "Could not load request"));
-  }, [user, canReviewLeave, search.id, getReview]);
+      .then((e) => {
+        setEntry(e);
+        setPhase(e ? "found" : "missing");
+      })
+      .catch(() => setPhase("failed"));
+  };
+  useEffect(load, [user, canReviewLeave, search.id, getReview]); // eslint-disable-line react-hooks/exhaustive-deps
+  const decide = async (decision: "approved" | "declined") => {
+    if (!entry) return;
+    let note = "";
+    if (decision === "declined") {
+      const reason = await confirmDecline(entry.person_name ?? "this person");
+      if (reason === false) return;
+      note = reason;
+    }
+    setBusy(true);
+    try {
+      const res = await review({
+        data: { id: entry.id, revision: search.revision ?? entry.revision, decision, note },
+      });
+      // Show the new status straight away (the page used to keep saying "pending").
+      setEntry({ ...entry, leave_status: decision });
+      setMessage(
+        decision === "approved"
+          ? `Approved. ${entry.person_name} has been notified.`
+          : `Declined. ${entry.person_name} has been notified${note && res.noteSaved ? ", with your reason" : ""}.`,
+      );
+    } catch (err) {
+      const text = err instanceof Error ? err.message : "";
+      setMessage(
+        /changed or already been reviewed/i.test(text)
+          ? "This request was changed or already reviewed by someone else. Reload to see where it stands."
+          : "Couldn't save your decision. Check your connection and try again.",
+      );
+      load();
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <main className="mx-auto max-w-xl px-4 py-12 font-sans">
       <h1 className="bb-title text-4xl text-[#00254c]">
         Annual Leave <span className="bb-script normal-case">approval</span>
       </h1>
-      {loading ? (
-        <p className="mt-4">Loading…</p>
+      {loading || (user && canReviewLeave && search.id && phase === "loading") ? (
+        <p className="mt-4" role="status">
+          Loading the request…
+        </p>
       ) : !user ? (
         <div className="mt-6 grid gap-4">
           <p>Sign in as Monica or Joshua to review this request.</p>
@@ -69,9 +111,9 @@ function LeaveReview() {
         </div>
       ) : !canReviewLeave ? (
         <p className="mt-6 text-destructive">
-          Only Monica and Joshua can approve or decline leave.
+          Only the leave reviewers can approve or decline leave. You're signed in as {user.email}.
         </p>
-      ) : entry ? (
+      ) : entry && phase === "found" ? (
         <div className="mt-6 grid gap-4">
           <h2 className="text-lg font-semibold">{entry.person_name}</h2>
           <p>
@@ -79,31 +121,26 @@ function LeaveReview() {
             {format(parseISO(entry.end_date ?? entry.date), "d MMM yyyy")}
           </p>
           {entry.description && <p className="whitespace-pre-line">{entry.description}</p>}
-          <p className="capitalize">{entry.leave_status}</p>
-          {entry.leave_status === "pending" && !message && (
+          <p>
+            Status:{" "}
+            <b>
+              {entry.leave_status === "pending"
+                ? "Waiting for a decision"
+                : entry.leave_status === "approved"
+                  ? "Approved"
+                  : entry.leave_status === "declined"
+                    ? "Declined"
+                    : entry.leave_status}
+            </b>
+          </p>
+          {entry.leave_status === "pending" && (
             <div className="flex gap-2">
               {(["approved", "declined"] as const).map((decision) => (
                 <Button
                   key={decision}
                   disabled={busy}
                   variant={decision === "approved" ? "default" : "outline"}
-                  onClick={async () => {
-                    setBusy(true);
-                    try {
-                      await review({
-                        data: {
-                          id: entry.id,
-                          revision: search.revision ?? entry.revision,
-                          decision,
-                        },
-                      });
-                      setMessage(`Leave ${decision}.`);
-                    } catch (err) {
-                      setMessage(err instanceof Error ? err.message : "Could not review request");
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
+                  onClick={() => void decide(decision)}
                 >
                   {decision === "approved" ? "Approve" : "Decline"}
                 </Button>
@@ -112,11 +149,20 @@ function LeaveReview() {
           )}
         </div>
       ) : (
-        <p className="mt-6">
-          {search.id
-            ? "Request unavailable or already reviewed."
-            : "Open a leave request from the calendar."}
-        </p>
+        <div className="mt-6 grid gap-3">
+          <p>
+            {!search.id
+              ? "Open a leave request from the calendar or the email."
+              : phase === "failed"
+                ? "Couldn't load this request. Check your connection and try again."
+                : "This request no longer exists. It may have been withdrawn or deleted."}
+          </p>
+          {phase === "failed" && (
+            <Button variant="outline" className="w-fit" onClick={load}>
+              Try again
+            </Button>
+          )}
+        </div>
       )}
       {message && (
         <p role="status" className="mt-4">

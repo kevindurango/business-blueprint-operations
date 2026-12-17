@@ -1,5 +1,6 @@
 // Sequential steps under a main task: the admin's full view (order, owners, locks, evidence, timestamps and
 // delays), the lock notice and evidence a team member sees on their own step, and the add-step form.
+import { confirmAction } from "@/components/ConfirmHost";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { FileText, Link2, Paperclip } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
@@ -319,8 +320,14 @@ function EvidenceList({
               aria-label="Remove reference"
               title="Remove this reference"
               className="absolute right-2 top-2 rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-background hover:text-[var(--bb-bad-ink)]"
-              onClick={() => {
-                if (window.confirm("Remove this reference?"))
+              onClick={async () => {
+                if (
+                  await confirmAction({
+                    title: "Remove this reference?",
+                    confirm: "Remove",
+                    destructive: true,
+                  })
+                )
                   void run(() => act.removeWorkRef(e.id), "Reference removed");
               }}
             >
@@ -592,12 +599,21 @@ export function SequencePanel({ t }: { t: Task }) {
                         variant="ghost"
                         className="h-8 px-2 text-muted-foreground"
                         aria-label={`Remove ${s.title}`}
-                        onClick={() =>
-                          void run(
-                            () => act.removeStep(actor, s, m.data.deps),
-                            `Removed step: ${s.title.slice(0, 60)}`,
+                        onClick={async () => {
+                          if (
+                            await confirmAction({
+                              title: `Remove the step "${s.title.slice(0, 60)}"?`,
+                              description:
+                                "Its task is removed too. Steps that waited for it will wait for the steps before it instead.",
+                              confirm: "Remove step",
+                              destructive: true,
+                            })
                           )
-                        }
+                            void run(
+                              () => act.removeStep(actor, s, m.data.deps),
+                              `Removed step: ${s.title.slice(0, 60)}`,
+                            );
+                        }}
                       >
                         Remove
                       </Button>

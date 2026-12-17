@@ -1,5 +1,6 @@
 // The Marketing calendar: month, week, day, list and board views of content by publish date, with filters,
 // drag-and-drop rescheduling (and moving between stages on the board), and event workflow content alongside.
+import { confirmAction } from "@/components/ConfirmHost";
 import { useEffect, useMemo, useState, type DragEvent } from "react";
 import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
@@ -220,7 +221,12 @@ export function MarketingCalendar({
     if (!c || c.status === to) return;
     if (to === "ready_to_schedule")
       return c.status === "scheduled" && canSchedule(d)
-        ? void run(() => unschedule(c.id), "Back in Ready to schedule")
+        ? void confirmAction({
+            title: "Move it back to Ready to schedule?",
+            description:
+              "Its publish date and time are cleared. The caption and platforms are kept.",
+            confirm: "Move back",
+          }).then((yes) => yes && void run(() => unschedule(c.id), "Back in Ready to schedule"))
         : void toast("Only scheduled videos can go back to Ready to schedule.");
     if (to === "scheduled" && c.status === "ready_to_schedule") {
       onOpen(c.id);

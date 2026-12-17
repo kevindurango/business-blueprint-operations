@@ -2,6 +2,7 @@
 // Joshua can approve or decline here), each person's allowance (first 5 working days unpaid, then paid) and every
 // request this leave year (1 July – 30 June) with its unpaid / paid split.
 
+import { friendlyError } from "@/lib/friendly-error";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -10,6 +11,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { reviewTeamLeaveFn } from "@/lib/team-calendar.functions";
+import { confirmDecline } from "@/components/ConfirmHost";
 import { today } from "@/lib/cc/dates";
 import {
   LEAVE_QUERY_KEY,
@@ -70,12 +72,23 @@ export function LeaveView() {
   const isCurrent = yearStart === yearStartOf(now);
 
   const decide = async (r: LeaveRequestRow, decision: "approved" | "declined") => {
+    let note = "";
+    if (decision === "declined") {
+      const reason = await confirmDecline(r.person_name);
+      if (reason === false) return;
+      note = reason;
+    }
     setBusy(r.id);
     try {
-      await review({ data: { id: r.id, revision: r.revision, decision } });
-      toast.success(`${r.person_name}'s leave ${decision}. They've been notified.`);
+      const res = await review({ data: { id: r.id, revision: r.revision, decision, note } });
+      toast.success(`${r.person_name}'s leave ${decision}. They've been notified.`, {
+        description:
+          note && !res.noteSaved
+            ? "The reason wasn't saved: the database update 20261220_01 hasn't been run yet."
+            : undefined,
+      });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't save. Reload and try again.");
+      toast.error(friendlyError(e, "Couldn't save. Reload and try again."));
     } finally {
       setBusy(null);
       await qc.invalidateQueries({ queryKey: LEAVE_QUERY_KEY });
@@ -139,9 +152,22 @@ export function LeaveView() {
 
       {q.isLoading ? (
         <LoadingPage />
+      ) : q.isError ? (
+        <Empty>
+          Couldn't load leave. Check your connection, then{" "}
+          <button
+            type="button"
+            className="font-semibold text-[var(--bb-blue)] underline"
+            onClick={() => void q.refetch()}
+          >
+            try again
+          </button>
+          .
+        </Empty>
       ) : !data?.ready ? (
         <Empty>
-          Leave tracking needs the database update (20261211_07 and 20261211_08 leave SQL).
+          Leave tracking isn't set up in the database yet. An admin needs to run the leave update
+          (20261211_07 and 20261211_08).
         </Empty>
       ) : (
         <>

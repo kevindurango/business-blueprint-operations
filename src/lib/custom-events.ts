@@ -158,6 +158,8 @@ async function loadEventRows() {
 export function useCustomEvents(canEdit: boolean, userId?: string) {
   const [customEvents, setCustomEvents] = useState<CalendarEvent[]>([]);
   const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
+  // "loading" until the saved events have arrived once, so lists don't say "Nothing scheduled" too early.
+  const [loadState, setLoadState] = useState<"loading" | "loaded" | "failed">("loading");
   const refreshId = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -170,12 +172,17 @@ export function useCustomEvents(canEdit: boolean, userId?: string) {
     if (requestId !== refreshId.current) return;
     if (events.error) throw new Error(events.error.message);
     if (events.data) setCustomEvents((events.data as Row[]).map(toEvent));
+    setLoadState("loaded");
     if (deletions.data) setDeletedIds(new Set((deletions.data as string[])));
   }, []);
 
   useEffect(() => {
     setCustomEvents([]);
-    void refresh().catch(() => toast.error("Could not load saved calendar events. Please refresh."));
+    setLoadState("loading");
+    void refresh().catch(() => {
+      setLoadState("failed");
+      toast.error("Couldn't load the calendar's events. Check your connection and refresh the page.");
+    });
     return () => { refreshId.current += 1; };
   }, [refresh, userId]);
 
@@ -329,6 +336,7 @@ export function useCustomEvents(canEdit: boolean, userId?: string) {
 
   return {
     refresh,
+    loadState,
     customEvents,
     deletedIds,
     addEvent,

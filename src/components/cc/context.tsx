@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, type ReactNode } from "react";
+import { friendlyError } from "@/lib/friendly-error";
 import { toast } from "sonner";
 import type { Model } from "@/lib/cc/compute";
 import type { Actor } from "@/lib/cc/data";
@@ -82,7 +83,7 @@ export function useRun() {
         if (success) toast.success(success);
         return true;
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Couldn't save. Reload and try again.");
+        toast.error(friendlyError(e, "Couldn't save. Reload and try again."));
         return false;
       } finally {
         await refresh();

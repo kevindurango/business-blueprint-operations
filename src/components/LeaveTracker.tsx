@@ -1,5 +1,6 @@
 // Leave tracker: per person, this leave year (1 July – 30 June): unpaid days used of 5, paid days, pending.
 // Admins and leave reviewers see everyone; team members see their own line (the database decides).
+import { friendlyError } from "@/lib/friendly-error";
 import { useEffect, useState } from "react";
 import { CalendarCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,7 @@ export function LeaveTrackerButton() {
     setError("");
     leaveTracker()
       .then(setRows)
-      .catch((e) => setError(e instanceof Error ? e.message : "Couldn't load the leave tracker."));
+      .catch((e) => setError(friendlyError(e, "Couldn't load the leave tracker. Check your connection and try again.")));
   }, [open]);
   const year = rows?.[0]?.year_start;
   return (

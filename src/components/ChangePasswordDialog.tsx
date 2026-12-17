@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/friendly-error";
 import { useState } from "react";
 import { KeyRound } from "lucide-react";
 import { toast } from "sonner";
@@ -60,7 +61,8 @@ export function ChangePasswordDialog({
       const check = await supabase.auth.signInWithPassword({ email, password: current });
       if (check.error) return setError("Your current password isn't right.");
       const { error: updateError } = await supabase.auth.updateUser({ password: next });
-      if (updateError) return setError(updateError.message);
+      if (updateError)
+        return setError(friendlyError(updateError, "Couldn't change your password. Try again."));
       toast.success("Password changed. Use the new one next time you sign in.");
       setOpen(false);
       reset();

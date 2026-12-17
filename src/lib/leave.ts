@@ -105,6 +105,12 @@ export function useLeaveAdmin(on: string, enabled = true) {
         db.rpc("leave_requests", { p_on: on }),
         db.rpc("can_review_leave"),
       ]);
+      // Not set up yet (the leave SQL hasn't been run) is different from failing to load: only the first is
+      // "ready: false"; anything else is an error the page offers to retry.
+      const missing = (e: { code?: string } | null) =>
+        !!e && ["PGRST202", "42883"].includes(e.code ?? "");
+      if (requests.error && !missing(requests.error)) throw new Error(requests.error.message);
+      if (tracker.error && !missing(tracker.error)) throw new Error(tracker.error.message);
       return {
         ready: !requests.error,
         tracker: (tracker.data ?? []) as LeaveTrackerRow[],

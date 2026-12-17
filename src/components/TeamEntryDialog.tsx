@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/friendly-error";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -57,7 +58,7 @@ export function TeamEntryDialog({ date, event, rangeEnd, admin, userId, userName
         toast.success("Annual leave submitted · Pending. Monica and Joshua have been sent the request.");
       } else toast.success("Team entry saved");
       onClose();
-    } catch (err) { setError(err instanceof Error ? err.message : "Could not save this entry"); }
+    } catch (err) { setError(friendlyError(err, "Couldn't save this entry. Try again.")); }
     finally { setBusy(false); }
   };
   return <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>

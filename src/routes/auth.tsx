@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { friendlyError } from "@/lib/friendly-error";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -239,7 +240,9 @@ function AuthPage() {
       window.location.assign(destination);
     else void navigate({ to: "/", replace: true });
   };
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  // forgot: ask for a reset link · reset: arrived from that link, set a new password.
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot" | "reset">("signin");
+  const [sent, setSent] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -270,27 +273,68 @@ function AuthPage() {
     setBursts((bs) => [...bs.slice(-5), { id, x: e.clientX - box.left, y: e.clientY - box.top }]);
   };
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
-  const mismatch = signup && confirm.length > 0 && confirm !== password;
+  const forgot = mode === "forgot";
+  const reset = mode === "reset";
+  const twoPasswords = signup || reset;
+  const mismatch = twoPasswords && confirm.length > 0 && confirm !== password;
 
   useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => {
-      if (data.session) finishSignIn();
+    // From a password-reset email: stay here and ask for the new password (don't move on to the calendar).
+    const fromReset =
+      new URLSearchParams(window.location.search).has("reset") ||
+      window.location.hash.includes("type=recovery");
+    if (fromReset) setMode("reset");
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") setMode("reset");
     });
-  }, [navigate]);
+    if (!fromReset)
+      void supabase.auth.getSession().then(({ data }) => {
+        if (data.session) finishSignIn();
+      });
+    return () => sub.subscription.unsubscribe();
+  }, [navigate]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const switchMode = () => {
-    setMode(signup ? "signin" : "signup");
+  const go = (m: typeof mode) => {
+    setMode(m);
     setConfirm("");
+    setSent(false);
   };
+  const switchMode = () => go(signup ? "signin" : "signup");
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (signup && password !== confirm) return toast.error("The passwords don't match.");
+    if (twoPasswords && password !== confirm) return toast.error("The passwords don't match.");
     setBusy(true);
+    if (forgot) {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/auth?reset=1`,
+      });
+      setBusy(false);
+      // Same message whether or not the email has an account, so the form can't be used to check addresses.
+      if (error && /rate limit|security purposes/i.test(error.message))
+        return toast.error(friendlyError(error));
+      setSent(true);
+      return;
+    }
+    if (reset) {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) {
+        setBusy(false);
+        toast.error("This reset link has expired or was already used. Ask for a new one.");
+        return go("forgot");
+      }
+      const { error } = await supabase.auth.updateUser({ password });
+      setBusy(false);
+      if (error)
+        return toast.error(friendlyError(error, "Couldn't change your password. Try again."));
+      toast.success("Password changed. You're signed in.");
+      window.history.replaceState(null, "", "/auth");
+      return finishSignIn();
+    }
     if (!signup) {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       setBusy(false);
-      if (error) return toast.error(error.message);
+      if (error) return toast.error(friendlyError(error, "Couldn't sign you in. Try again."));
       finishSignIn();
     } else {
       const { data, error } = await supabase.auth.signUp({
@@ -299,7 +343,8 @@ function AuthPage() {
         options: { emailRedirectTo: window.location.origin },
       });
       setBusy(false);
-      if (error) return toast.error(error.message);
+      if (error)
+        return toast.error(friendlyError(error, "Couldn't create your account. Try again."));
       if (!data.session) return toast.success("Check your email to confirm your account.");
       finishSignIn();
     }
@@ -361,85 +406,144 @@ function AuthPage() {
               className="mt-4 text-3xl font-bold uppercase leading-none tracking-wide"
               style={COND}
             >
-              {signup ? "Create your account" : "Welcome back"}
+              {signup
+                ? "Create your account"
+                : forgot
+                  ? "Reset your password"
+                  : reset
+                    ? "Choose a new password"
+                    : "Welcome back"}
             </h2>
             <p className="mt-2 text-sm text-[#4B5D73]">
               {signup
                 ? "Use your work email. You'll confirm it by email before signing in."
-                : "Sign in with your work email and password."}
+                : forgot
+                  ? "Enter your work email and we'll send you a link to set a new password."
+                  : reset
+                    ? "Type your new password twice. You'll be signed in straight after."
+                    : "Sign in with your work email and password."}
             </p>
 
-            <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@businessblueprint.com"
-                  className="h-11"
-                />
-              </div>
-              <PasswordField
-                id="password"
-                label="Password"
-                value={password}
-                onChange={setPassword}
-                autoComplete={signup ? "new-password" : "current-password"}
-              />
-              {signup && (
-                <div className="grid gap-1.5">
-                  <PasswordField
-                    id="confirm-password"
-                    label="Confirm password"
-                    value={confirm}
-                    onChange={setConfirm}
-                    autoComplete="new-password"
-                    invalid={mismatch}
-                    describedBy="confirm-hint"
-                  />
-                  <p
-                    id="confirm-hint"
-                    aria-live="polite"
-                    className={`text-xs ${mismatch ? "text-[#C2412D]" : "text-[#4B5D73]"}`}
-                  >
-                    {mismatch
-                      ? "The passwords don't match yet."
-                      : confirm && confirm === password
-                        ? "✓ Passwords match."
-                        : "At least 6 characters. Type it again to confirm."}
-                  </p>
-                </div>
-              )}
-              <Button
-                type="submit"
-                disabled={busy || mismatch || (signup && !confirm)}
-                className="mt-1 h-11 rounded-full border-0 bg-gradient-to-r from-[#0077C1] to-[#00BDDD] text-base font-bold uppercase tracking-wider text-white shadow-[0_10px_24px_rgba(0,119,193,0.35)] hover:opacity-95"
-                style={COND}
+            {forgot && sent ? (
+              <div
+                role="status"
+                className="mt-6 rounded-xl bg-[#EAF8FC] p-4 text-sm text-[#00254C]"
               >
-                {busy ? "Please wait…" : signup ? "Create account" : "Sign in"}
-              </Button>
-            </form>
+                <p className="font-semibold">Check your email</p>
+                <p className="mt-1 text-[#4B5D73]">
+                  If there's an account for {email.trim()}, a reset link is on its way. It can take
+                  a minute; check your spam folder too.
+                </p>
+              </div>
+            ) : (
+              <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
+                {!reset && (
+                  <div className="grid gap-2">
+                    <Label htmlFor="email">Email</Label>
+                    <Input
+                      id="email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@businessblueprint.com"
+                      className="h-11"
+                    />
+                  </div>
+                )}
+                {!forgot && (
+                  <div className="grid gap-1.5">
+                    <PasswordField
+                      id="password"
+                      label={reset ? "New password" : "Password"}
+                      value={password}
+                      onChange={setPassword}
+                      autoComplete={twoPasswords ? "new-password" : "current-password"}
+                    />
+                    {mode === "signin" && (
+                      <button
+                        type="button"
+                        onClick={() => go("forgot")}
+                        className="justify-self-end text-xs font-semibold text-[#0077C1] hover:underline"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+                )}
+                {twoPasswords && (
+                  <div className="grid gap-1.5">
+                    <PasswordField
+                      id="confirm-password"
+                      label="Confirm password"
+                      value={confirm}
+                      onChange={setConfirm}
+                      autoComplete="new-password"
+                      invalid={mismatch}
+                      describedBy="confirm-hint"
+                    />
+                    <p
+                      id="confirm-hint"
+                      aria-live="polite"
+                      className={`text-xs ${mismatch ? "text-[#C2412D]" : "text-[#4B5D73]"}`}
+                    >
+                      {mismatch
+                        ? "The passwords don't match yet."
+                        : confirm && confirm === password
+                          ? "✓ Passwords match."
+                          : "At least 6 characters. Type it again to confirm."}
+                    </p>
+                  </div>
+                )}
+                <Button
+                  type="submit"
+                  disabled={busy || mismatch || (twoPasswords && !confirm)}
+                  className="mt-1 h-11 rounded-full border-0 bg-gradient-to-r from-[#0077C1] to-[#00BDDD] text-base font-bold uppercase tracking-wider text-white shadow-[0_10px_24px_rgba(0,119,193,0.35)] hover:opacity-95"
+                  style={COND}
+                >
+                  {busy
+                    ? "Please wait…"
+                    : signup
+                      ? "Create account"
+                      : forgot
+                        ? "Send reset link"
+                        : reset
+                          ? "Save new password"
+                          : "Sign in"}
+                </Button>
+              </form>
+            )}
 
-            <button
-              type="button"
-              onClick={switchMode}
-              className="mt-5 w-full text-center text-sm text-[#4B5D73] hover:text-[#00254C]"
-            >
-              {signup ? (
-                <>
-                  Already have an account?{" "}
-                  <span className="font-semibold text-[#0077C1]">Sign in</span>
-                </>
-              ) : (
-                <>
-                  Need an account? <span className="font-semibold text-[#0077C1]">Sign up</span>
-                </>
-              )}
-            </button>
+            {forgot || reset ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (reset) window.history.replaceState(null, "", "/auth");
+                  go("signin");
+                }}
+                className="mt-5 w-full text-center text-sm font-semibold text-[#0077C1] hover:text-[#00254C]"
+              >
+                Back to sign in
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={switchMode}
+                className="mt-5 w-full text-center text-sm text-[#4B5D73] hover:text-[#00254C]"
+              >
+                {signup ? (
+                  <>
+                    Already have an account?{" "}
+                    <span className="font-semibold text-[#0077C1]">Sign in</span>
+                  </>
+                ) : (
+                  <>
+                    Need an account? <span className="font-semibold text-[#0077C1]">Sign up</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
           <button
             type="button"

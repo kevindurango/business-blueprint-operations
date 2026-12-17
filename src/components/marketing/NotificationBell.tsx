@@ -46,10 +46,9 @@ export function NotificationBell({
     <>
       <DropdownMenu
         open={open}
-        onOpenChange={(o) => {
-          setOpen(o);
-          if (!o && unread.length) void markRead(unread.map((n) => n.id)).then(() => q.refetch());
-        }}
+        // Opening and closing the list doesn't mark anything read: an item is read when it's clicked, or with
+        // "Mark all as read". (Just looking used to clear everything, so new uploads could be missed.)
+        onOpenChange={setOpen}
       >
         <DropdownMenuTrigger asChild>
           <button
@@ -94,7 +93,7 @@ export function NotificationBell({
             )}
           </ul>
           <div className="flex items-center justify-between border-t border-border px-3 py-2 text-xs font-semibold">
-            {unread.length > 1 ? (
+            {unread.length > 0 ? (
               <button
                 type="button"
                 className="text-primary"

@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 // Selecting several tasks at once (admins) and acting on them together: mark done, confirm not done,
 // reassign, or change the date. Each change is saved like a single edit, so every task keeps its history.
+import { confirmAction } from "@/components/ConfirmHost";
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -52,8 +53,23 @@ export function BulkBar() {
     .filter((t): t is Task => !!t);
   const toConfirm = tasks.filter((t) => t.needs_confirmation && t.status !== "done");
 
-  const apply = async (label: string, list: Task[], fn: (t: Task) => Promise<unknown>) => {
+  /** `ask` is the question shown before changing more than one task (there's no undo for bulk changes). */
+  const apply = async (
+    label: string,
+    list: Task[],
+    fn: (t: Task) => Promise<unknown>,
+    ask: string,
+  ) => {
     if (!list.length) return;
+    if (
+      list.length > 1 &&
+      !(await confirmAction({
+        title: ask,
+        description: `This changes ${plural(list.length, "task")} at once and can't be undone in one step.`,
+        confirm: "Apply to all",
+      }))
+    )
+      return;
     setBusy(true);
     let ok = 0;
     const failed: string[] = [];
@@ -84,6 +100,7 @@ export function BulkBar() {
               "Marked done",
               tasks.filter((t) => t.status !== "done" && !m.isMain(t)),
               (t) => act.setStatus(t.id, "done"),
+              `Mark ${plural(tasks.filter((t) => t.status !== "done" && !m.isMain(t)).length, "task")} done?`,
             )
           }
         >
@@ -96,13 +113,17 @@ export function BulkBar() {
             disabled={busy}
             title="The original date has passed and the work isn't done: count it as overdue"
             onClick={() =>
-              void apply("Confirmed not done", toConfirm, (t) =>
-                act.updateTask(
-                  actor,
-                  t.id,
-                  { needs_confirmation: false },
-                  "Confirmed not done: now overdue against the original date",
-                ),
+              void apply(
+                "Confirmed not done",
+                toConfirm,
+                (t) =>
+                  act.updateTask(
+                    actor,
+                    t.id,
+                    { needs_confirmation: false },
+                    "Confirmed not done: now overdue against the original date",
+                  ),
+                `Confirm ${plural(toConfirm.length, "task")} as not done?`,
               )
             }
           >
@@ -131,13 +152,17 @@ export function BulkBar() {
             onClick={() => {
               const to = who === "none" ? null : who;
               const toName = m.person(to)?.name ?? "Unassigned";
-              void apply(`Reassigned to ${toName}`, tasks, (t) =>
-                act.updateTask(
-                  actor,
-                  t.id,
-                  { person_id: to },
-                  `Reassigned from ${m.person(t.person_id)?.name ?? "Unassigned"} to ${toName}`,
-                ),
+              void apply(
+                `Reassigned to ${toName}`,
+                tasks,
+                (t) =>
+                  act.updateTask(
+                    actor,
+                    t.id,
+                    { person_id: to },
+                    `Reassigned from ${m.person(t.person_id)?.name ?? "Unassigned"} to ${toName}`,
+                  ),
+                `Reassign ${plural(tasks.length, "task")} to ${toName}?`,
               ).then(() => setWho(""));
             }}
           >
@@ -158,20 +183,24 @@ export function BulkBar() {
             disabled={busy || !date}
             title="Workflow tasks keep their original date and get this as a revised target"
             onClick={() =>
-              void apply(`Date set to ${fmtDate(date)}`, tasks, (t) =>
-                t.original_due !== null
-                  ? act.updateTask(
-                      actor,
-                      t.id,
-                      { revised_due: date, revised_by: actor.byLabel },
-                      `Revised target set to ${fmtDate(date)} (original due ${t.original_due ? fmtDate(t.original_due) : "none"} kept)`,
-                    )
-                  : act.updateTask(
-                      actor,
-                      t.id,
-                      { due: date },
-                      `Due date changed to ${fmtDate(date)}`,
-                    ),
+              void apply(
+                `Date set to ${fmtDate(date)}`,
+                tasks,
+                (t) =>
+                  t.original_due !== null
+                    ? act.updateTask(
+                        actor,
+                        t.id,
+                        { revised_due: date, revised_by: actor.byLabel },
+                        `Revised target set to ${fmtDate(date)} (original due ${t.original_due ? fmtDate(t.original_due) : "none"} kept)`,
+                      )
+                    : act.updateTask(
+                        actor,
+                        t.id,
+                        { due: date },
+                        `Due date changed to ${fmtDate(date)}`,
+                      ),
+                `Set ${plural(tasks.length, "task")} to ${fmtDate(date)}?`,
               ).then(() => setDate(""))
             }
           >

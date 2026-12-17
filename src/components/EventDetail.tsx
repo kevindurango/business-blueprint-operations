@@ -41,31 +41,38 @@ export function CategoryDot({
   );
 }
 
-/** Inline date editor: type a date or pick one — changes apply immediately. */
+/** Inline date editor. Picking from the calendar moves the event straight away; a typed date waits for Enter or
+ *  the "Move" button, so typing a year digit by digit never moves the event to the dates in between. */
 function DateField({ value, onChange }: { value: string; onChange: (iso: string) => void }) {
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
 
   useEffect(() => setText(value), [value]);
 
-  const commit = (raw: string) => {
-    const parsed = parseISO(raw);
-    if (raw.length === 10 && isValid(parsed) && raw !== value) onChange(raw);
+  const valid = (raw: string) => raw.length === 10 && isValid(parseISO(raw));
+  const pending = valid(text) && text !== value;
+  const commit = () => {
+    if (pending) onChange(text);
     else setText(value);
   };
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Input
         type="date"
         aria-label="Event date"
         value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          commit(e.target.value);
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commit();
+          } else if (e.key === "Escape" && text !== value) {
+            e.stopPropagation();
+            setText(value);
+          }
         }}
-        onBlur={(e) => commit(e.target.value)}
-        className="h-9 flex-1"
+        className="h-9 min-w-0 flex-1"
       />
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
@@ -90,6 +97,16 @@ function DateField({ value, onChange }: { value: string; onChange: (iso: string)
           </Suspense>
         </PopoverContent>
       </Popover>
+      {pending && (
+        <div className="flex w-full items-center gap-2">
+          <Button size="sm" onClick={commit}>
+            Move to {format(parseISO(text), "EEE d MMM yyyy")}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setText(value)}>
+            Cancel
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -232,7 +249,7 @@ export function EventDetail({
           </p>
           <DateField value={event.date} onChange={onDateChange} />
           <p className="mt-2 text-[11px] text-muted-foreground">
-            Changing the date moves this event on the calendar straight away.
+            Pick a date, or type one and press Enter, to move this event.
           </p>
         </div>
       )}

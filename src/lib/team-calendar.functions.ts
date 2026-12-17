@@ -30,11 +30,21 @@ export const deleteTeamEntryFn = createServerFn({ method: "POST" })
 
 export const reviewTeamLeaveFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => z.object({ id: z.string().min(1).max(200), revision: z.number().int().positive(), decision: z.enum(["approved", "declined"]) }).parse(data))
+  .inputValidator((data: unknown) => z.object({ id: z.string().min(1).max(200), revision: z.number().int().positive(), decision: z.enum(["approved", "declined"]), note: z.string().max(500).optional() }).parse(data))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.rpc("review_team_leave", { p_id: data.id, p_revision: data.revision, p_decision: data.decision });
+    const base = { p_id: data.id, p_revision: data.revision, p_decision: data.decision };
+    const note = data.note?.trim();
+    if (note) {
+      // With a reason: the 4-argument version (SQL 20261220_01). Before that SQL is run it doesn't exist yet, so
+      // fall back to recording the decision without the reason.
+      const rpc = context.supabase.rpc as unknown as (fn: string, args: Record<string, unknown>) => Promise<{ error: { code?: string; message: string } | null }>;
+      const withNote = await rpc.call(context.supabase, "review_team_leave", { ...base, p_note: note });
+      if (!withNote.error) return { ok: true, noteSaved: true };
+      if (withNote.error.code !== "PGRST202") throw new Error(withNote.error.message);
+    }
+    const { error } = await context.supabase.rpc("review_team_leave", base);
     if (error) throw new Error(error.message);
-    return { ok: true };
+    return { ok: true, noteSaved: !note };
   });
 
 export const getTeamDirectoryFn = createServerFn({ method: "GET" })

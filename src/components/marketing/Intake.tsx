@@ -5,6 +5,8 @@
 //   open it, then set the publish date, time, platforms and caption and schedule it (that counts as its approval).
 //   Or "Request Changes": it goes back to an editor's "Revisions Needed" list with notes, a due date and a priority
 //   tag; the editor uploads the next version (v2, v3…) and it comes straight back to the queue.
+import { friendlyError } from "@/lib/friendly-error";
+import { confirmAction } from "@/components/ConfirmHost";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { toast } from "sonner";
 import {
@@ -215,7 +217,11 @@ export function SubmitDrawer({
       )
       .catch((e: Error) => {
         if (e.name === "AbortError") return;
-        setUp((u) => (u && u.file === file ? { ...u, state: "failed", error: e.message } : u));
+        setUp((u) =>
+          u && u.file === file
+            ? { ...u, state: "failed", error: friendlyError(e, "The upload failed. Try again.") }
+            : u,
+        );
       });
   };
   const started = useRef(false);
@@ -1199,11 +1205,20 @@ export function ScheduleDrawer({
               {scheduled && (
                 <Button
                   variant="outline"
-                  onClick={() =>
+                  onClick={async () => {
+                    if (
+                      !(await confirmAction({
+                        title: "Move it back to Ready to schedule?",
+                        description:
+                          "Its publish date and time are cleared. The caption and platforms are kept.",
+                        confirm: "Move back",
+                      }))
+                    )
+                      return;
                     void run(() => unschedule(c.id), "Back in Ready to schedule").then(
                       (ok) => ok && onClose(),
-                    )
-                  }
+                    );
+                  }}
                 >
                   Move back to Ready to schedule
                 </Button>

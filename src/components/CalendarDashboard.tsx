@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { friendlyError } from "@/lib/friendly-error";
 import { calendarColors, colorIdOn } from "@/lib/calendar-colors";
 import { AllColors, ColorChip } from "@/components/CalendarColorControls";
 import { PDF_HIDE_CLASS, exportElementToPdf, pdfFileName } from "@/lib/export-pdf";
@@ -123,6 +124,7 @@ import { LeaveNotifications } from "@/components/LeaveNotifications";
 import { TeamFirstName, TeamMonthGrid } from "@/components/TeamMonthGrid";
 import { birthdayDates, teamAppearance, teamDetailsHint } from "@/lib/team-presentation";
 import { deleteTeamEntryFn, reviewTeamLeaveFn } from "@/lib/team-calendar.functions";
+import { confirmAction, confirmDecline } from "@/components/ConfirmHost";
 
 // Served from public/ so the logo works on any host, not only Lovable.
 const bbLogo = { url: "/bb-logo.png" };
@@ -240,6 +242,7 @@ export function CalendarDashboard() {
   } | null>(null);
   const { user, canEdit, isTeamMember, canReviewLeave } = useAuth();
   const {
+    loadState,
     customEvents,
     deletedIds,
     addEvent,
@@ -284,13 +287,26 @@ export function CalendarDashboard() {
           (calendarView === "team" || canEdit)
         : canEdit;
   const decideLeave = async (event: CalendarEvent, decision: "approved" | "declined") => {
+    let note = "";
+    if (decision === "declined") {
+      const reason = await confirmDecline(event.personName || "this person");
+      if (reason === false) return;
+      note = reason;
+    }
     try {
-      await reviewLeave({ data: { id: event.id, revision: event.revision ?? 1, decision } });
+      const res = await reviewLeave({
+        data: { id: event.id, revision: event.revision ?? 1, decision, note },
+      });
       await refreshTeam();
       setSelectedEvent(null);
-      toast.success(`Leave ${decision}`);
+      toast.success(`Leave ${decision}`, {
+        description:
+          note && !res.noteSaved
+            ? "The reason wasn't saved: the database update 20261220_01 hasn't been run yet."
+            : undefined,
+      });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not review leave");
+      toast.error(friendlyError(error, "Couldn't record the decision. Try again."));
     }
   };
   const pendingLeave = customEvents.filter(
@@ -589,11 +605,18 @@ export function CalendarDashboard() {
 
   /** Multi-day events ask for a scope first; single-day events act immediately. */
 
-  const requestAction = (action: "edit" | "delete", event: CalendarEvent) => {
+  const requestAction = async (action: "edit" | "delete", event: CalendarEvent) => {
     if (!canManage(event)) return;
     if (teamKindOf(event)) {
       if (action === "edit") setTeamEntry({ date: event.date, event });
-      else if (window.confirm("Delete this team entry across all its dates?"))
+      else if (
+        await confirmAction({
+          title: "Delete this team entry?",
+          description: "It's removed from every date it covers.",
+          confirm: "Delete entry",
+          destructive: true,
+        })
+      )
         void deleteTeamEntry({ data: { id: event.id } })
           .then(async () => {
             await refreshTeam();
@@ -601,7 +624,7 @@ export function CalendarDashboard() {
             toast.success("Team entry deleted");
           })
           .catch((error: unknown) =>
-            toast.error(error instanceof Error ? error.message : "Could not delete entry"),
+            toast.error(friendlyError(error, "Couldn't delete the entry. Try again.")),
           );
       return;
     }
@@ -610,7 +633,16 @@ export function CalendarDashboard() {
       (candidate) => seriesIdOf(candidate) === seriesIdOf(event),
     ).length;
     if (isMultiDay(event) || linkedOccurrences > 1) setScopePrompt({ event, date, action });
-    else applyAction(action, event, date, "all");
+    else if (
+      action === "edit" ||
+      (await confirmAction({
+        title: `Delete "${event.title}"?`,
+        description: "It's removed from the calendar for everyone.",
+        confirm: "Delete event",
+        destructive: true,
+      }))
+    )
+      applyAction(action, event, date, "all");
   };
 
   /** Optimistically reschedule an event (and its whole span) to a new start day. */
@@ -1039,6 +1071,7 @@ export function CalendarDashboard() {
                 />
               ) : view === "list" || isMobile ? (
                 <AgendaView
+                  loadState={loadState}
                   month={cursor}
                   byDate={byDate}
                   absences={absences}
@@ -1486,6 +1519,7 @@ interface DragProps {
 
 /** Mobile-friendly agenda: one card per day that has events. */
 function AgendaView({
+  loadState = "loaded",
   month,
   byDate,
   absences,
@@ -1498,6 +1532,7 @@ function AgendaView({
   onKeyboardMove,
   justDragged,
 }: {
+  loadState?: "loading" | "loaded" | "failed";
   month: Date;
   byDate: ByDate;
   onSelect: (k: string) => void;
@@ -1511,10 +1546,17 @@ function AgendaView({
       (closures[key(d)] ?? []).length > 0,
   );
 
-  if (days.length === 0) {
+  if (days.length === 0 || loadState !== "loaded") {
     return (
-      <p className="rounded-xl bg-secondary/70 p-6 text-center text-sm text-muted-foreground">
-        Nothing scheduled this month.
+      <p
+        role="status"
+        className="rounded-xl bg-secondary/70 p-6 text-center text-sm text-muted-foreground"
+      >
+        {loadState === "loading"
+          ? "Loading events…"
+          : loadState === "failed"
+            ? "Couldn't load the events. Check your connection and refresh the page."
+            : "Nothing scheduled this month."}
       </p>
     );
   }

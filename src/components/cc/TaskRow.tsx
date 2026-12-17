@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { confirmAction } from "@/components/ConfirmHost";
 import { Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -160,18 +161,7 @@ export function TaskRow({
       (ok) => ok && undoToast(`Saved: ${STATUS_LABEL[s]}`, undoStatus),
     );
   };
-  const remove = () =>
-    void run(() =>
-      act.removeTask(actor, t).then((at) => {
-        const msg = `Removed: ${t.title.slice(0, 60)}`;
-        if (at && actor.isAdmin)
-          undoToast(
-            msg,
-            () => void run(() => act.restoreTask(actor, { ...t, removed_at: at }), "Restored"),
-          );
-        else toast.success(msg);
-      }),
-    );
+  const remove = () => removeWithCheck(actor, t, run);
 
   return (
     <li
@@ -370,6 +360,35 @@ export function TaskRow({
 const ADD_REF_EVENT = "cc-add-ref";
 
 /** "Done" message; when nothing is attached yet, with a button to add a link, file or note. */
+/** Removes a task. Admins get an Undo afterwards; anyone else can't bring it back, so they're asked first. */
+async function removeWithCheck(
+  actor: act.Actor,
+  t: Task,
+  run: (fn: () => Promise<unknown>, ok?: string) => Promise<boolean>,
+) {
+  if (
+    !actor.isAdmin &&
+    !(await confirmAction({
+      title: "Remove this task?",
+      description: `"${t.title.slice(0, 80)}" will be removed. Only an admin can bring it back.`,
+      confirm: "Remove task",
+      destructive: true,
+    }))
+  )
+    return;
+  void run(() =>
+    act.removeTask(actor, t).then((at) => {
+      const msg = `Removed: ${t.title.slice(0, 60)}`;
+      if (at && actor.isAdmin)
+        undoToast(
+          msg,
+          () => void run(() => act.restoreTask(actor, { ...t, removed_at: at }), "Restored"),
+        );
+      else toast.success(msg);
+    }),
+  );
+}
+
 function doneToast(msg: string, offer: (() => void) | null, undo: () => void) {
   undoToast(msg, undo, offer ? { label: "Add a link or note", onClick: offer } : undefined);
 }
@@ -624,27 +643,7 @@ function TaskBody({ t, addRef, onOfferRef }: { t: Task; addRef: number; onOfferR
               <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
                 Edit title and description
               </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() =>
-                  void run(() =>
-                    act.removeTask(actor, t).then((at) => {
-                      const msg = `Removed: ${t.title.slice(0, 60)}`;
-                      if (at && actor.isAdmin)
-                        undoToast(
-                          msg,
-                          () =>
-                            void run(
-                              () => act.restoreTask(actor, { ...t, removed_at: at }),
-                              "Restored",
-                            ),
-                        );
-                      else toast.success(msg);
-                    }),
-                  )
-                }
-              >
+              <Button size="sm" variant="ghost" onClick={() => void removeWithCheck(actor, t, run)}>
                 Remove
               </Button>
             </div>
