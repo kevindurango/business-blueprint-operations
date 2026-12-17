@@ -2,6 +2,7 @@ import { UrgentPopup } from "./UrgentPopup";
 import { useWorkflowTiers } from "@/lib/cc/use-workflow-tiers";
 import { checkinLines } from "@/lib/cc/checkin";
 import { MeetingsView } from "./Meetings";
+import { Eye } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import * as act from "@/lib/cc/data";
 import { PRIORITIES, PRIORITY_LABEL, type Person, type Task } from "@/lib/cc/types";
 import {
   Card,
+  compactFieldClass,
   ContentSkeleton,
   CountBadge,
   Empty,
@@ -44,22 +46,42 @@ export function TeamView() {
   return (
     <div>
       {actor.isAdmin && (
-        <Card className="mb-4">
-          <Label htmlFor="preview-as">Preview the worklist as</Label>
+        // One slim bar: whose worklist this is, and (when it's someone else's) how changes are recorded.
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-card px-4 py-2.5 text-sm shadow-sm ring-1 ring-border">
+          <Eye className="size-4 shrink-0 text-[var(--bb-blue)]" aria-hidden />
+          <label htmlFor="preview-as" className="font-semibold">
+            Worklist of
+          </label>
           <select
             id="preview-as"
-            className={cn(fieldClass, "max-w-sm")}
+            className={cn(compactFieldClass, "w-60 max-w-full")}
             value={pid ?? ""}
             onChange={(e) => go({ previewId: e.target.value || null })}
           >
-            <option value="">Choose a person…</option>
+            {!pid && <option value="">Choose a person…</option>}
             {m.people.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
+                {x.id === m.data.myPersonId ? " (me)" : ""}
               </option>
             ))}
           </select>
-        </Card>
+          {actor.onBehalfOf && (
+            <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs text-amber-900">
+              You're seeing it as {firstName(p)} does. Changes are recorded as {actor.byLabel} for{" "}
+              {firstName(p)}, never as them.
+            </span>
+          )}
+          {actor.onBehalfOf && m.data.myPersonId && (
+            <button
+              type="button"
+              onClick={() => go({ previewId: m.data.myPersonId })}
+              className="ml-auto text-xs font-semibold text-[var(--bb-blue)] hover:underline"
+            >
+              Back to mine
+            </button>
+          )}
+        </div>
       )}
       {!p ? (
         <Empty>
@@ -382,7 +404,7 @@ function FocusCard({ p }: { p: Person }) {
     ).then((ok) => ok && setPicking(false));
   return (
     <Section
-      className="mt-0 bg-gradient-to-br from-white to-[#EEF6FC]"
+      className="mt-0 bg-gradient-to-br from-white to-[#EEF6FC] dark:from-card dark:to-secondary"
       accent="aqua"
       title="Today's focus"
       action={

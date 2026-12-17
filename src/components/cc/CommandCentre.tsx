@@ -7,7 +7,6 @@ import { useAuth } from "@/hooks/use-auth";
 import { createModel } from "@/lib/cc/compute";
 import { useCcData, useRefresh } from "@/lib/cc/data";
 import { useEventSync, useSyncRunning } from "@/lib/cc/use-event-sync";
-import { firstName } from "@/lib/cc/compute";
 import { ContentSkeleton, Empty, LoadingPage } from "./bits";
 import { BulkBar, SelectionProvider } from "./Bulk";
 import { SearchButton } from "./Search";
@@ -197,7 +196,6 @@ export function CommandCentre() {
         ? nav.previewId
         : null,
   };
-  const previewName = actor.onBehalfOf ? model.person(actor.onBehalfOf)?.name : null;
   const counts: Partial<Record<AdminTab, number>> = {
     // Only what starts this week: the full list of held-back tasks runs into the thousands.
     future: model.startingWithin(7).length,
@@ -405,12 +403,6 @@ export function CommandCentre() {
           </>
         }
       >
-        {previewName && (
-          <p className="relative mb-4 rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-900 shadow-sm">
-            Previewing {previewName}'s worklist. Anything you change is recorded as {actor.byLabel}{" "}
-            for {firstName(model.person(actor.onBehalfOf))}, never as them.
-          </p>
-        )}
         <Suspense fallback={<PageLoading />}>
           {mode === "admin" ? (
             <SelectionProvider key="admin">
