@@ -81,15 +81,27 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Calendar Dashboard — Monthly & Yearly Event Planner" },
-      { name: "description", content: "An interactive calendar dashboard with monthly and yearly views, day event badges and quick links to every event." },
+      {
+        name: "description",
+        content:
+          "An interactive calendar dashboard with monthly and yearly views, day event badges and quick links to every event.",
+      },
       { name: "author", content: "Lovable" },
       { property: "og:title", content: "Calendar Dashboard — Monthly & Yearly Event Planner" },
-      { property: "og:description", content: "An interactive calendar dashboard with monthly and yearly views, day event badges and quick links to every event." },
+      {
+        property: "og:description",
+        content:
+          "An interactive calendar dashboard with monthly and yearly views, day event badges and quick links to every event.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@Lovable" },
       { name: "twitter:title", content: "Calendar Dashboard — Monthly & Yearly Event Planner" },
-      { name: "twitter:description", content: "An interactive calendar dashboard with monthly and yearly views, day event badges and quick links to every event." },
+      {
+        name: "twitter:description",
+        content:
+          "An interactive calendar dashboard with monthly and yearly views, day event badges and quick links to every event.",
+      },
     ],
     links: [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
@@ -105,7 +117,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { rel: "icon", href: "/favicon.png", type: "image/png" },
     ],
-
   }),
   shellComponent: RootShell,
   component: RootComponent,
@@ -139,5 +150,4 @@ function RootComponent() {
       <Toaster />
     </QueryClientProvider>
   );
-
 }
