@@ -133,6 +133,23 @@ type Up = {
 };
 
 /** "+ New content" for video editors; with `revise`, uploading the next version of a video that was sent back. */
+/** Moves an upload into its content type's Drive subfolder. If n8n or Google refuses, say so (the file is safe
+ *  in the main Marketing folder) instead of failing silently. Returns true when it was filed. */
+export async function fileIntoTypeFolder(id: string, quiet = false) {
+  const r = await fileByTypeFn({ data: { id } }).catch((e: unknown) => ({
+    ok: false as const,
+    folder: "",
+    error: e instanceof Error ? e.message : "No answer",
+  }));
+  if (r.ok) return true;
+  if ("error" in r && r.error && !quiet)
+    toast.warning(
+      `Uploaded, but it couldn't be moved into the ${r.folder ? `"${r.folder}" ` : ""}folder, so it's in the main Marketing folder.`,
+      { description: r.error, duration: 15000 },
+    );
+  return false;
+}
+
 export function SubmitDrawer({
   onClose,
   revise,
@@ -244,7 +261,7 @@ export function SubmitDrawer({
     // The preview picture is a nice-to-have: never hold up the submission for it.
     if (up?.info?.thumb) void setThumb(id, up.info.thumb).catch(() => {});
     // Into its content type's subfolder in Drive (best effort: otherwise it stays in the Marketing folder).
-    void fileByTypeFn({ data: { id } }).catch(() => {});
+    void fileIntoTypeFolder(id);
     void notifySchedulersFn({ data: { id, origin: window.location.origin } }).catch(() => {});
     setUp(null); // submitted: don't discard the file on close
     onClose();
@@ -959,7 +976,7 @@ export function ScheduleDrawer({
         await scheduleContent(c.id, pub, time || null, tz, plats, caption);
         // A new content type: move the file to that type's Drive subfolder.
         if (type !== c.content_type && c.drive_file_id)
-          void fileByTypeFn({ data: { id: c.id } }).catch(() => {});
+          void fileIntoTypeFolder(c.id);
       },
       scheduled ? "Schedule updated" : `Scheduled for ${fmtDate(pub)}`,
     );

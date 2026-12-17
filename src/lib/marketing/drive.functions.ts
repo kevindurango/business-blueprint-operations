@@ -228,8 +228,18 @@ export const fileByTypeFn = createServerFn({ method: "POST" })
         contentType: folderName,
         folderId: process.env["MARKETING_DRIVE_FOLDER_ID"]?.trim() || undefined,
       });
-      return { ok: true };
-    } catch {
-      return { ok: false };
+      return { ok: true, folder: folderName };
+    } catch (e) {
+      return { ok: false, folder: folderName, error: fileErrorHint(e) };
     }
   });
+
+/** Turns a failed filing into something a person can act on. */
+function fileErrorHint(e: unknown) {
+  const msg = (e instanceof Error ? e.message : String(e)).replace(/[.\s]+$/, "");
+  if (/insufficient|permission|forbidden|cannotMove|teamDrive|shared ?drive/i.test(msg))
+    return `${msg}. The n8n Google account can add files but not move them: on a Shared Drive it needs "Content manager" access (not "Contributor").`;
+  if (/credential/i.test(msg))
+    return `${msg}. In n8n, open the "Move it into the folder" step and choose the Google Drive credential.`;
+  return msg;
+}

@@ -34,6 +34,7 @@ import {
   SubmitDrawer,
 } from "./Intake";
 import { isOverdue, isOpenWork } from "./parts";
+import { fileByTypeFn } from "@/lib/marketing/drive.functions";
 
 export type MkPart =
   "schedule" | "submissions" | "revisions" | "calendar" | "approvals" | "campaigns" | "access";
@@ -417,6 +418,67 @@ const LEVELS: [MkLevel, string, string][] = [
   ["approver", "Approver", "Review: approve or request revisions"],
 ];
 
+/** Re-files every uploaded file into its content type's Drive subfolder: for uploads that stayed in the main
+ *  Marketing folder (e.g. while n8n couldn't move files). Files already in the right folder are left as they are. */
+function DriveSort({ d }: { d: MkData }) {
+  const files = d.content.filter((c) => c.drive_file_id);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ moved: number; failed: number; error?: string } | null>(null);
+  const [at, setAt] = useState(0);
+  const go = async () => {
+    setBusy(true);
+    setDone(null);
+    let moved = 0;
+    let failed = 0;
+    let error: string | undefined;
+    for (const [i, c] of files.entries()) {
+      setAt(i + 1);
+      const r = await fileByTypeFn({ data: { id: c.id } }).catch((e: unknown) => ({
+        ok: false as const,
+        error: e instanceof Error ? e.message : "No answer",
+      }));
+      if (r.ok) moved++;
+      else {
+        failed++;
+        error ??= "error" in r ? r.error : undefined;
+        // The same problem will stop the rest too: don't hammer n8n.
+        if (failed >= 3 && !moved) break;
+      }
+    }
+    setBusy(false);
+    setDone({ moved, failed, error });
+  };
+  return (
+    <Section
+      title="Google Drive folders"
+      description="Uploads are filed into a subfolder named after their content type (Carousel, Short Reel, …). If some stayed in the main Marketing folder, sort them here. Files already in the right folder aren't touched."
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <Button disabled={busy || !files.length} onClick={() => void go()}>
+          {busy ? `Sorting ${at} of ${files.length}…` : "Sort Drive files into type folders"}
+        </Button>
+        <span className="text-sm text-muted-foreground">
+          {plural(files.length, "uploaded file")}
+        </span>
+      </div>
+      {done && (
+        <div
+          role="status"
+          className={cn(
+            "mt-3 rounded-lg border p-3 text-sm",
+            done.failed ? "border-destructive/40 bg-destructive/5" : "border-border",
+          )}
+        >
+          {done.failed
+            ? `${done.moved} filed, ${done.failed} couldn't be moved.`
+            : `All ${plural(done.moved, "file")} are in their type folders.`}
+          {done.error && <p className="mt-1 text-muted-foreground">{done.error}</p>}
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function Access({ d }: { d: MkData }) {
   const run = useMkRun();
   const [person, setPerson] = useState("");
@@ -520,6 +582,8 @@ function Access({ d }: { d: MkData }) {
           ))}
         </ul>
       </Section>
+
+      <DriveSort d={d} />
 
       <Section
         title="Platforms"
