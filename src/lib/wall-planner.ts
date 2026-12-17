@@ -49,16 +49,47 @@ const PX_W = 3508; // A4 landscape at 300 dpi
 const PX_H = 2480;
 const S = PX_W / REF_W;
 
+// Colours as on the printed planner.
 const NAVY = "#00254C";
-const YEAR_BLUE = "#1E5A8C";
-const GREEN = "#8CC152";
-const GRID = "#B9C1CA";
+const YEAR_BLUE = "#2D6199";
+const GREEN = "#7CB848";
+const GRID = "#7FA8D0"; // blue grid lines
+const HEAD_BG = "#CADDF0"; // weekday row and month column
+const HEAD_INK = "#3F74AE";
 const CLOSED = "#4A5058";
-const OUTSIDE = "#E3E7EC";
-const MONTH_BG = "#D9DEE5";
+const OUTSIDE = "#E6E6E6";
+const DAY_INK = "#333333";
 const DARK_INK = "#1F2A30";
-const COND = '"Barlow Condensed", "Arial Narrow", sans-serif';
-const SANS = 'Barlow, "Helvetica Neue", Arial, sans-serif';
+/** DIN Pro, the brand font: self-hosted files in /public/fonts if present, otherwise the copy installed on the
+ *  computer (as on the Macs the printed planner is made on), then other DIN versions, then Barlow. */
+const DIN =
+  '"BB DIN Pro", "DIN Pro", "DINPro", "DIN Next LT Pro", "D-DIN", "DIN Alternate", Barlow, "Helvetica Neue", Arial, sans-serif';
+const DIN_FILES: [string, string][] = [
+  ["400", "/fonts/DINPro-Regular.woff2"],
+  ["500", "/fonts/DINPro-Medium.woff2"],
+  ["700", "/fonts/DINPro-Bold.woff2"],
+];
+
+/** Loads self-hosted DIN Pro files when the site has them (public/fonts); quietly skipped when it doesn't. */
+async function loadDin() {
+  if (typeof FontFace === "undefined") return;
+  await Promise.all(
+    DIN_FILES.map(async ([weight, url]) => {
+      try {
+        const face = new FontFace("BB DIN Pro", `url(${url})`, { weight });
+        await face.load();
+        document.fonts.add(face);
+      } catch {
+        /* not uploaded: the installed DIN Pro (or the next font) is used */
+      }
+    }),
+  );
+}
+
+/** Letter-spaced text (labels like "C O N F E R E N C E" on the printed planner). */
+function setSpacing(ctx: CanvasRenderingContext2D, px: number) {
+  (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${px}px`;
+}
 
 const M = 14; // page margin
 const LEGEND_COLS = 10;
@@ -126,14 +157,11 @@ function fit(ctx: CanvasRenderingContext2D, text: string, maxW: number) {
 
 export async function renderWallPlanner(input: WallPlannerInput): Promise<HTMLCanvasElement> {
   const { year, byDate: fullByDate } = input;
+  await loadDin();
   await Promise.all(
-    [
-      `800 40px ${COND}`,
-      `700 20px ${COND}`,
-      `500 20px ${COND}`,
-      `600 20px ${SANS}`,
-      `500 20px ${SANS}`,
-    ].map((f) => document.fonts?.load(f).catch(() => null)),
+    [`700 40px ${DIN}`, `500 20px ${DIN}`, `400 20px ${DIN}`].map((f) =>
+      document.fonts?.load(f).catch(() => null),
+    ),
   );
   const logo = await loadImage(input.logoUrl);
 
@@ -148,21 +176,24 @@ export async function renderWallPlanner(input: WallPlannerInput): Promise<HTMLCa
 
   // ---- Header ----
   if (logo) {
-    const h = 30;
-    ctx.drawImage(logo, M, 16, (logo.naturalWidth / logo.naturalHeight) * h, h);
+    const h = 34;
+    ctx.drawImage(logo, M, 14, (logo.naturalWidth / logo.naturalHeight) * h, h);
   }
   ctx.fillStyle = GREEN;
   ctx.textAlign = "center";
-  ctx.font = `500 36px ${COND}`;
+  ctx.font = `400 32px ${DIN}`;
+  setSpacing(ctx, 1.2);
   const name = input.title.replace(/\s+calendar$/i, "").trim() || input.title;
   ctx.fillText(fit(ctx, name.toUpperCase(), 330), REF_W / 2, 46);
-  ctx.textAlign = "right";
+  setSpacing(ctx, 0);
+  // Year, with the "Updated" date centred under it.
   ctx.fillStyle = YEAR_BLUE;
-  ctx.font = `800 46px ${COND}`;
-  ctx.fillText(String(year), REF_W - M, 46);
-  ctx.fillStyle = "#333";
-  ctx.font = `500 7.5px ${SANS}`;
-  ctx.fillText(`Updated ${format(input.updated ?? new Date(), "d MMM yyyy")}`, REF_W - M, 57);
+  ctx.font = `700 42px ${DIN}`;
+  const yearMid = REF_W - M - ctx.measureText(String(year)).width / 2;
+  ctx.fillText(String(year), yearMid, 47);
+  ctx.fillStyle = "#111";
+  ctx.font = `700 6.5px ${DIN}`;
+  ctx.fillText(`Updated ${format(input.updated ?? new Date(), "d MMM yyyy")}`, yearMid, 56);
 
   // ---- Colour keys ----
   const keyCache = new Map<string, { bg: string; ink: string }>();
@@ -186,8 +217,8 @@ export async function renderWallPlanner(input: WallPlannerInput): Promise<HTMLCa
       const { bg, ink } = keyColors(c);
       ctx.fillStyle = bg;
       ctx.fillRect(x, yy, w, h);
-      ctx.strokeStyle = "rgba(0,0,0,0.12)";
-      ctx.lineWidth = 0.4;
+      ctx.strokeStyle = "rgba(0,0,0,0.18)";
+      ctx.lineWidth = 0.5;
       ctx.strokeRect(x, yy, w, h);
       ctx.fillStyle = ink;
       ctx.textAlign = "left";
@@ -201,7 +232,7 @@ export async function renderWallPlanner(input: WallPlannerInput): Promise<HTMLCa
         [6, 3],
       ] as const) {
         size = sz;
-        ctx.font = `600 ${sz}px ${SANS}`;
+        ctx.font = `400 ${sz}px ${DIN}`;
         lines = wrap(ctx, c.label, w - 8, max);
         if (!lines.some((l) => l.endsWith("…"))) break;
       }
@@ -221,19 +252,24 @@ export async function renderWallPlanner(input: WallPlannerInput): Promise<HTMLCa
   if (topKeys.length) drawKeys(topKeys, 66, KEY_H);
 
   // ---- Grid ----
-  const gridTop = topKeys.length ? 106 : 68;
+  const gridTop = topKeys.length ? 108 : 68;
   const headH = 11;
-  const labelW = 36;
+  const labelW = 24;
   const gridBottom = REF_H - M - (bottomRows ? bottomH + 8 : 0);
   const rowH = (gridBottom - gridTop - headH) / 12;
   const colW = (REF_W - 2 * M - labelW) / PLANNER_COLS;
   const x0 = M + labelW;
 
+  // Weekday row: each name in its own light-blue cell, part of the grid (corner cell included).
+  ctx.fillStyle = HEAD_BG;
+  ctx.fillRect(M, gridTop, REF_W - 2 * M, headH);
   ctx.textAlign = "center";
-  ctx.fillStyle = NAVY;
-  ctx.font = `700 5.6px ${COND}`;
+  ctx.fillStyle = HEAD_INK;
+  ctx.font = `500 5.4px ${DIN}`;
+  setSpacing(ctx, 0.3);
   for (let c = 0; c < PLANNER_COLS; c++)
-    ctx.fillText(PLANNER_WEEKDAYS[c % 7].toUpperCase(), x0 + c * colW + colW / 2, gridTop + 7.8);
+    ctx.fillText(PLANNER_WEEKDAYS[c % 7].toUpperCase(), x0 + c * colW + colW / 2, gridTop + 7.4);
+  setSpacing(ctx, 0);
 
   // Bands vs dots, as on screen.
   const isDot = (e: CalendarEvent, d: string) =>
@@ -265,12 +301,15 @@ export async function renderWallPlanner(input: WallPlannerInput): Promise<HTMLCa
     const y = gridTop + headH + m * rowH;
     const offset = monthOffset(year, m);
     const total = getDaysInMonth(new Date(year, m, 1));
-    ctx.fillStyle = MONTH_BG;
+    // Month name in its light-blue cell, at the top like the day numbers.
+    ctx.fillStyle = HEAD_BG;
     ctx.fillRect(M, y, labelW, rowH);
-    ctx.fillStyle = NAVY;
-    ctx.textAlign = "left";
-    ctx.font = `700 6.8px ${COND}`;
-    ctx.fillText(format(new Date(year, m, 1), "MMM").toUpperCase(), M + 4, y + 9);
+    ctx.fillStyle = HEAD_INK;
+    ctx.textAlign = "center";
+    ctx.font = `500 5.8px ${DIN}`;
+    setSpacing(ctx, 0.3);
+    ctx.fillText(format(new Date(year, m, 1), "MMM").toUpperCase(), M + labelW / 2, y + 7.4);
+    setSpacing(ctx, 0);
 
     for (let col = 0; col < PLANNER_COLS; col++) {
       const x = x0 + col * colW;
@@ -370,12 +409,12 @@ export async function renderWallPlanner(input: WallPlannerInput): Promise<HTMLCa
       });
       // Day number (with a ring when someone's away, and dots for dot-style events).
       const top = list[0];
-      ctx.fillStyle = top ? inkOf(top, k) : NAVY;
+      ctx.fillStyle = top ? inkOf(top, k) : DAY_INK;
       ctx.textAlign = "center";
-      ctx.font = `600 6px ${SANS}`;
+      ctx.font = `400 5.8px ${DIN}`;
       ctx.fillText(String(day), x + colW / 2, y + 7);
       if (input.absences?.[k]?.length) {
-        ctx.strokeStyle = top ? inkOf(top, k) : NAVY;
+        ctx.strokeStyle = top ? inkOf(top, k) : DAY_INK;
         ctx.lineWidth = 0.5;
         ctx.beginPath();
         ctx.arc(x + colW / 2, y + 5, 3.8, 0, Math.PI * 2);
@@ -390,40 +429,51 @@ export async function renderWallPlanner(input: WallPlannerInput): Promise<HTMLCa
     }
   }
 
-  // Grid lines.
+  // Grid lines: every cell boxed in blue, the weekday row and month column included.
   ctx.strokeStyle = GRID;
-  ctx.lineWidth = 0.35;
+  ctx.lineWidth = 0.7;
+  const line = (ax: number, ay: number, bx: number, by: number) => {
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+  };
+  line(M, gridTop, REF_W - M, gridTop);
   for (let m = 0; m <= 12; m++) {
     const y = gridTop + headH + m * rowH;
-    ctx.beginPath();
-    ctx.moveTo(M, y);
-    ctx.lineTo(REF_W - M, y);
-    ctx.stroke();
+    line(M, y, REF_W - M, y);
   }
+  line(M, gridTop, M, gridBottom);
   for (let c = 0; c <= PLANNER_COLS; c++) {
     const x = x0 + c * colW;
-    ctx.beginPath();
-    ctx.moveTo(x, gridTop + headH);
-    ctx.lineTo(x, gridBottom);
-    ctx.stroke();
+    line(x, gridTop, x, gridBottom);
   }
-  ctx.strokeStyle = "#8F99A5";
-  ctx.lineWidth = 0.6;
-  ctx.strokeRect(M, gridTop + headH, REF_W - 2 * M, gridBottom - gridTop - headH);
 
   // Labels on top.
   for (const l of labels) {
     ctx.fillStyle = l.ink;
     ctx.textAlign = "center";
-    const size = l.upper ? 5.6 : 5.4;
-    ctx.font = `700 ${size}px ${COND}`;
+    const size = l.upper ? 5.4 : 5.2;
+    ctx.font = `500 ${size}px ${DIN}`;
+    // Spanning labels are letter-spaced capitals, as on the printed planner (tighter when space is short).
     const text = l.upper ? l.text.toUpperCase() : l.text;
+    setSpacing(ctx, 0);
     const lh = size + 1;
     const maxLines = Math.max(1, Math.min(l.lines, Math.floor(l.h / lh)));
-    const lines = maxLines > 1 ? wrap(ctx, text, l.w - 2, maxLines) : [fit(ctx, text, l.w - 2)];
+    const lines = maxLines > 1 ? wrap(ctx, text, l.w - 3, maxLines) : [fit(ctx, text, l.w - 3)];
     const startY = l.y + l.h / 2 - (lines.length * lh) / 2 + size * 0.85;
-    lines.forEach((t, i) => ctx.fillText(t, l.x + l.w / 2, startY + i * lh));
+    lines.forEach((t, i) => {
+      // Spread the letters into whatever room is left (up to the printed planner's wide spacing).
+      const gaps = Math.max(1, t.length);
+      const room = l.w - 4 - ctx.measureText(t).width;
+      const spacing = l.upper ? Math.max(0, Math.min(1.6, room / gaps)) : 0;
+      setSpacing(ctx, spacing);
+      // Letter spacing adds space after the last letter too: nudge left by half of it to stay centred.
+      ctx.fillText(t, l.x + l.w / 2 + spacing / 2, startY + i * lh);
+      setSpacing(ctx, 0);
+    });
   }
+  setSpacing(ctx, 0);
 
   // Remaining colour keys along the bottom.
   if (bottomRows) drawKeys(bottomKeys, gridBottom + 8, bottomKeyH);
