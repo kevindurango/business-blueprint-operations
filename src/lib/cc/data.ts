@@ -238,8 +238,12 @@ export async function createTask(a: Actor, fields: Partial<Task>, logText: strin
   return data.id as string;
 }
 
-export async function removeTask(a: Actor, t: Task) {
-  if (!a.isAdmin) return check(await db.rpc("cc_remove_my_task", { p_task: t.id }));
+/** Removes a task (and its steps); returns the removal time stamp, which restoreTask uses to bring back the same steps. */
+export async function removeTask(a: Actor, t: Task): Promise<string | null> {
+  if (!a.isAdmin) {
+    check(await db.rpc("cc_remove_my_task", { p_task: t.id }));
+    return null;
+  }
   const at = new Date().toISOString();
   await updateTask(
     a,
@@ -255,6 +259,7 @@ export async function removeTask(a: Actor, t: Task) {
       .eq("parent_id", t.id)
       .eq("removed", false),
   );
+  return at;
 }
 
 export async function restoreTask(a: Actor, t: Task) {

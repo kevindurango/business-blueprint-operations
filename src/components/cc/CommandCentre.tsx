@@ -10,6 +10,7 @@ import { useEventSync, useSyncRunning } from "@/lib/cc/use-event-sync";
 import { ContentSkeleton, Empty, LoadingPage } from "./bits";
 import { BulkBar, SelectionProvider } from "./Bulk";
 import { SearchButton } from "./Search";
+import { Shortcuts } from "./Shortcuts";
 import { HeroSlotProvider, useHeroSlot } from "./Hero";
 import { CcProvider, type AdminTab, type Nav } from "./context";
 import { FutureWork, Overview, PeopleView, Workload } from "./AdminViews";
@@ -100,6 +101,21 @@ export function CommandCentre() {
   const [sidebarOn, setSidebarOn] = useSidebarPref();
   const sidebar = { on: sidebarOn, set: setSidebarOn };
   useEffect(() => setNav(loadNav()), []);
+  // The browser tab names the page you're on ("Schedule · Marketing · Business Blueprint").
+  useEffect(() => {
+    const sec = sectionOf(nav.tab);
+    const page = sec?.items.find(([id]) => id === nav.tab)?.[1];
+    const team = {
+      mine: "My work",
+      team: "Projects",
+      meetings: "Meetings",
+      marketing: "Marketing",
+    }[nav.teamTab ?? "mine"];
+    document.title =
+      nav.mode === "team"
+        ? `${team} · Business Blueprint`
+        : `${[page, sec && page !== sec.label ? sec.label : null].filter(Boolean).join(" · ") || "Command Centre"} · Business Blueprint`;
+  }, [nav.mode, nav.tab, nav.teamTab]);
   // A tip opened on one page closes when you move to another.
   useEffect(() => closeTip(), [nav.tab, nav.mode]);
   const go = useCallback((patch: Partial<Nav>) => {
@@ -116,6 +132,7 @@ export function CommandCentre() {
     });
     window.scrollTo({ top: 0 });
   }, []);
+  const goTab = useCallback((tab: AdminTab) => go({ mode: "admin", tab, projectId: null }), [go]);
 
   const data = query.data;
   // A link from an email or Slack alert (/command?mk=<content id>): open that Marketing item, then tidy the address.
@@ -335,6 +352,7 @@ export function CommandCentre() {
 
   return (
     <CcProvider value={{ m: model, actor, nav: { ...nav, mode }, go, refresh }}>
+      <Shortcuts admin={mode === "admin"} onGo={goTab} />
       <Shell
         sidebar={sidebar}
         cc={{
@@ -459,9 +477,33 @@ function Shell({
 }) {
   const [slot, setSlot] = useHeroSlot();
   const user = useAuth().session?.user ?? null;
+  // Past the header band, a slim copy of the tabs stays at the top so navigation is always in reach.
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    if (!tabs) return;
+    const on = () => setStuck(window.scrollY > 220);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, [!!tabs]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <SidebarLayout on={sidebar.on} onHide={() => sidebar.set(false)} cc={cc}>
       <div className="cc-brand min-h-screen bg-[#F3F6FA] [--radius:0.5rem]">
+        {tabs && (
+          <div
+            aria-hidden={!stuck}
+            inert={!stuck}
+            data-sticky-nav
+            // Same look as the header band (cc-hero) without its sparkles and glow.
+            style={{ backgroundImage: "none" }}
+            className={cn(
+              "cc-hero fixed inset-x-0 top-0 z-40 bg-[#00254c]/95 shadow-lg backdrop-blur transition-transform duration-200",
+              stuck ? "translate-y-0" : "-translate-y-full",
+            )}
+          >
+            <div className="mx-auto w-full max-w-[1400px] px-4 pt-2 sm:px-6">{tabs}</div>
+          </div>
+        )}
         {/* Navy→blue band (style guide gradient) with the header, tabs and the page's title area */}
         <div className="cc-hero relative overflow-hidden text-white">
           <div className="relative mx-auto w-full max-w-[1400px] px-4 pb-20 sm:px-6">

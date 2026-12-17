@@ -61,7 +61,13 @@ export function SearchButton() {
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // The "/" shortcut (Shortcuts.tsx) opens it too.
+    const onOpenEvent = () => setOpen(true);
+    window.addEventListener("cc-open-search", onOpenEvent);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("cc-open-search", onOpenEvent);
+    };
   }, []);
 
   // Admins search everything they can see; in Team view, your own tasks and projects.

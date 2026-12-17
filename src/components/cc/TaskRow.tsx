@@ -25,7 +25,7 @@ import {
   compactFieldClass,
 } from "./bits";
 import { useSelection } from "./Bulk";
-import { useCc, useRun } from "./context";
+import { useCc, useRun, undoToast } from "./context";
 import { EvidenceBlock, LockNotice, SequencePanel, StepAdmin, stepState } from "./Steps";
 
 export function TaskList({
@@ -146,15 +146,32 @@ export function TaskRow({
     return () => window.removeEventListener(ADD_REF_EVENT, onAsk);
   }, [t.id]);
   const offerRef = () => window.dispatchEvent(new CustomEvent(ADD_REF_EVENT, { detail: t.id }));
+  // Back to how it was (Undo on the confirmation).
+  const undoStatus = () =>
+    void run(() => act.setStatus(t.id, t.status, t.blocked_reason ?? ""), "Undone");
   const setStatus = (s: TaskStatus) => {
     if (s === t.status) return;
     if (s === "blocked") return setOpen(true); // needs a reason: opens the details
     if (s === "done")
       return void run(() => act.setStatus(t.id, s)).then(
-        (ok) => ok && doneToast("Done. Nice work.", refs ? null : offerRef),
+        (ok) => ok && doneToast("Done. Nice work.", refs ? null : offerRef, undoStatus),
       );
-    void run(() => act.setStatus(t.id, s), `Saved: ${STATUS_LABEL[s]}`);
+    void run(() => act.setStatus(t.id, s)).then(
+      (ok) => ok && undoToast(`Saved: ${STATUS_LABEL[s]}`, undoStatus),
+    );
   };
+  const remove = () =>
+    void run(() =>
+      act.removeTask(actor, t).then((at) => {
+        const msg = `Removed: ${t.title.slice(0, 60)}`;
+        if (at && actor.isAdmin)
+          undoToast(
+            msg,
+            () => void run(() => act.restoreTask(actor, { ...t, removed_at: at }), "Restored"),
+          );
+        else toast.success(msg);
+      }),
+    );
 
   return (
     <li
@@ -339,9 +356,7 @@ export function TaskRow({
             variant="ghost"
             // Quiet until the row is hovered or focused (always shown on touch screens).
             className="text-muted-foreground transition-opacity hover:text-[var(--bb-bad-ink)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:hover)]:opacity-0"
-            onClick={() =>
-              void run(() => act.removeTask(actor, t), `Removed: ${t.title.slice(0, 60)}`)
-            }
+            onClick={remove}
           >
             Remove
           </Button>
@@ -355,11 +370,8 @@ export function TaskRow({
 const ADD_REF_EVENT = "cc-add-ref";
 
 /** "Done" message; when nothing is attached yet, with a button to add a link, file or note. */
-function doneToast(msg: string, offer: (() => void) | null) {
-  toast.success(
-    msg,
-    offer ? { action: { label: "Add a link, file or note", onClick: offer } } : undefined,
-  );
+function doneToast(msg: string, offer: (() => void) | null, undo: () => void) {
+  undoToast(msg, undo, offer ? { label: "Add a link or note", onClick: offer } : undefined);
 }
 
 function TaskBody({ t, addRef, onOfferRef }: { t: Task; addRef: number; onOfferRef: () => void }) {
@@ -391,6 +403,8 @@ function TaskBody({ t, addRef, onOfferRef }: { t: Task; addRef: number; onOfferR
     if (s === t.status && s !== "blocked") return;
     if (s === "blocked" && !reason) return setBlocking(true);
     const onBehalf = actor.isAdmin && t.person_id && t.person_id !== me ? firstName(person) : null;
+    const undo = () =>
+      void run(() => act.setStatus(t.id, t.status, t.blocked_reason ?? ""), "Undone");
     if (s === "done")
       return void run(() => act.setStatus(t.id, s, reason)).then((ok) => {
         if (!ok) return;
@@ -398,11 +412,14 @@ function TaskBody({ t, addRef, onOfferRef }: { t: Task; addRef: number; onOfferR
         doneToast(
           onBehalf ? `Done, recorded as ${actor.byLabel} for ${onBehalf}` : "Done. Nice work.",
           m.evidenceOf(t.id).length || isMain ? null : onOfferRef,
+          undo,
         );
       });
-    void run(() => act.setStatus(t.id, s, reason), `Saved: ${STATUS_LABEL[s]}`).then(
-      (ok) => ok && setBlocking(false),
-    );
+    void run(() => act.setStatus(t.id, s, reason)).then((ok) => {
+      if (!ok) return;
+      setBlocking(false);
+      undoToast(`Saved: ${STATUS_LABEL[s]}`, undo);
+    });
   };
 
   const activation = m.activation(t);
@@ -611,7 +628,21 @@ function TaskBody({ t, addRef, onOfferRef }: { t: Task; addRef: number; onOfferR
                 size="sm"
                 variant="ghost"
                 onClick={() =>
-                  void run(() => act.removeTask(actor, t), `Removed: ${t.title.slice(0, 60)}`)
+                  void run(() =>
+                    act.removeTask(actor, t).then((at) => {
+                      const msg = `Removed: ${t.title.slice(0, 60)}`;
+                      if (at && actor.isAdmin)
+                        undoToast(
+                          msg,
+                          () =>
+                            void run(
+                              () => act.restoreTask(actor, { ...t, removed_at: at }),
+                              "Restored",
+                            ),
+                        );
+                      else toast.success(msg);
+                    }),
+                  )
                 }
               >
                 Remove

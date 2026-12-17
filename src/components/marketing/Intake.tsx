@@ -603,6 +603,7 @@ export function MySubmissions({
           and it goes to the scheduler.
         </p>
         <Button
+          data-shortcut-new
           size="lg"
           className="mt-5 h-12 rounded-full px-8 text-base"
           onClick={() => input.current?.click()}

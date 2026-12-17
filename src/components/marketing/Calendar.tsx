@@ -405,6 +405,7 @@ export function MarketingCalendar({
               </Button>
             )}
             <Button
+              data-shortcut-new
               size="sm"
               onClick={() =>
                 onCreate({

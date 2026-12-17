@@ -166,7 +166,7 @@ export function CalendarDashboard() {
   );
   const [notificationVersion, setNotificationVersion] = useState(0);
   const [cursor, setCursor] = useState(initialCursor);
-  const [view, setView] = useState<"month" | "year">("year");
+  const [view, setView] = useState<"month" | "year" | "list">("year");
   const exportRef = useRef<HTMLDivElement>(null);
   const [exporting, setExporting] = useState(false);
 
@@ -177,8 +177,8 @@ export function CalendarDashboard() {
       exportRef.current.classList.add("calendar-pdf-export");
       await exportElementToPdf(
         exportRef.current,
-        pdfFileName(cursor, view, calendarTitle(calendarView)),
-        view === "month" && isMobile ? "portrait" : "landscape",
+        pdfFileName(cursor, view === "list" ? "month" : view, calendarTitle(calendarView)),
+        view === "list" || (view === "month" && isMobile) ? "portrait" : "landscape",
       );
     } catch (err) {
       console.error(err);
@@ -228,6 +228,10 @@ export function CalendarDashboard() {
   } | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const isMobile = useIsMobile();
+  // Phones open on the list (day by day): the year grid is too small to read there.
+  useEffect(() => {
+    if (isMobile) setView((v) => (v === "year" ? "list" : v));
+  }, [isMobile]);
   const [announcement, setAnnouncement] = useState("");
   const [moveMode, setMoveMode] = useState<{
     event: CalendarEvent;
@@ -840,6 +844,14 @@ export function CalendarDashboard() {
                   >
                     Year
                   </Button>
+                  <Button
+                    variant={view === "list" ? "default" : "ghost"}
+                    size="sm"
+                    className="rounded-full"
+                    onClick={() => setView("list")}
+                  >
+                    List
+                  </Button>
                 </div>
               </div>
             </div>
@@ -942,20 +954,24 @@ export function CalendarDashboard() {
           </div>
 
           <div className="card-elevated mt-4 rounded-2xl p-3 sm:p-5">
-            <div className="mb-4 flex items-center justify-between gap-3 px-1">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 px-1">
               <h2 className="bb-heading text-xl sm:text-2xl">
-                {view === "month" ? format(cursor, "MMMM yyyy") : format(cursor, "yyyy")}
+                {view === "year" ? format(cursor, "yyyy") : format(cursor, "MMMM yyyy")}
               </h2>
               <div className={`flex items-center gap-2 ${PDF_HIDE_CLASS}`}>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
+                      aria-label="Download"
                       variant="outline"
                       size="sm"
                       className="rounded-full"
                       disabled={exporting}
                     >
-                      <FileDown className="size-4" /> {exporting ? "Exporting…" : "Download"}
+                      <FileDown className="size-4" />{" "}
+                      <span className="hidden sm:inline">
+                        {exporting ? "Exporting…" : "Download"}
+                      </span>
                       <ChevronDown className="size-3.5" />
                     </Button>
                   </DropdownMenuTrigger>
@@ -982,7 +998,7 @@ export function CalendarDashboard() {
                   size="icon"
                   className="rounded-full"
                   aria-label="Previous"
-                  onClick={() => setCursor((c) => addMonths(c, view === "month" ? -1 : -12))}
+                  onClick={() => setCursor((c) => addMonths(c, view === "year" ? -12 : -1))}
                 >
                   <ChevronLeft className="size-4" />
                 </Button>
@@ -999,15 +1015,15 @@ export function CalendarDashboard() {
                   size="icon"
                   className="rounded-full"
                   aria-label="Next"
-                  onClick={() => setCursor((c) => addMonths(c, view === "month" ? 1 : 12))}
+                  onClick={() => setCursor((c) => addMonths(c, view === "year" ? 12 : 1))}
                 >
                   <ChevronRight className="size-4" />
                 </Button>
               </div>
             </div>
 
-            {view === "month" ? (
-              calendarView === "team" ? (
+            {view !== "year" ? (
+              calendarView === "team" && view === "month" ? (
                 <TeamMonthGrid
                   month={cursor}
                   byDate={byDate}
@@ -1021,7 +1037,7 @@ export function CalendarDashboard() {
                     setSelectedEvent(e);
                   }}
                 />
-              ) : isMobile ? (
+              ) : view === "list" || isMobile ? (
                 <AgendaView
                   month={cursor}
                   byDate={byDate}

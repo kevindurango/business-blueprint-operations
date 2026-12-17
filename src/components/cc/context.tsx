@@ -60,6 +60,19 @@ export function useCc() {
 }
 
 /** Run a save, show the outcome, and reload the data. Returns true on success. */
+/** A confirmation with an Undo button (for a few seconds), and optionally a second action. */
+export function undoToast(
+  message: string,
+  undo: () => void,
+  extra?: { label: string; onClick: () => void },
+) {
+  toast.success(message, {
+    duration: 7000,
+    action: { label: "Undo", onClick: undo },
+    ...(extra ? { cancel: { label: extra.label, onClick: extra.onClick } } : {}),
+  });
+}
+
 export function useRun() {
   const { refresh } = useCc();
   return useCallback(

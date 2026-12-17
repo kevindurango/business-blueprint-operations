@@ -10,13 +10,13 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Team Sign In — Business Blueprint Ops Calendar" },
+      { title: "Sign in · Business Blueprint" },
       {
         name: "description",
         content:
           "Sign in to the Business Blueprint operations calendar to add, edit or reschedule team events.",
       },
-      { property: "og:title", content: "Team Sign In — Business Blueprint Ops Calendar" },
+      { property: "og:title", content: "Sign in · Business Blueprint" },
       {
         property: "og:description",
         content: "Sign in to manage events on the Business Blueprint operations calendar.",

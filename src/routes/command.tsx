@@ -4,7 +4,7 @@ import { CommandCentre } from "@/components/cc/CommandCentre";
 export const Route = createFileRoute("/command")({
   head: () => ({
     meta: [
-      { title: "Command Centre — Business Blueprint" },
+      { title: "Command Centre · Business Blueprint" },
       {
         name: "description",
         content: "Business Blueprint's projects, milestones and team worklists.",

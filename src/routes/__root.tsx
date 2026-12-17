@@ -80,27 +80,26 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Calendar Dashboard — Monthly & Yearly Event Planner" },
+      { title: "Business Blueprint" },
       {
         name: "description",
         content:
-          "An interactive calendar dashboard with monthly and yearly views, day event badges and quick links to every event.",
+          "Business Blueprint's calendar and Command Centre: events, projects, tasks and marketing in one place.",
       },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Calendar Dashboard — Monthly & Yearly Event Planner" },
+      { name: "author", content: "Business Blueprint" },
+      { property: "og:title", content: "Business Blueprint" },
       {
         property: "og:description",
         content:
-          "An interactive calendar dashboard with monthly and yearly views, day event badges and quick links to every event.",
+          "Business Blueprint's calendar and Command Centre: events, projects, tasks and marketing in one place.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
-      { name: "twitter:title", content: "Calendar Dashboard — Monthly & Yearly Event Planner" },
+      { name: "twitter:title", content: "Business Blueprint" },
       {
         name: "twitter:description",
         content:
-          "An interactive calendar dashboard with monthly and yearly views, day event badges and quick links to every event.",
+          "Business Blueprint's calendar and Command Centre: events, projects, tasks and marketing in one place.",
       },
     ],
     links: [

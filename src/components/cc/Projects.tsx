@@ -59,8 +59,9 @@ const GAP_SHORT: Record<string, string> = {
 };
 
 function HealthPill({ pr, compact }: { pr: Project; compact?: boolean }) {
-  // Automatic event projects run by their tasks: on the cards, a status only shows once someone has set it.
-  if (compact && isAutoEventProject(pr) && !(pr.health && pr.health_reviewed)) return null;
+  // On the cards a status only shows once someone has set and reviewed it (an unreviewed "On track? · not
+  // reviewed" on every card was noise; the "Needs review" filter still finds them).
+  if (compact && !(pr.health && pr.health_reviewed)) return null;
   if (!pr.health)
     return <Pill className="border border-border text-muted-foreground">Status not set</Pill>;
   // On the cards an unreviewed default is shown as unreviewed, not as a confident green.
@@ -136,7 +137,7 @@ export function ProjectsView() {
         }
         action={
           !creating && (
-            <Button size="sm" onClick={() => setCreating(true)}>
+            <Button data-shortcut-new size="sm" onClick={() => setCreating(true)}>
               + New project
             </Button>
           )

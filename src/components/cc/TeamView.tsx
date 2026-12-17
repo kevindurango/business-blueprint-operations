@@ -2,7 +2,7 @@ import { UrgentPopup } from "./UrgentPopup";
 import { useWorkflowTiers } from "@/lib/cc/use-workflow-tiers";
 import { checkinLines } from "@/lib/cc/checkin";
 import { MeetingsView } from "./Meetings";
-import { Eye } from "lucide-react";
+import { Check, Eye } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -24,7 +24,7 @@ import {
   StatusPill,
   fieldClass,
 } from "./bits";
-import { useCc, useRun } from "./context";
+import { undoToast, useCc, useRun } from "./context";
 import { TaskList } from "./TaskRow";
 import { GateList } from "./Steps";
 import { RepeatField } from "./Recurring";
@@ -358,19 +358,31 @@ function CheckIn({ p }: { p: Person }) {
           />
         </div>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-1">
-        <span className="mr-1 text-xs text-muted-foreground">How are you going?</span>
-        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-          <Button
-            key={n}
-            size="sm"
-            variant={state.rating === n ? "default" : "outline"}
-            className="h-8 w-8 p-0"
-            onClick={() => setState({ ...state, rating: n })}
-          >
-            {n}
-          </Button>
-        ))}
+      <div className="mt-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-sm font-medium">How are you going?</span>
+          <span className="text-[11px] text-muted-foreground">1 rough · 10 great</span>
+        </div>
+        {/* Big enough to tap on a phone: two rows of five there, one row of ten on wider screens. */}
+        <div
+          className="mt-2 grid grid-cols-5 gap-1.5 sm:grid-cols-10"
+          role="radiogroup"
+          aria-label="How are you going, from 1 to 10"
+        >
+          {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+            <Button
+              key={n}
+              size="sm"
+              role="radio"
+              aria-checked={state.rating === n}
+              variant={state.rating === n ? "default" : "outline"}
+              className="h-11 w-full rounded-xl p-0 text-base sm:h-10"
+              onClick={() => setState({ ...state, rating: n })}
+            >
+              {n}
+            </Button>
+          ))}
+        </div>
       </div>
       <details className="mt-3">
         <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
@@ -402,6 +414,23 @@ function FocusCard({ p }: { p: Person }) {
       () => act.setFocus(p.id, m.now, ids),
       ids ? "Today's focus saved" : "Back to the suggestion",
     ).then((ok) => ok && setPicking(false));
+  // Reasons beyond the due date and status already shown (those were repeated: "Due tomorrow · Due tomorrow").
+  const whyExtra = (t: Task) =>
+    (focus.why?.get(t.id) ?? []).filter(
+      (w) => !/^(overdue|due)\b/i.test(w) && !/in progress/i.test(w),
+    );
+  // Tick it off here; locked steps (still waiting on another) can't be done yet.
+  const canTick = (t: Task) =>
+    (actor.isAdmin || t.person_id === m.data.myPersonId) && !m.isLocked(t) && !t.restricted;
+  const tick = (t: Task) =>
+    void run(() => act.setStatus(t.id, "done")).then(
+      (ok) =>
+        ok &&
+        undoToast(
+          `Done: ${t.title.slice(0, 60)}`,
+          () => void run(() => act.setStatus(t.id, t.status, t.blocked_reason ?? ""), "Undone"),
+        ),
+    );
   return (
     <Section
       className="mt-0 bg-gradient-to-br from-white to-[#EEF6FC] dark:from-card dark:to-secondary"
@@ -478,16 +507,26 @@ function FocusCard({ p }: { p: Person }) {
               <span className="font-display text-lg font-semibold text-muted-foreground">
                 {i + 1}
               </span>
-              <div>
+              <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {t.status !== "not_started" && <StatusPill status={t.status} />}
                   <span className="font-medium">{t.title}</span>
                 </div>
                 <div className="mt-0.5 text-xs text-muted-foreground">
-                  {m.where(t)} · {m.dueText(t)}
-                  {focus.why?.get(t.id) && ` · ${focus.why.get(t.id)!.join(", ")}`}
+                  {[m.where(t), m.dueText(t), ...whyExtra(t)].filter(Boolean).join(" · ")}
                 </div>
               </div>
+              {canTick(t) && (
+                <button
+                  type="button"
+                  onClick={() => tick(t)}
+                  aria-label={`Mark done: ${t.title}`}
+                  title="Mark done"
+                  className="grid size-8 shrink-0 place-items-center rounded-full border border-border text-muted-foreground transition hover:border-[var(--bb-green)] hover:bg-[var(--bb-green)]/15 hover:text-[var(--bb-good-ink)]"
+                >
+                  <Check className="size-4" />
+                </button>
+              )}
             </li>
           ))}
         </ol>

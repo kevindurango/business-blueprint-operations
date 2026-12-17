@@ -4,16 +4,17 @@ import { CalendarDashboard } from "@/components/CalendarDashboard";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Business Blueprint Ops Calendar — Monthly & Yearly Planner" },
+      { title: "Calendar · Business Blueprint" },
       {
         name: "description",
         content:
           "An interactive calendar dashboard with monthly and yearly views, day event badges and quick links to every event.",
       },
-      { property: "og:title", content: "Business Blueprint Ops Calendar — Monthly & Yearly Planner" },
+      { property: "og:title", content: "Calendar · Business Blueprint" },
       {
         property: "og:description",
-        content: "An interactive calendar dashboard with monthly and yearly views, day event badges and quick links to every event.",
+        content:
+          "An interactive calendar dashboard with monthly and yearly views, day event badges and quick links to every event.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
