@@ -363,9 +363,9 @@ function CheckIn({ p }: { p: Person }) {
           <span className="text-sm font-medium">How are you going?</span>
           <span className="text-[11px] text-muted-foreground">1 rough · 10 great</span>
         </div>
-        {/* Big enough to tap on a phone: two rows of five there, one row of ten on wider screens. */}
+        {/* One compact row of ten small circles (fits a phone screen too). */}
         <div
-          className="mt-2 grid grid-cols-5 gap-1.5 sm:grid-cols-10"
+          className="mt-2 flex flex-wrap gap-1"
           role="radiogroup"
           aria-label="How are you going, from 1 to 10"
         >
@@ -376,7 +376,7 @@ function CheckIn({ p }: { p: Person }) {
               role="radio"
               aria-checked={state.rating === n}
               variant={state.rating === n ? "default" : "outline"}
-              className="h-11 w-full rounded-xl p-0 text-base sm:h-10"
+              className="size-7 shrink-0 rounded-full p-0 text-xs sm:size-8 sm:text-sm"
               onClick={() => setState({ ...state, rating: n })}
             >
               {n}

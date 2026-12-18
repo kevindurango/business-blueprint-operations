@@ -74,11 +74,18 @@ import {
 } from "@/lib/marketing/drive-upload";
 import { MarketingCalendar } from "./Calendar";
 import { useMkRun } from "./ContentPanel";
+import {
+  fromDrop,
+  fromFolderInput,
+  isUploadable,
+  tidy,
+  type Picked,
+} from "@/lib/marketing/pick-files";
 import { Field, MkStatusPill, personName, whenText } from "./parts";
 
 const DEFAULT_TZ = "Australia/Sydney";
 
-function Pills({
+export function Pills({
   options,
   value,
   onChange,
@@ -114,14 +121,6 @@ function Pills({
     </div>
   );
 }
-
-/** Videos, images, PDFs, Word documents and ZIPs (some browsers leave the type blank: go by the name). */
-const isUploadable = (f: File) =>
-  /^(video|image)\//.test(f.type) ||
-  /^application\/(pdf|zip|x-zip-compressed|msword|vnd\.openxmlformats-officedocument\.wordprocessingml\.document)$/.test(
-    f.type,
-  ) ||
-  /\.(pdf|zip|docx?)$/i.test(f.name);
 
 // ---------------- Submission drawer (video editors) ----------------
 type Up = {
@@ -570,7 +569,8 @@ export function MySubmissions({
 }: {
   d: MkData;
   /** Open the upload drawer (with the file already chosen, when one was dropped or picked here). */
-  onNew: (file?: File) => void;
+  /** What was chosen or dropped: one file opens the usual upload, several (or a folder) the multi-file upload. */
+  onNew: (picked?: Picked) => void;
   onRevisions: () => void;
 }) {
   const sentBack = revisionsFor(d).length;
@@ -586,6 +586,7 @@ export function MySubmissions({
   const [showDone, setShowDone] = useState(false);
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
   return (
     <div className="mx-auto max-w-3xl">
       {sentBack > 0 && (
@@ -609,8 +610,13 @@ export function MySubmissions({
         onDrop={(e) => {
           e.preventDefault();
           setOver(false);
-          const f = e.dataTransfer.files?.[0];
-          if (f) onNew(f);
+          void fromDrop(e.dataTransfer).then((picked) =>
+            picked.files.length
+              ? onNew(picked)
+              : toast.error(
+                  "Nothing here to upload: choose videos, photos, graphics, PDFs, Word documents or ZIPs.",
+                ),
+          );
         }}
         className={cn(
           "flex flex-col items-center justify-center rounded-3xl border-2 border-dashed bg-card px-6 py-10 text-center shadow-[0_10px_30px_rgba(0,37,76,0.08)] transition sm:py-14",
@@ -622,8 +628,8 @@ export function MySubmissions({
         </span>
         <h2 className="mt-4 text-2xl font-bold text-[var(--bb-navy)]">Upload your content</h2>
         <p className="mt-1 max-w-md text-sm text-muted-foreground">
-          Drag a video, photo, graphic or file here, or click Upload content. Then pick its type,
-          and it goes to the scheduler.
+          Drag files or a whole folder here, or click Upload content. Then pick the type, and it
+          goes to the scheduler.
         </p>
         <Button
           data-shortcut-new
@@ -633,19 +639,44 @@ export function MySubmissions({
         >
           Upload content
         </Button>
-        <p className="mt-3 text-xs text-muted-foreground">
-          Large files are fine: it uploads straight to Google Drive.
+        <button
+          type="button"
+          className="mt-3 text-sm font-semibold text-[var(--bb-blue)] hover:underline"
+          onClick={() => folderInput.current?.click()}
+        >
+          or upload a whole folder
+        </button>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Large files and big folders are fine: they upload straight to Google Drive, 3 at a time.
         </p>
         <input
           ref={input}
           type="file"
+          multiple
           accept={UPLOAD_ACCEPT}
           className="sr-only"
           aria-label="Choose content to upload"
           onChange={(e) => {
-            const f = e.target.files?.[0];
+            const picked = tidy([...(e.target.files ?? [])]);
             e.target.value = "";
-            if (f) onNew(f);
+            if (picked.files.length) onNew(picked);
+          }}
+        />
+        <input
+          ref={folderInput}
+          type="file"
+          multiple
+          className="sr-only"
+          aria-label="Choose a folder to upload"
+          {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+          onChange={(e) => {
+            const picked = fromFolderInput(e.target.files);
+            e.target.value = "";
+            if (picked.files.length) onNew(picked);
+            else
+              toast.error(
+                "That folder has nothing to upload (videos, photos, graphics, PDFs, Word or ZIP).",
+              );
           }}
         />
       </div>
@@ -1010,14 +1041,25 @@ export function ScheduleDrawer({
         <div className="space-y-5 px-4 pb-8">
           {c.drive_file_id && (
             <div>
-              <div className="aspect-video w-full overflow-hidden rounded-xl bg-black">
-                <iframe
-                  title={`Preview of ${c.title}`}
-                  src={drivePreview(c.drive_file_id)}
-                  className="size-full"
-                  allow="autoplay"
-                />
-              </div>
+              {c.drive_mime_type === "application/vnd.google-apps.folder" ? (
+                // Several files submitted as one piece: Drive's grid of the folder's files.
+                <div className="h-72 w-full overflow-hidden rounded-xl border border-border bg-white">
+                  <iframe
+                    title={`Files in ${c.title}`}
+                    src={`https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(c.drive_file_id)}#grid`}
+                    className="size-full"
+                  />
+                </div>
+              ) : (
+                <div className="aspect-video w-full overflow-hidden rounded-xl bg-black">
+                  <iframe
+                    title={`Preview of ${c.title}`}
+                    src={drivePreview(c.drive_file_id)}
+                    className="size-full"
+                    allow="autoplay"
+                  />
+                </div>
+              )}
               <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>
                   {c.drive_file_name}

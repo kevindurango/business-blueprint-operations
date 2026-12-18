@@ -70,9 +70,20 @@ const toDriveFile = (text: string, file: File): DriveFile => {
   };
 };
 
+/** An upload folder made for several files (see createDriveFolderFn), with the token that lets us upload into it. */
+export interface UploadFolder {
+  id: string;
+  token: string;
+  webViewLink: string;
+}
+
 export async function uploadToDrive(
   file: File,
-  { onProgress, signal }: { onProgress: (fraction: number) => void; signal: AbortSignal },
+  {
+    onProgress,
+    signal,
+    parent,
+  }: { onProgress: (fraction: number) => void; signal: AbortSignal; parent?: UploadFolder },
 ): Promise<DriveFile> {
   if (!file.size) throw new Error("That file is empty.");
   const { uploadUrl } = await startDriveUploadFn({
@@ -81,6 +92,7 @@ export async function uploadToDrive(
       mimeType: file.type || "application/octet-stream",
       size: file.size,
       origin: window.location.origin,
+      parent: parent ? { id: parent.id, token: parent.token } : undefined,
     },
   });
   let offset = 0;
