@@ -1,6 +1,8 @@
 // Marketing: the content calendar, approvals, campaigns and (for managers) who has access; for video editors their
 // submissions, and for schedulers the "Ready to schedule" queue; "Revisions Needed" lists videos sent back for changes.
 // Only Marketing members and Command Centre admins get here; the database refuses everyone else anyway.
+import { BatchDrawer } from "./Batch";
+import type { Picked } from "@/lib/marketing/pick-files";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -61,7 +63,8 @@ type Panel =
   | { kind: "content"; id: string | null; defaults?: Record<string, unknown> }
   | { kind: "schedule"; id: string; date?: string }
   | { kind: "changes"; id: string; fromSchedule?: boolean }
-  | { kind: "submit"; revise?: string; file?: File };
+  | { kind: "submit"; revise?: string; file?: File }
+  | { kind: "batch"; picked: Picked };
 
 export function MarketingView({
   part,
@@ -211,7 +214,11 @@ export function MarketingView({
         {part === "submissions" && (
           <MySubmissions
             d={d}
-            onNew={(file) => setPanel({ kind: "submit", file })}
+            onNew={(picked) =>
+              picked && picked.files.length > 1
+                ? setPanel({ kind: "batch", picked })
+                : setPanel({ kind: "submit", file: picked?.files[0] })
+            }
             onRevisions={() => onPart("revisions")}
           />
         )}
@@ -293,6 +300,14 @@ export function MarketingView({
           onBack={
             panel.fromSchedule ? () => setPanel({ kind: "schedule", id: panel.id }) : undefined
           }
+        />
+      )}
+      {panel?.kind === "batch" && (
+        <BatchDrawer
+          files={panel.picked.files}
+          folderName={panel.picked.folderName}
+          skipped={panel.picked.skipped}
+          onClose={() => setPanel(null)}
         />
       )}
       {panel?.kind === "submit" && (

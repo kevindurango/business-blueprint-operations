@@ -142,6 +142,29 @@
        },
        "renameOutput": true,
        "outputKey": "file"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "typeValidation": "strict",
+         "version": 2
+        },
+        "conditions": [
+         {
+          "id": "9dfdadc6-186b-4f72-b383-1e75eb0f092b",
+          "leftValue": "={{ $json.body.action }}",
+          "rightValue": "folder",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "folder"
       }
      ]
     },
@@ -507,6 +530,43 @@
     1900,
     880
    ]
+  },
+  {
+   "parameters": {
+    "method": "POST",
+    "url": "https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id,name,webViewLink",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "googleDriveOAuth2Api",
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ name: $json.body.name, mimeType: 'application/vnd.google-apps.folder', parents: [($json.body.folderId || $json.folderId)] }) }}",
+    "options": {}
+   },
+   "id": "9adb3aac-c971-4cf1-877e-e2a70f891a6f",
+   "name": "Make the upload folder",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    700,
+    1220
+   ],
+   "onError": "continueErrorOutput",
+   "notes": "Several files submitted as one piece of content: a new folder in the Marketing folder for them. Pick the Google Drive credential here."
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ { id: $json.id, webViewLink: $json.webViewLink || ('https://drive.google.com/drive/folders/' + $json.id) } }}",
+    "options": {}
+   },
+   "id": "b0e21e74-f4ec-4190-b603-0f391bdf84bc",
+   "name": "Send the folder back",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    960,
+    1220
+   ]
   }
  ],
  "connections": {
@@ -558,6 +618,13 @@
     [
      {
       "node": "Look up the upload",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Make the upload folder",
       "type": "main",
       "index": 0
      }
@@ -731,6 +798,24 @@
     [
      {
       "node": "Filed",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Report the Google error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Make the upload folder": {
+   "main": [
+    [
+     {
+      "node": "Send the folder back",
       "type": "main",
       "index": 0
      }

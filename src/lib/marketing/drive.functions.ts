@@ -63,6 +63,40 @@ async function requireLevel(db: SupabaseClient, levels: string[]) {
     throw new Error("Only video editors and Marketing managers can upload videos.");
 }
 
+/** A folder made for a multi-file upload, with a token that proves this server made it for this person. Uploads
+ *  into a folder other than the Marketing folder are only accepted with that token, so nobody can point an upload
+ *  (or a discard) at some other Drive folder the n8n account can reach. */
+const parentSchema = z
+  .object({ id: z.string().regex(/^[A-Za-z0-9_-]{10,200}$/), token: z.string().min(20).max(200) })
+  .optional();
+
+async function sign(text: string) {
+  const secret = process.env["N8N_MARKETING_DRIVE_SECRET"]?.trim();
+  if (!secret)
+    throw new Error("Uploads aren't set up yet: add N8N_MARKETING_DRIVE_SECRET in Vercel.");
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(`marketing-folder:${secret}`),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(text)));
+  return btoa(String.fromCharCode(...mac)).replace(/[+/=]/g, (c) =>
+    c === "+" ? "-" : c === "/" ? "_" : "",
+  );
+}
+const folderToken = (folderId: string, userId: string) => sign(`${folderId}:${userId}`);
+
+/** The Drive folder to put an upload in: the Marketing folder, or a checked upload folder. */
+async function targetFolder(parent: z.infer<typeof parentSchema>, userId: string) {
+  if (!parent) return process.env["MARKETING_DRIVE_FOLDER_ID"]?.trim() || undefined;
+  if ((await folderToken(parent.id, userId)) !== parent.token)
+    throw new Error("That upload folder couldn't be checked. Start the upload again.");
+  return parent.id;
+}
+
 const ALLOWED =
   /^(video|image)\/|^application\/(pdf|zip|x-zip-compressed|octet-stream|msword|vnd\.openxmlformats-officedocument\.wordprocessingml\.document)$/;
 
@@ -80,11 +114,13 @@ export const startDriveUploadFn = createServerFn({ method: "POST" })
           .positive()
           .max(20 * 1024 ** 3),
         origin: z.string().url().max(300),
+        parent: parentSchema,
       })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
     await requireLevel(context.supabase as unknown as SupabaseClient, ["editor", "manager"]);
+    const folderId = await targetFolder(data.parent, context.userId);
     const mimeType = data.mimeType || "application/octet-stream";
     if (!ALLOWED.test(mimeType))
       throw new Error("Upload a video, photo, graphic, PDF, Word document or ZIP.");
@@ -95,7 +131,7 @@ export const startDriveUploadFn = createServerFn({ method: "POST" })
       size: data.size,
       // Google only lets the browser upload to the session from the site that asked for it.
       origin: new URL(data.origin).origin,
-      folderId: process.env["MARKETING_DRIVE_FOLDER_ID"]?.trim() || undefined,
+      folderId,
     });
     const uploadUrl = typeof out.uploadUrl === "string" ? out.uploadUrl : "";
     const local =
@@ -112,11 +148,14 @@ export const startDriveUploadFn = createServerFn({ method: "POST" })
 export const discardDriveFileFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
-    z.object({ fileId: z.string().regex(/^[A-Za-z0-9_-]{10,200}$/) }).parse(d),
+    z
+      .object({ fileId: z.string().regex(/^[A-Za-z0-9_-]{10,200}$/), parent: parentSchema })
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const db = context.supabase as unknown as SupabaseClient;
     await requireLevel(db, ["editor", "manager"]);
+    const folderId = await targetFolder(data.parent, context.userId);
     // Never a file that's already on submitted content.
     const used = await db
       .from("marketing_content")
@@ -125,12 +164,36 @@ export const discardDriveFileFn = createServerFn({ method: "POST" })
       .limit(1);
     if (used.data?.length) return { ok: false };
     // n8n only bins files that are in the Marketing folder.
+    const out = await callN8n({ action: "discard", fileId: data.fileId, folderId });
+    return { ok: out.ok === true };
+  });
+
+/** Makes a folder in the Marketing folder for several files submitted as one piece of content. */
+export const createDriveFolderFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ name: z.string().trim().min(1).max(200) }).parse(d))
+  .handler(async ({ data, context }) => {
+    await requireLevel(context.supabase as unknown as SupabaseClient, ["editor", "manager"]);
+    const name = data.name
+      .replace(/[\\/<>:"|?*]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 120);
     const out = await callN8n({
-      action: "discard",
-      fileId: data.fileId,
+      action: "folder",
+      name: name || "Upload",
       folderId: process.env["MARKETING_DRIVE_FOLDER_ID"]?.trim() || undefined,
     });
-    return { ok: out.ok === true };
+    const id = typeof out.id === "string" ? out.id : "";
+    if (!/^[A-Za-z0-9_-]{10,200}$/.test(id))
+      throw new Error(
+        'n8n couldn\'t make the folder. Re-import the latest n8n workflow (it has a new "folder" step) and pick the Google login on it.',
+      );
+    const link =
+      typeof out.webViewLink === "string" && /^https:\/\//.test(out.webViewLink)
+        ? out.webViewLink
+        : `https://drive.google.com/drive/folders/${id}`;
+    return { id, webViewLink: link, token: await folderToken(id, context.userId) };
   });
 
 /** Optional email / Slack alert to the schedulers (the in-app notification is made by the database). */
