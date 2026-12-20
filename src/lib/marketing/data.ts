@@ -239,6 +239,9 @@ const rows = async <T>(table: string, select: string, order = "id") =>
     await fetchAll<T>(
       (from, to) =>
         db.from(table).select(select).order(order).range(from, to) as unknown as Page<T>,
+      1000,
+      4,
+      `mk:${table}`,
     ),
   );
 
@@ -336,15 +339,23 @@ export function useEventContent(from: string, to: string, enabled: boolean) {
   });
 }
 
-/** Refresh Marketing (and the Command Centre, whose tasks follow Marketing content). */
+/** Refresh Marketing (and, in the background, the Command Centre, whose tasks follow Marketing content: nothing
+ *  waits for that one). */
 export function useMkRefresh() {
   const qc = useQueryClient();
-  return () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: MK_QUERY_KEY }),
-      qc.invalidateQueries({ queryKey: CC_QUERY_KEY }),
-    ]);
+  return () => {
+    void qc.invalidateQueries({ queryKey: CC_QUERY_KEY, exact: true });
+    return qc.invalidateQueries({ queryKey: MK_QUERY_KEY });
+  };
 }
+
+/** The on-screen change for a content edit (before the database answers). */
+export const patchContent =
+  (id: string, change: Partial<MkContent>) =>
+  (d: MkData): MkData => ({
+    ...d,
+    content: d.content.map((c) => (c.id === id ? { ...c, ...change } : c)),
+  });
 
 // ---------- Permissions (mirrors the database rules, to show only what works) ----------
 export function canEdit(d: MkData, c: MkContent) {

@@ -1,6 +1,8 @@
 import { cn } from "@/lib/utils";
 // Selecting several tasks at once (admins) and acting on them together: mark done, confirm not done,
 // reassign, or change the date. Each change is saved like a single edit, so every task keeps its history.
+import { useQueryClient } from "@tanstack/react-query";
+import { CC_QUERY_KEY, patchTasks, statusPatch, type CcLoad, type CcPatch } from "@/lib/cc/data";
 import { confirmAction } from "@/components/ConfirmHost";
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -44,6 +46,7 @@ export const useSelection = () => useContext(SelCtx);
 export function BulkBar() {
   const sel = useSelection();
   const { m, actor, refresh } = useCc();
+  const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [who, setWho] = useState("");
   const [date, setDate] = useState("");
@@ -59,6 +62,8 @@ export function BulkBar() {
     list: Task[],
     fn: (t: Task) => Promise<unknown>,
     ask: string,
+    /** The change to show at once (before the database has answered). */
+    patch?: CcPatch,
   ) => {
     if (!list.length) return;
     if (
@@ -71,17 +76,25 @@ export function BulkBar() {
     )
       return;
     setBusy(true);
+    if (patch) {
+      await qc.cancelQueries({ queryKey: CC_QUERY_KEY, exact: true });
+      qc.setQueryData<CcLoad | null>(CC_QUERY_KEY, (d) => (d ? patch(d) : d));
+    }
     let ok = 0;
     const failed: string[] = [];
-    for (const t of list) {
-      try {
-        await fn(t);
-        ok += 1;
-      } catch (e) {
-        failed.push(`${t.title.slice(0, 40)}: ${e instanceof Error ? e.message : "couldn't save"}`);
-      }
+    // Six at a time rather than one after another.
+    for (let i = 0; i < list.length; i += 6) {
+      const results = await Promise.allSettled(list.slice(i, i + 6).map((t) => fn(t)));
+      results.forEach((r, j) => {
+        if (r.status === "fulfilled") ok += 1;
+        else
+          failed.push(
+            `${list[i + j].title.slice(0, 40)}: ${r.reason instanceof Error ? r.reason.message : "couldn't save"}`,
+          );
+      });
     }
-    await refresh();
+    // The reload replaces the on-screen change with the real data (and undoes it where a save failed).
+    void refresh();
     setBusy(false);
     if (ok) toast.success(`${label}: ${plural(ok, "task")}`);
     if (failed.length) toast.error(`${plural(failed.length, "task")} not changed. ${failed[0]}`);
@@ -101,6 +114,10 @@ export function BulkBar() {
               tasks.filter((t) => t.status !== "done" && !m.isMain(t)),
               (t) => act.setStatus(t.id, "done"),
               `Mark ${plural(tasks.filter((t) => t.status !== "done" && !m.isMain(t)).length, "task")} done?`,
+              statusPatch(
+                tasks.filter((t) => t.status !== "done" && !m.isMain(t)).map((t) => t.id),
+                "done",
+              ),
             )
           }
         >
@@ -124,6 +141,10 @@ export function BulkBar() {
                     "Confirmed not done: now overdue against the original date",
                   ),
                 `Confirm ${plural(toConfirm.length, "task")} as not done?`,
+                patchTasks(
+                  toConfirm.map((t) => t.id),
+                  { needs_confirmation: false },
+                ),
               )
             }
           >
@@ -163,6 +184,10 @@ export function BulkBar() {
                     `Reassigned from ${m.person(t.person_id)?.name ?? "Unassigned"} to ${toName}`,
                   ),
                 `Reassign ${plural(tasks.length, "task")} to ${toName}?`,
+                patchTasks(
+                  tasks.map((t) => t.id),
+                  { person_id: to },
+                ),
               ).then(() => setWho(""));
             }}
           >
@@ -201,6 +226,10 @@ export function BulkBar() {
                         `Due date changed to ${fmtDate(date)}`,
                       ),
                 `Set ${plural(tasks.length, "task")} to ${fmtDate(date)}?`,
+                patchTasks(
+                  tasks.map((t) => t.id),
+                  (t) => (t.original_due !== null ? { revised_due: date } : { due: date }),
+                ),
               ).then(() => setDate(""))
             }
           >

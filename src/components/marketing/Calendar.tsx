@@ -1,5 +1,6 @@
 // The Marketing calendar: month, week, day, list and board views of content by publish date, with filters,
 // drag-and-drop rescheduling (and moving between stages on the board), and event workflow content alongside.
+import { patchContent } from "@/lib/marketing/data";
 import { confirmAction } from "@/components/ConfirmHost";
 import { useEffect, useMemo, useState, type DragEvent } from "react";
 import { toast } from "sonner";
@@ -212,7 +213,9 @@ export function MarketingCalendar({
       return void toast.error(
         "Only its assignee, creator, collaborators or a manager can reschedule it.",
       );
-    void run(() => updateContent(c.id, { publish_date: date }), `Moved to ${fmtDate(date)}`);
+    void run(() => updateContent(c.id, { publish_date: date }), `Moved to ${fmtDate(date)}`, {
+      patch: patchContent(c.id, { publish_date: date }),
+    });
   };
   // Drag a card onto a stage on the board.
   const onDropStatus = (to: MkStatus) => (e: DragEvent) => {
@@ -235,7 +238,9 @@ export function MarketingCalendar({
     if (to === "internal_review")
       return void run(() => submitForReview(c.id), "Submitted for review");
     if (to === "approved" && c.status === "scheduled")
-      return void run(() => setStatus(c.id, to), "Back to approved");
+      return void run(() => setStatus(c.id, to), "Back to approved", {
+        patch: patchContent(c.id, { status: to }),
+      });
     if (to === "revisions_required" && c.uploaded_by) {
       onOpen(c.id);
       return void toast("Use Request Changes to send the video back to its editor.");
@@ -249,7 +254,9 @@ export function MarketingCalendar({
       );
     }
     if (to === "archived") return void run(() => archive(c.id), "Archived");
-    void run(() => setStatus(c.id, to), `Moved to ${statusOf(to).label}`);
+    void run(() => setStatus(c.id, to), `Moved to ${statusOf(to).label}`, {
+      patch: patchContent(c.id, { status: to }),
+    });
   };
 
   const chip = (c: MkContent, compact = false) => {

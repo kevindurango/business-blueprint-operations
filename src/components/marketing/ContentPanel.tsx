@@ -1,5 +1,6 @@
 // One content piece: create or edit it, its files and links, the workflow buttons, review history, activity
 // and comments. Opens as a side panel over the calendar.
+import { useQueryClient } from "@tanstack/react-query";
 import { friendlyError } from "@/lib/friendly-error";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -48,6 +49,7 @@ import {
   type ContentInput,
   type MkActivity,
   type MkContent,
+  MK_QUERY_KEY,
   type MkData,
   type MkStatus,
 } from "@/lib/marketing/data";
@@ -117,18 +119,33 @@ const toForm = (c: MkContent): Form => {
   return f;
 };
 
+/** Runs a Marketing save and shows the outcome. Returns as soon as the database has accepted it; the data reloads
+ *  in the background. `patch` changes the screen at once (undone if the save fails); `wait` waits for the reload
+ *  (when the caller needs the new data straight after, e.g. to open what it just created). */
 export function useMkRun() {
   const refresh = useMkRefresh();
-  return async (fn: () => Promise<unknown>, ok?: string) => {
+  const qc = useQueryClient();
+  return async (
+    fn: () => Promise<unknown>,
+    ok?: string,
+    opts?: { patch?: (d: MkData) => MkData; wait?: boolean },
+  ) => {
+    const before = qc.getQueryData<MkData>(MK_QUERY_KEY);
+    if (opts?.patch && before) {
+      await qc.cancelQueries({ queryKey: MK_QUERY_KEY, exact: true });
+      qc.setQueryData<MkData>(MK_QUERY_KEY, (d) => (d ? opts.patch!(d) : d));
+    }
     try {
       await fn();
       if (ok) toast.success(ok);
       return true;
     } catch (e) {
+      if (opts?.patch && before) qc.setQueryData(MK_QUERY_KEY, before);
       toast.error(friendlyError(e, "Couldn't save. Try again."));
       return false;
     } finally {
-      await refresh();
+      if (opts?.wait) await refresh();
+      else void refresh();
     }
   };
 }
@@ -266,10 +283,14 @@ export function ContentPanel({
     };
     if (creating) {
       let newId = "";
-      const ok = await run(async () => {
-        newId = await createContent(input, platforms);
-        if (collabs.length) await setCollaborators(newId, collabs);
-      }, "Content created");
+      const ok = await run(
+        async () => {
+          newId = await createContent(input, platforms);
+          if (collabs.length) await setCollaborators(newId, collabs);
+        },
+        "Content created",
+        { wait: true }, // it opens straight away, so it must be loaded
+      );
       setBusy(false);
       if (ok && newId) onOpen(newId);
       return ok;

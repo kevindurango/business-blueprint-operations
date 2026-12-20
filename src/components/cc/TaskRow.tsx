@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { dayDiff, fmtDate, fmtTime } from "@/lib/cc/dates";
 import { firstName, isOpen, late } from "@/lib/cc/compute";
 import * as act from "@/lib/cc/data";
+import { dropTasks, statusPatch } from "@/lib/cc/data";
 import {
   PRIORITIES,
   PRIORITY_LABEL,
@@ -149,15 +150,17 @@ export function TaskRow({
   const offerRef = () => window.dispatchEvent(new CustomEvent(ADD_REF_EVENT, { detail: t.id }));
   // Back to how it was (Undo on the confirmation).
   const undoStatus = () =>
-    void run(() => act.setStatus(t.id, t.status, t.blocked_reason ?? ""), "Undone");
+    void run(() => act.setStatus(t.id, t.status, t.blocked_reason ?? ""), "Undone", {
+      patch: statusPatch(t.id, t.status, t.blocked_reason ?? ""),
+    });
   const setStatus = (s: TaskStatus) => {
     if (s === t.status) return;
     if (s === "blocked") return setOpen(true); // needs a reason: opens the details
     if (s === "done")
-      return void run(() => act.setStatus(t.id, s)).then(
-        (ok) => ok && doneToast("Done. Nice work.", refs ? null : offerRef, undoStatus),
-      );
-    void run(() => act.setStatus(t.id, s)).then(
+      return void run(() => act.setStatus(t.id, s), undefined, {
+        patch: statusPatch(t.id, s),
+      }).then((ok) => ok && doneToast("Done. Nice work.", refs ? null : offerRef, undoStatus));
+    void run(() => act.setStatus(t.id, s), undefined, { patch: statusPatch(t.id, s) }).then(
       (ok) => ok && undoToast(`Saved: ${STATUS_LABEL[s]}`, undoStatus),
     );
   };
@@ -361,11 +364,7 @@ const ADD_REF_EVENT = "cc-add-ref";
 
 /** "Done" message; when nothing is attached yet, with a button to add a link, file or note. */
 /** Removes a task. Admins get an Undo afterwards; anyone else can't bring it back, so they're asked first. */
-async function removeWithCheck(
-  actor: act.Actor,
-  t: Task,
-  run: (fn: () => Promise<unknown>, ok?: string) => Promise<boolean>,
-) {
+async function removeWithCheck(actor: act.Actor, t: Task, run: ReturnType<typeof useRun>) {
   if (
     !actor.isAdmin &&
     !(await confirmAction({
@@ -376,16 +375,19 @@ async function removeWithCheck(
     }))
   )
     return;
-  void run(() =>
-    act.removeTask(actor, t).then((at) => {
-      const msg = `Removed: ${t.title.slice(0, 60)}`;
-      if (at && actor.isAdmin)
-        undoToast(
-          msg,
-          () => void run(() => act.restoreTask(actor, { ...t, removed_at: at }), "Restored"),
-        );
-      else toast.success(msg);
-    }),
+  void run(
+    () =>
+      act.removeTask(actor, t).then((at) => {
+        const msg = `Removed: ${t.title.slice(0, 60)}`;
+        if (at && actor.isAdmin)
+          undoToast(
+            msg,
+            () => void run(() => act.restoreTask(actor, { ...t, removed_at: at }), "Restored"),
+          );
+        else toast.success(msg);
+      }),
+    undefined,
+    { patch: dropTasks(t.id) },
   );
 }
 
@@ -423,9 +425,13 @@ function TaskBody({ t, addRef, onOfferRef }: { t: Task; addRef: number; onOfferR
     if (s === "blocked" && !reason) return setBlocking(true);
     const onBehalf = actor.isAdmin && t.person_id && t.person_id !== me ? firstName(person) : null;
     const undo = () =>
-      void run(() => act.setStatus(t.id, t.status, t.blocked_reason ?? ""), "Undone");
+      void run(() => act.setStatus(t.id, t.status, t.blocked_reason ?? ""), "Undone", {
+        patch: statusPatch(t.id, t.status, t.blocked_reason ?? ""),
+      });
     if (s === "done")
-      return void run(() => act.setStatus(t.id, s, reason)).then((ok) => {
+      return void run(() => act.setStatus(t.id, s, reason), undefined, {
+        patch: statusPatch(t.id, s, reason),
+      }).then((ok) => {
         if (!ok) return;
         setBlocking(false);
         doneToast(
@@ -434,7 +440,9 @@ function TaskBody({ t, addRef, onOfferRef }: { t: Task; addRef: number; onOfferR
           undo,
         );
       });
-    void run(() => act.setStatus(t.id, s, reason)).then((ok) => {
+    void run(() => act.setStatus(t.id, s, reason), undefined, {
+      patch: statusPatch(t.id, s, reason),
+    }).then((ok) => {
       if (!ok) return;
       setBlocking(false);
       undoToast(`Saved: ${STATUS_LABEL[s]}`, undo);

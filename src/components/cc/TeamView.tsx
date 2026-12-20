@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { dayDiff, fmtDate, fmtTime, isMonday, plural } from "@/lib/cc/dates";
 import { firstName, isOpen, late, order } from "@/lib/cc/compute";
 import * as act from "@/lib/cc/data";
+import { statusPatch } from "@/lib/cc/data";
 import { PRIORITIES, PRIORITY_LABEL, type Person, type Task } from "@/lib/cc/types";
 import {
   Card,
@@ -423,12 +424,17 @@ function FocusCard({ p }: { p: Person }) {
   const canTick = (t: Task) =>
     (actor.isAdmin || t.person_id === m.data.myPersonId) && !m.isLocked(t) && !t.restricted;
   const tick = (t: Task) =>
-    void run(() => act.setStatus(t.id, "done")).then(
+    void run(() => act.setStatus(t.id, "done"), undefined, {
+      patch: statusPatch(t.id, "done"),
+    }).then(
       (ok) =>
         ok &&
         undoToast(
           `Done: ${t.title.slice(0, 60)}`,
-          () => void run(() => act.setStatus(t.id, t.status, t.blocked_reason ?? ""), "Undone"),
+          () =>
+            void run(() => act.setStatus(t.id, t.status, t.blocked_reason ?? ""), "Undone", {
+              patch: statusPatch(t.id, t.status, t.blocked_reason ?? ""),
+            }),
         ),
     );
   return (

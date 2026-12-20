@@ -3,24 +3,34 @@
 // a time, side by side, instead of one after another.
 type Page<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
 
-/** `page(from, to)` reads rows from..to (inclusive), with a stable order (e.g. by id). */
+/** How many pages each list had last time it was read (by `key`), so the next read asks for them all at once. */
+const lastPages = new Map<string, number>();
+
+/** `page(from, to)` reads rows from..to (inclusive), with a stable order (e.g. by id). With a `key` (e.g. the
+ *  table's name), a list read before is fetched in one round: all the pages it had last time, side by side. */
 export async function fetchAll<T>(
   page: (from: number, to: number) => Page<T>,
   size = 1000,
   together = 4,
+  key?: string,
 ): Promise<{ data: T[]; error: { message: string } | null }> {
-  const first = await page(0, size - 1);
-  if (first.error) return { data: [], error: first.error };
-  const out: T[] = [...(first.data ?? [])];
-  if (!first.data || first.data.length < size) return { data: out, error: null };
-  for (let from = size; ; from += size * together) {
+  const out: T[] = [];
+  const done = () => {
+    if (key) lastPages.set(key, Math.floor(out.length / size) + 1);
+    return { data: out, error: null };
+  };
+  // First round: the pages it had last time (one page the first time).
+  let n = Math.max(1, key ? (lastPages.get(key) ?? 1) : 1);
+  for (let from = 0; ;) {
     const batch = await Promise.all(
-      Array.from({ length: together }, (_, i) => page(from + i * size, from + (i + 1) * size - 1)),
+      Array.from({ length: n }, (_, i) => page(from + i * size, from + (i + 1) * size - 1)),
     );
     for (const { data, error } of batch) {
       if (error) return { data: out, error };
       out.push(...(data ?? []));
-      if (!data || data.length < size) return { data: out, error: null };
+      if (!data || data.length < size) return done();
     }
+    from += n * size;
+    n = together;
   }
 }

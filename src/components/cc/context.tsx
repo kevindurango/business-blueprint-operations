@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { friendlyError } from "@/lib/friendly-error";
 import { toast } from "sonner";
 import type { Model } from "@/lib/cc/compute";
-import type { Actor } from "@/lib/cc/data";
+import { CC_QUERY_KEY, type Actor, type CcLoad, type CcPatch } from "@/lib/cc/data";
 
 export type AdminTab =
   | "overview"
@@ -60,7 +61,6 @@ export function useCc() {
   return v;
 }
 
-/** Run a save, show the outcome, and reload the data. Returns true on success. */
 /** A confirmation with an Undo button (for a few seconds), and optionally a second action. */
 export function undoToast(
   message: string,
@@ -74,21 +74,38 @@ export function undoToast(
   });
 }
 
+/** Runs a save and shows the outcome. Returns true on success, as soon as the database has accepted it: the
+ *  reload of the data runs in the background (the screen updates when it lands), so a save doesn't wait for a
+ *  full reload. Pass `patch` to change the screen at once (undone if the save fails), or `wait` when the caller
+ *  needs the reloaded data straight after. */
 export function useRun() {
   const { refresh } = useCc();
+  const qc = useQueryClient();
   return useCallback(
-    async (fn: () => Promise<unknown>, success?: string) => {
+    async (
+      fn: () => Promise<unknown>,
+      success?: string,
+      opts?: { patch?: CcPatch; wait?: boolean },
+    ) => {
+      const before = qc.getQueryData<CcLoad | null>(CC_QUERY_KEY);
+      if (opts?.patch && before) {
+        // Stop a reload that's under way from overwriting the change with older data.
+        await qc.cancelQueries({ queryKey: CC_QUERY_KEY, exact: true });
+        qc.setQueryData<CcLoad | null>(CC_QUERY_KEY, (d) => (d ? opts.patch!(d) : d));
+      }
       try {
         await fn();
         if (success) toast.success(success);
         return true;
       } catch (e) {
+        if (opts?.patch && before) qc.setQueryData(CC_QUERY_KEY, before);
         toast.error(friendlyError(e, "Couldn't save. Reload and try again."));
         return false;
       } finally {
-        await refresh();
+        if (opts?.wait) await refresh();
+        else void refresh();
       }
     },
-    [refresh],
+    [refresh, qc],
   );
 }

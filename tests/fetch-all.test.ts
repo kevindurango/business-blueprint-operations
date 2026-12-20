@@ -35,3 +35,27 @@ describe("fetchAll", () => {
     expect(r.data).toEqual(table(20));
   });
 });
+
+describe("fetchAll with a key", () => {
+  test("a second read asks for all the pages it had last time at once", async () => {
+    const rows = table(23); // 3 pages of 10
+    const first: [number, number][] = [];
+    expect((await fetchAll(pager(rows, first), 10, 4, "t-key")).data).toEqual(rows);
+    // Then it grows past what it had: still read completely, in order.
+    const bigger = table(47);
+    const second: [number, number][] = [];
+    const starts: number[] = [];
+    const r = await fetchAll(
+      (from, to) => {
+        starts.push(from);
+        return pager(bigger, second)(from, to);
+      },
+      10,
+      4,
+      "t-key",
+    );
+    expect(r.data).toEqual(bigger);
+    // First round: the 3 pages it had before, side by side.
+    expect(starts.slice(0, 3)).toEqual([0, 10, 20]);
+  });
+});

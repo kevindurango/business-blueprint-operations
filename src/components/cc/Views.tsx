@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { addDays, fmtDate } from "@/lib/cc/dates";
 import { firstName, isOpen, late } from "@/lib/cc/compute";
 import * as act from "@/lib/cc/data";
+import { statusPatch } from "@/lib/cc/data";
 import { STATUS_LABEL, type Milestone, type Task, type TaskStatus } from "@/lib/cc/types";
 import { DuePill, Pill } from "./bits";
 import { useCc, useRun, undoToast } from "./context";
@@ -45,12 +46,17 @@ export function ProjectBoard({ tasks }: { tasks: Task[] }) {
       reason = window.prompt(`What's blocking "${t.title}"?`)?.trim() ?? "";
       if (!reason) return;
     }
-    void run(() => act.setStatus(t.id, to, reason)).then(
+    void run(() => act.setStatus(t.id, to, reason), undefined, {
+      patch: statusPatch(t.id, to, reason),
+    }).then(
       (ok) =>
         ok &&
         undoToast(
           `Moved to ${STATUS_LABEL[to]}`,
-          () => void run(() => act.setStatus(t.id, t.status, t.blocked_reason ?? ""), "Undone"),
+          () =>
+            void run(() => act.setStatus(t.id, t.status, t.blocked_reason ?? ""), "Undone", {
+              patch: statusPatch(t.id, t.status, t.blocked_reason ?? ""),
+            }),
         ),
     );
   };

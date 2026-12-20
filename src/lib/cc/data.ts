@@ -30,10 +30,15 @@ export const CC_QUERY_KEY = ["command-centre"] as const;
 /** Every row of a table (read in pages: the database returns at most 1,000 rows per request). `order`: a column
  *  that gives a stable order (its id), when the table has one. */
 async function rows<T>(table: string, order: string | null = "id"): Promise<T[]> {
-  const { data, error } = await fetchAll<T>((from, to) => {
-    const q = db.from(table).select("*");
-    return (order ? q.order(order) : q).range(from, to);
-  });
+  const { data, error } = await fetchAll<T>(
+    (from, to) => {
+      const q = db.from(table).select("*");
+      return (order ? q.order(order) : q).range(from, to);
+    },
+    1000,
+    4,
+    `cc:${table}`,
+  );
   if (error) throw new Error(error.message);
   return data;
 }
@@ -50,7 +55,19 @@ export interface CcLoad extends CcData {
   byLabel: string;
 }
 
-async function loadAll(): Promise<CcLoad | null> {
+/** Who's signed in, plus the once-in-a-while jobs (topping up repeating tasks, reading office closures). Done on
+ *  the first load and then at most every 10 minutes, not on every reload after a save: a reload after a save is
+ *  just one round of reads. */
+let setup: {
+  at: number;
+  user: string;
+  isAdmin: boolean;
+  myPersonId: string | null;
+  byLabel: string;
+} | null = null;
+const SETUP_EVERY = 10 * 60_000;
+
+async function loadSetup(user: string) {
   const [admin, me, label] = await Promise.all([
     db.rpc("cc_is_admin"),
     db.rpc("cc_my_person"),
@@ -59,23 +76,38 @@ async function loadAll(): Promise<CcLoad | null> {
   if (admin.error) throw new Error(admin.error.message);
   const isAdmin = Boolean(admin.data);
   const myPersonId = (me.data as string | null) ?? null;
+  if (isAdmin || myPersonId) {
+    // Top up repeating tasks before reading tasks (does nothing until the repeating-tasks migration has run), and
+    // read the office closures ("Office closed" on the calendar: no task starts while the office is closed).
+    const [, closed] = await Promise.all([
+      db.rpc("cc_generate_recurring"),
+      db.from("custom_events").select("title,date,end_date").eq("category", "teamaway"),
+    ]);
+    setOfficeClosures(
+      ((closed.data ?? []) as { title: string; date: string; end_date: string | null }[]).map(
+        (c) => ({ title: c.title, start: c.date, end: c.end_date ?? c.date }),
+      ),
+    );
+  }
+  setup = {
+    at: Date.now(),
+    user,
+    isAdmin,
+    myPersonId,
+    byLabel: (label.data as string) || (isAdmin ? "Admin" : "Team member"),
+  };
+  return setup;
+}
+
+async function loadAll(): Promise<CcLoad | null> {
+  // The signed-in user (read locally, no request): a different user redoes the setup.
+  const user = (await supabase.auth.getSession()).data.session?.user.id ?? "";
+  const s =
+    setup && setup.user === user && Date.now() - setup.at < SETUP_EVERY
+      ? setup
+      : await loadSetup(user);
+  const { isAdmin, myPersonId } = s;
   if (!isAdmin && !myPersonId) return null; // signed in, but not on the team list
-  // Top up repeating tasks before reading tasks (does nothing until the repeating-tasks migration has run).
-  await db.rpc("cc_generate_recurring");
-  // Office closures ("Office closed" on the calendar): no task starts while the office is closed.
-  const closed = await db
-    .from("custom_events")
-    .select("title,date,end_date")
-    .eq("category", "teamaway");
-  setOfficeClosures(
-    ((closed.data ?? []) as { title: string; date: string; end_date: string | null }[]).map(
-      (c) => ({
-        title: c.title,
-        start: c.date,
-        end: c.end_date ?? c.date,
-      }),
-    ),
-  );
   const [people, projects, milestones, tasks, notes, focus, deps, evidence, gates, taskGates] =
     await Promise.all([
       rows<Person>("cc_people"),
@@ -93,7 +125,7 @@ async function loadAll(): Promise<CcLoad | null> {
   return {
     isAdmin,
     myPersonId,
-    byLabel: (label.data as string) || (isAdmin ? "Admin" : "Team member"),
+    byLabel: s.byLabel,
     people,
     projects,
     milestones,
@@ -144,6 +176,34 @@ export function useRefresh() {
   const qc = useQueryClient();
   return useCallback(() => qc.invalidateQueries({ queryKey: CC_QUERY_KEY }), [qc]);
 }
+
+/** Changes the loaded Command Centre data on screen at once, before the database answers (an "optimistic"
+ *  update). The reload after the save replaces it with the real data. */
+export type CcPatch = (d: CcLoad) => CcLoad;
+
+/** A patch that changes some fields of some tasks. */
+export const patchTasks =
+  (ids: string | string[], change: Partial<Task> | ((t: Task) => Partial<Task>)): CcPatch =>
+  (d) => {
+    const set = new Set(Array.isArray(ids) ? ids : [ids]);
+    return {
+      ...d,
+      tasks: d.tasks.map((t) =>
+        set.has(t.id) ? { ...t, ...(typeof change === "function" ? change(t) : change) } : t,
+      ),
+    };
+  };
+
+/** A patch that takes tasks off the lists (removed). */
+export const dropTasks =
+  (ids: string | string[]): CcPatch =>
+  (d) => {
+    const set = new Set(Array.isArray(ids) ? ids : [ids]);
+    return {
+      ...d,
+      tasks: d.tasks.filter((t) => !set.has(t.id) && !(t.parent_id && set.has(t.parent_id))),
+    };
+  };
 
 function check(res: { error: { message: string } | null }) {
   if (res.error) throw new Error(res.error.message);
@@ -596,3 +656,19 @@ export async function openWorkFile(path: string) {
 export async function setGate(gateId: string, confirmed: boolean) {
   check(await db.rpc("cc_set_gate", { p_gate: gateId, p_confirmed: confirmed }));
 }
+
+/** The on-screen change for a status change (the database sets the same fields). */
+export const statusPatch = (
+  ids: string | string[],
+  status: Task["status"],
+  reason = "",
+): CcPatch => {
+  const now = new Date().toISOString();
+  return patchTasks(ids, (t) => ({
+    status,
+    status_at: now,
+    blocked_reason: status === "blocked" ? reason : "",
+    completed_at: status === "done" ? now : null,
+    started_at: t.started_at ?? (status === "in_progress" ? now : null),
+  }));
+};

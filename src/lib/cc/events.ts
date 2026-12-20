@@ -383,8 +383,24 @@ export function roleInfo(
 export const WORKFLOWS_FROM = "2027-01-01";
 export const needsWorkflowDate = (e: { start: string }) => e.start >= WORKFLOWS_FROM;
 
+/** Working out every upcoming event's plan is heavy, and several parts of the page ask for it on every redraw:
+ *  the answer is kept until the event data, the team or the date changes. */
+const waitingCache = new WeakMap<EventData, Map<string, Proposal[]>>();
+
 /** Upcoming calendar events with a workflow that have no project yet (soonest first). */
 export function eventsWaiting(data: EventData, roles: RoleInfo, horizonDays = 180): Proposal[] {
+  if (!data.ref) return [];
+  const key = `${today()}|${horizonDays}|${[...roles.activePeople].sort().join(",")}`;
+  let byKey = waitingCache.get(data);
+  if (!byKey) waitingCache.set(data, (byKey = new Map()));
+  const hit = byKey.get(key);
+  if (hit) return hit;
+  const out = computeEventsWaiting(data, roles, horizonDays);
+  byKey.set(key, out);
+  return out;
+}
+
+function computeEventsWaiting(data: EventData, roles: RoleInfo, horizonDays: number): Proposal[] {
   if (!data.ref) return [];
   const now = today();
   const until = addDays(now, horizonDays);
@@ -579,20 +595,19 @@ export const tierOf = (ref: EventRef, settings: EventSettings, typeId: string) =
 
 /** In a monthly project, "this month's" / "the month" means the project's month, which isn't the month the work is
  *  done in (January's set-up happens in December), so the title names it: "Add January's sessions…". */
+const monthFmt = new Intl.DateTimeFormat("en-AU", { month: "long", timeZone: "UTC" });
+const monthYearFmt = new Intl.DateTimeFormat("en-AU", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 export function forMonth(title: string, ym: string) {
-  const m = new Date(ym + "-01T00:00:00Z").toLocaleDateString("en-AU", {
-    month: "long",
-    timeZone: "UTC",
-  });
+  const m = monthFmt.format(new Date(ym + "-01T00:00:00Z"));
   return title.replace(/\b(this|the) month's\b/gi, `${m}'s`).replace(/\b(this|the) month\b/gi, m);
 }
 
-const monthName = (ym: string) =>
-  new Date(ym + "-01T00:00:00Z").toLocaleDateString("en-AU", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+const monthName = (ym: string) => monthYearFmt.format(new Date(ym + "-01T00:00:00Z"));
 
 export function proposal(
   ref: EventRef,
