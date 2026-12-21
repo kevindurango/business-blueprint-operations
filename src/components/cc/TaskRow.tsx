@@ -34,14 +34,21 @@ export function TaskList({
   tasks,
   showPerson = false,
   empty = "None.",
+  className,
 }: {
   tasks: Task[];
   showPerson?: boolean;
   empty?: string;
+  className?: string;
 }) {
   if (!tasks.length) return <p className="py-2 text-sm text-muted-foreground">{empty}</p>;
   return (
-    <ul className="cc-tasklist divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+    <ul
+      className={cn(
+        "cc-tasklist divide-y divide-border overflow-hidden rounded-xl border border-border bg-card",
+        className,
+      )}
+    >
       {tasks.map((t) => (
         <TaskRow key={t.id} t={t} showPerson={showPerson} />
       ))}
@@ -176,7 +183,12 @@ export function TaskRow({
         late(t) && !t.needs_confirmation && "border-l-4 border-l-[var(--bb-orange-deep)]",
       )}
     >
-      <div className={cn("flex items-start gap-3 px-4 py-3", selected && "bg-[var(--bb-blue)]/5")}>
+      <div
+        className={cn(
+          "flex items-start gap-3 px-4 py-3 transition-colors hover:bg-muted/30",
+          selected && "bg-[var(--bb-blue)]/5",
+        )}
+      >
         {selectable && (
           <input
             type="checkbox"
@@ -329,7 +341,16 @@ export function TaskRow({
         {quick && t.status !== "done" && (
           <select
             aria-label={`Status of ${t.title}`}
-            className={cn(compactFieldClass, "hidden shrink-0 sm:block")}
+            className={cn(
+              compactFieldClass,
+              "hidden shrink-0 cursor-pointer font-medium sm:block",
+              // Tinted by status, so "Not started" on every row stays quiet.
+              t.status === "in_progress"
+                ? "cc-tone-info border-transparent"
+                : t.status === "blocked"
+                  ? "cc-tone-bad border-transparent"
+                  : "border-transparent bg-muted/60 text-muted-foreground hover:border-border",
+            )}
             value={t.status}
             disabled={lockedForMe}
             title={lockedForMe ? "Waiting for a previous step or a confirmation" : undefined}

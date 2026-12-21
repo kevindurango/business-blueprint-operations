@@ -1,4 +1,4 @@
-import { Search, X } from "lucide-react";
+import { ChevronDown, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -10,12 +10,13 @@ import {
   NO_PROJECT,
   recentlyDone,
   type MyFilter,
+  type MyGroup,
   type MyView,
 } from "@/lib/cc/my-tasks";
 import type { Task } from "@/lib/cc/types";
 import { Empty } from "./bits";
 import { useCc } from "./context";
-import { TaskGroups, TaskList } from "./TaskRow";
+import { TaskList } from "./TaskRow";
 
 const VIEW_KEY = "cc.myTasksView";
 const VIEWS: [MyView, string][] = [
@@ -181,7 +182,7 @@ export function MyTaskList({ tasks }: { tasks: Task[] }) {
       {open.length === 0 ? (
         <p className="py-2 text-sm text-muted-foreground">All caught up: nothing open right now.</p>
       ) : groups.length ? (
-        <TaskGroups groups={groups} limit={6} />
+        <MyGroups groups={groups} />
       ) : (
         <div className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
           No tasks match{q.trim() ? ` "${q.trim()}"` : ""}.{" "}
@@ -205,11 +206,86 @@ export function MyTaskList({ tasks }: { tasks: Task[] }) {
           </Button>
           {showDone && (
             <div className="mt-2">
-              <TaskList tasks={done} />
+              <TaskList tasks={done} className="cc-card-list" />
             </div>
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+const LIMIT = 6;
+
+/** Each group is its own card: a heading that folds it away, and "Show more" at the foot. */
+function MyGroups({ groups }: { groups: MyGroup[] }) {
+  const [folded, setFolded] = useState<Record<string, boolean>>({});
+  const [full, setFull] = useState<Record<string, boolean>>({});
+  return (
+    <div className="space-y-4">
+      {groups.map((g) => {
+        const isFolded = folded[g.label];
+        const all = full[g.label] || g.tasks.length <= LIMIT + 1;
+        const rows = all ? g.tasks : g.tasks.slice(0, LIMIT);
+        const id = `my-group-${g.label.replace(/\W+/g, "-").toLowerCase()}`;
+        return (
+          <div key={g.label}>
+            <button
+              type="button"
+              aria-expanded={!isFolded}
+              aria-controls={id}
+              onClick={() => setFolded((x) => ({ ...x, [g.label]: !isFolded }))}
+              className="group/h mb-2 flex w-full items-center gap-2 rounded-lg py-1 text-left"
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "size-2.5 shrink-0 rounded-full",
+                  g.tone === "bad"
+                    ? "bg-[var(--bb-orange-deep)]"
+                    : g.tone === "warn"
+                      ? "bg-[var(--bb-orange-light)]"
+                      : "bg-[var(--bb-blue)]",
+                )}
+              />
+              <span
+                className={cn(
+                  "min-w-0 truncate text-sm font-semibold",
+                  g.tone === "bad" ? "text-[var(--bb-bad-ink)]" : "text-foreground",
+                )}
+              >
+                {g.label}
+              </span>
+              <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">
+                {g.tasks.length}
+              </span>
+              <span aria-hidden className="h-px flex-1 bg-border" />
+              <ChevronDown
+                aria-hidden
+                className={cn(
+                  "size-4 shrink-0 text-muted-foreground transition-transform group-hover/h:text-foreground",
+                  isFolded && "-rotate-90",
+                )}
+              />
+              <span className="sr-only">{isFolded ? "Show" : "Hide"} this group</span>
+            </button>
+            {!isFolded && (
+              <div id={id} className="overflow-hidden rounded-xl border border-border bg-card">
+                <TaskList tasks={rows} className="cc-card-list rounded-none border-0" />
+                {g.tasks.length > rows.length || full[g.label] ? (
+                  <button
+                    type="button"
+                    onClick={() => setFull((x) => ({ ...x, [g.label]: !full[g.label] }))}
+                    className="w-full border-t border-border px-4 py-2.5 text-left text-sm font-medium text-[var(--bb-blue)] hover:bg-muted/40"
+                  >
+                    {full[g.label] ? "Show fewer" : `Show ${g.tasks.length - rows.length} more`}
+                  </button>
+                ) : null}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -317,10 +317,10 @@ html:not(.dark) .cc-brand {
 .cc-brand main button.bg-primary:hover { filter: brightness(1.05); }
 .cc-brand main button[class*="border-input"], .cc-brand main button[class*="hover:bg-accent"] { border-radius: 999px; }
 /* Task lists inside a section card run edge to edge, like rows of the card itself */
-.cc-section .cc-tasklist { border-width: 1px 0 0; border-radius: 0; margin-inline: -1rem; }
-@media (min-width: 640px) { .cc-section .cc-tasklist { margin-inline: -1.25rem; } }
-.cc-section .cc-tasklist:last-child { margin-bottom: -1rem; border-bottom-left-radius: 1rem; border-bottom-right-radius: 1rem; }
-@media (min-width: 640px) { .cc-section .cc-tasklist:last-child { margin-bottom: -1.25rem; } }
+.cc-section .cc-tasklist:not(.cc-card-list) { border-width: 1px 0 0; border-radius: 0; margin-inline: -1rem; }
+@media (min-width: 640px) { .cc-section .cc-tasklist:not(.cc-card-list) { margin-inline: -1.25rem; } }
+.cc-section .cc-tasklist:not(.cc-card-list):last-child { margin-bottom: -1rem; border-bottom-left-radius: 1rem; border-bottom-right-radius: 1rem; }
+@media (min-width: 640px) { .cc-section .cc-tasklist:not(.cc-card-list):last-child { margin-bottom: -1.25rem; } }
 /* Outline buttons placed in the dark header band: solid white pill, navy text */
 .cc-hero button[class*="border-input"] { color: var(--bb-navy); background: #fff; border-color: #fff; border-radius: 999px; }
 .cc-hero button[class*="border-input"]:hover { background: rgba(255, 255, 255, 0.9); }
