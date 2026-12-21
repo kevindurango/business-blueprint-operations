@@ -676,6 +676,18 @@ export { canRevise, revisionsFor } from "./video";
 
 export const unschedule = async (id: string) =>
   check(await db.rpc("marketing_unschedule", { p_content: id }));
+/** Delete a posting from the queue (it moves to Archived, so it can be restored), or restore it. SQL 20261221_01. */
+export const deleteQueued = async (id: string, restore = false) =>
+  check(await db.rpc("marketing_delete_queued", { p_content: id, p_restore: restore }));
+
+/** Who can delete this posting from the queue (the database checks the same). */
+export function canDeleteQueued(d: MkData, c: MkContent) {
+  if (c.status !== "ready_to_schedule" && c.status !== "scheduled") return false;
+  if (d.level === "manager" || d.level === "scheduler") return true;
+  return (
+    d.level === "editor" && c.status === "ready_to_schedule" && !!d.me && c.uploaded_by === d.me
+  );
+}
 
 /** A Drive file's preview page (works for anyone signed in to Google with access to the folder). */
 export const drivePreview = (id: string) =>

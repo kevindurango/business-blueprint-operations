@@ -20,6 +20,7 @@ import {
   Film,
   Play,
   RotateCcw,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
@@ -36,12 +37,15 @@ import { cn } from "@/lib/utils";
 import { fmtDate, fmtTime, plural, today } from "@/lib/cc/dates";
 import { compactFieldClass, Empty, fieldClass, Section } from "@/components/cc/bits";
 import {
+  canDeleteQueued,
   canRevise,
   canSchedule,
   canSubmitVideo,
   CHANGE_TAGS,
   changeTagOf,
+  deleteQueued,
   drivePreview,
+  patchContent,
   requestChanges,
   revisionsFor,
   scheduleContent,
@@ -582,6 +586,7 @@ export function MySubmissions({
     .filter((c) => c.status === "scheduled" || c.status === "published")
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
     .slice(0, 20);
+  const del = useDeleteQueued();
   const [showWaiting, setShowWaiting] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const [over, setOver] = useState(false);
@@ -712,6 +717,17 @@ export function MySubmissions({
                       </div>
                       <VersionBadge c={c} />
                       <DriveLink c={c} />
+                      {canDeleteQueued(d, c) && (
+                        <button
+                          type="button"
+                          aria-label={`Delete ${c.title}`}
+                          title="Delete (before it's scheduled)"
+                          onClick={() => void del(c)}
+                          className="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-red-50 hover:text-red-700"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -754,6 +770,39 @@ export function MySubmissions({
 }
 
 // ---------------- Schedulers: queue + calendar ----------------
+/** Delete a posting from the queue: asks first, takes it off the screen at once, and offers Undo (it moves to
+ *  Archived, so a manager can also restore it later). Returns true when deleted. */
+export function useDeleteQueued() {
+  const run = useMkRun();
+  return async (c: MkContent) => {
+    if (
+      !(await confirmAction({
+        title: `Delete "${c.title}"?`,
+        description:
+          "It's taken off the queue and the calendar. You can undo it straight away, and a manager can restore it from Archived later. The file stays in Google Drive.",
+        confirm: "Delete posting",
+        destructive: true,
+      }))
+    )
+      return false;
+    const ok = await run(() => deleteQueued(c.id), undefined, {
+      patch: patchContent(c.id, { status: "archived" }),
+    });
+    if (ok)
+      toast.success(`Deleted: ${c.title.slice(0, 60)}`, {
+        duration: 8000,
+        action: {
+          label: "Undo",
+          onClick: () =>
+            void run(() => deleteQueued(c.id, true), "Back in the queue", {
+              patch: patchContent(c.id, { status: c.status }),
+            }),
+        },
+      });
+    return ok;
+  };
+}
+
 export function ScheduleView({
   d,
   onOpen,
@@ -772,6 +821,7 @@ export function ScheduleView({
 }) {
   const [type, setType] = useState("");
   const [editor, setEditor] = useState("");
+  const del = useDeleteQueued();
   // Compact queue (remembered in this browser): one line per upload, so many more fit on screen.
   const [compact, setCompactState] = useState(() => {
     try {
@@ -898,6 +948,17 @@ export function ScheduleView({
                   >
                     <RotateCcw className="size-3.5" />
                   </button>
+                  {canDeleteQueued(d, c) && (
+                    <button
+                      type="button"
+                      aria-label={`Delete ${c.title}`}
+                      title="Delete"
+                      onClick={() => void del(c)}
+                      className="grid size-7 shrink-0 place-items-center rounded-full border border-border text-muted-foreground hover:bg-red-50 hover:text-red-700"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  )}
                 </div>
               ) : (
                 <>
@@ -924,6 +985,16 @@ export function ScheduleView({
                   )}
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <DriveLink c={c} />
+                    {canDeleteQueued(d, c) && (
+                      <button
+                        type="button"
+                        aria-label={`Delete ${c.title}`}
+                        onClick={() => void del(c)}
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-red-50 hover:text-red-700"
+                      >
+                        <Trash2 className="size-3.5" /> Delete
+                      </button>
+                    )}
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-1.5">
                     <Button size="sm" className="h-8" onClick={() => onOpen(c.id)}>
@@ -982,6 +1053,7 @@ export function ScheduleDrawer({
   onRequestChanges: () => void;
 }) {
   const run = useMkRun();
+  const del = useDeleteQueued();
   const c = d.content.find((x) => x.id === id);
   const [title, setTitle] = useState(c?.title ?? "");
   const [type, setType] = useState(c?.content_type ?? "");
@@ -1279,6 +1351,15 @@ export function ScheduleDrawer({
                   onClick={onRequestChanges}
                 >
                   Request Changes
+                </Button>
+              )}
+              {canDeleteQueued(d, c) && (
+                <Button
+                  variant="ghost"
+                  className="text-muted-foreground hover:bg-red-50 hover:text-red-700"
+                  onClick={() => void del(c).then((ok) => ok && onClose())}
+                >
+                  <Trash2 className="size-4" /> Delete
                 </Button>
               )}
               <Button variant="ghost" onClick={onClose}>
