@@ -1,0 +1,215 @@
+import { Search, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { isOpen } from "@/lib/cc/compute";
+import {
+  groupMyTasks,
+  matchesFilter,
+  matchesSearch,
+  NO_PROJECT,
+  recentlyDone,
+  type MyFilter,
+  type MyView,
+} from "@/lib/cc/my-tasks";
+import type { Task } from "@/lib/cc/types";
+import { Empty } from "./bits";
+import { useCc } from "./context";
+import { TaskGroups, TaskList } from "./TaskRow";
+
+const VIEW_KEY = "cc.myTasksView";
+const VIEWS: [MyView, string][] = [
+  ["due", "Due date"],
+  ["status", "Status"],
+  ["project", "Project"],
+];
+
+function savedView(): MyView {
+  try {
+    const v = localStorage.getItem(VIEW_KEY);
+    return v === "status" || v === "project" ? v : "due";
+  } catch {
+    return "due";
+  }
+}
+
+/** A person's tasks: quick filters, search, a choice of grouping, and recently done tucked away. */
+export function MyTaskList({ tasks }: { tasks: Task[] }) {
+  const { m } = useCc();
+  const now = m.now;
+  const [view, setViewState] = useState<MyView>(savedView);
+  const [filter, setFilter] = useState<MyFilter>("all");
+  const [q, setQ] = useState("");
+  const [showDone, setShowDone] = useState(false);
+  const setView = (v: MyView) => {
+    setViewState(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      /* the choice just isn't remembered */
+    }
+  };
+
+  const open = useMemo(() => tasks.filter(isOpen), [tasks]);
+  const done = useMemo(() => recentlyDone(tasks, now), [tasks, now]);
+  const count = (f: MyFilter) => open.filter((t) => matchesFilter(t, f, now)).length;
+  const chips: { f: MyFilter; label: string; n: number; tone?: "bad" | "warn" }[] = [
+    { f: "all", label: "All open", n: open.length },
+    { f: "overdue", label: "Overdue", n: count("overdue"), tone: "bad" },
+    { f: "week", label: "Due in the next 7 days", n: count("week"), tone: "warn" },
+    { f: "in_progress", label: "In progress", n: count("in_progress") },
+    { f: "blocked", label: "Blocked", n: count("blocked"), tone: "bad" },
+  ];
+
+  const shown = open.filter(
+    (t) => matchesFilter(t, filter, now) && matchesSearch(t, q, m.where(t)),
+  );
+  const groups = groupMyTasks(
+    shown,
+    view,
+    now,
+    (t) => m.project(t.project_id)?.name ?? NO_PROJECT,
+    (t) => m.isLocked(t),
+  );
+  const narrowed = filter !== "all" || q.trim() !== "";
+  const clear = () => {
+    setFilter("all");
+    setQ("");
+  };
+
+  if (!tasks.length) return <Empty>Nothing assigned to you yet.</Empty>;
+
+  return (
+    <div>
+      {open.length > 0 && (
+        <div className="mb-4 space-y-3">
+          {/* Quick filters, with how many tasks each one holds. */}
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
+            {chips
+              .filter((c) => c.f === "all" || c.n > 0 || filter === c.f)
+              .map((c) => {
+                const on = filter === c.f;
+                return (
+                  <button
+                    key={c.f}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setFilter(on && c.f !== "all" ? "all" : c.f)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition",
+                      on
+                        ? "border-[var(--bb-navy)] bg-[var(--bb-navy)] text-white dark:border-[var(--bb-blue)] dark:bg-[var(--bb-blue)]"
+                        : "border-border bg-card text-foreground hover:border-[var(--bb-blue)]",
+                    )}
+                  >
+                    {c.label}
+                    <span
+                      className={cn(
+                        "min-w-5 rounded-full px-1.5 text-center text-xs font-semibold tabular-nums",
+                        on
+                          ? "bg-white/20 text-white"
+                          : c.tone === "bad" && c.n
+                            ? "bg-[var(--bb-orange-deep)] text-white"
+                            : c.tone === "warn" && c.n
+                              ? "cc-tone-warn"
+                              : "bg-muted text-muted-foreground",
+                      )}
+                    >
+                      {c.n}
+                    </span>
+                  </button>
+                );
+              })}
+          </div>
+          {/* Search and grouping. */}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <input
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Find a task or project"
+                aria-label="Find a task"
+                className="h-9 w-full rounded-full border border-border bg-background pr-9 pl-9 text-sm outline-none focus-visible:border-[var(--bb-blue)] focus-visible:ring-2 focus-visible:ring-[var(--bb-blue)]/25 [&::-webkit-search-cancel-button]:hidden"
+              />
+              {q && (
+                <button
+                  type="button"
+                  onClick={() => setQ("")}
+                  aria-label="Clear the search"
+                  className="absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+                >
+                  <X className="size-3.5" aria-hidden />
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2 text-sm">
+              <span className="shrink-0 text-muted-foreground" id="my-group-by">
+                Group by
+              </span>
+              <div
+                className="inline-flex rounded-full bg-muted p-0.5"
+                role="group"
+                aria-labelledby="my-group-by"
+              >
+                {VIEWS.map(([v, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={view === v}
+                    onClick={() => setView(v)}
+                    className={cn(
+                      "rounded-full px-3 py-1 font-medium transition",
+                      view === v
+                        ? "bg-card text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {open.length === 0 ? (
+        <p className="py-2 text-sm text-muted-foreground">All caught up: nothing open right now.</p>
+      ) : groups.length ? (
+        <TaskGroups groups={groups} limit={6} />
+      ) : (
+        <div className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+          No tasks match{q.trim() ? ` "${q.trim()}"` : ""}.{" "}
+          {narrowed && (
+            <Button size="sm" variant="link" className="h-auto p-0" onClick={clear}>
+              Show all my tasks
+            </Button>
+          )}
+        </div>
+      )}
+
+      {done.length > 0 && (
+        <div className="mt-5">
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-expanded={showDone}
+            onClick={() => setShowDone(!showDone)}
+          >
+            {showDone ? "Hide" : "Show"} {done.length} done in the last 2 weeks
+          </Button>
+          {showDone && (
+            <div className="mt-2">
+              <TaskList tasks={done} />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

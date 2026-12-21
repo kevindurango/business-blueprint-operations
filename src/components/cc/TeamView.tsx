@@ -26,7 +26,7 @@ import {
   fieldClass,
 } from "./bits";
 import { undoToast, useCc, useRun } from "./context";
-import { TaskList } from "./TaskRow";
+import { MyTaskList } from "./MyTasks";
 import { GateList } from "./Steps";
 import { RepeatField } from "./Recurring";
 import { saveRecurring, type Cadence } from "@/lib/cc/recurring";
@@ -189,15 +189,6 @@ function MyWork({ p }: { p: Person }) {
   const { m } = useCc();
   const [adding, setAdding] = useState(false);
   const all = m.tasksOf(p.id);
-  const groups: [string, Task[]][] = [
-    ["Blocked", all.filter((t) => t.status === "blocked")],
-    ["In progress", all.filter((t) => t.status === "in_progress")],
-    ["To do", all.filter((t) => t.status === "not_started")],
-    [
-      "Done recently",
-      all.filter((t) => t.status === "done" && (dayDiff(t.completed_at) ?? -999) >= -14),
-    ],
-  ];
   const mss = m.milestonesOf(p.id);
   return (
     <div>
@@ -223,23 +214,7 @@ function MyWork({ p }: { p: Person }) {
             <NewTaskForm p={p} onDone={() => setAdding(false)} />
           </div>
         )}
-        {all.length ? (
-          <div className="space-y-5">
-            {groups
-              .filter(([, ts]) => ts.length)
-              .map(([title, ts]) => (
-                <div key={title}>
-                  <h3 className="mb-2 flex items-center text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    {title}
-                    <CountBadge n={ts.length} />
-                  </h3>
-                  <TaskList tasks={[...ts].sort(order)} />
-                </div>
-              ))}
-          </div>
-        ) : (
-          <Empty>Nothing assigned to you yet.</Empty>
-        )}
+        <MyTaskList tasks={all} />
       </Section>
       {mss.length > 0 && (
         <Section title="My milestones" count={mss.length}>
