@@ -227,6 +227,7 @@ export function MarketingView({
             d={d}
             onOpen={open}
             onRequestChanges={(id) => setPanel({ kind: "changes", id })}
+            onCreate={create}
           />
         )}
         {part === "revisions" && (

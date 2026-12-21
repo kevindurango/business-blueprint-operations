@@ -758,10 +758,17 @@ export function ScheduleView({
   d,
   onOpen,
   onRequestChanges,
+  onCreate,
 }: {
   d: MkData;
   onOpen: (id: string, date?: string) => void;
   onRequestChanges: (id: string) => void;
+  /** The "+" on a calendar day: plan a new piece on that date. */
+  onCreate: (defaults: {
+    publish_date?: string | null;
+    campaign_id?: string | null;
+    plan?: boolean;
+  }) => void;
 }) {
   const [type, setType] = useState("");
   const [editor, setEditor] = useState("");
@@ -951,7 +958,7 @@ export function ScheduleView({
         <MarketingCalendar
           d={d}
           onOpen={(id) => onOpen(id)}
-          onCreate={() => {}}
+          onCreate={onCreate}
           hideCreate
           onExternalDrop={(id, date) => onOpen(id, date)}
         />
