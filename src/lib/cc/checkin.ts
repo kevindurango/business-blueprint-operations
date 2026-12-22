@@ -22,9 +22,15 @@ const PATTERNS: RegExp[] = [
 /** A task title without its dates and "n of m" counters, tidied up. */
 /** The date a title ends with ("Mon, 4 Jan" from "Set up the event · Mon, 4 Jan"), if any. */
 export function titleDate(title: string): string | null {
-  const m = title.match(PATTERNS[0]);
-  return m ? m[0].replace(/^\s*[·•|–—-]\s*/, "").trim() : null;
+  const m = title.match(PATTERNS[0]) ?? title.match(FOR_DATE);
+  return m ? m[0].replace(/^\s*[·•|–—-]?\s*(?:(?:for|on|by)\s+)?/i, "").trim() : null;
 }
+
+// " · for Mon 21 Dec", " for 4 Jan": a date at the end after "for", "on" or "by".
+const FOR_DATE = new RegExp(
+  `\\s*[·•|–—-]?\\s*(?:for|on|by)\\s+(?:${DAY},?\\s+)?\\d{1,2}\\s+${MONTH}(?:\\s+\\d{4})?\\s*$`,
+  "i",
+);
 
 export function checkinTitle(title: string): string {
   let t = title;
@@ -34,7 +40,8 @@ export function checkinTitle(title: string): string {
     .replace(/\(\s*\)/g, "")
     .replace(/\s{2,}/g, " ")
     .replace(/[\s:,]+$/, "")
-    .replace(/\s+(?:by|on|due|from|until|before|after)$/i, "") // "Send the report by <date>" → "Send the report"
+    .replace(/\s+(?:by|on|due|from|until|before|after|for)$/i, "") // "Send the report by <date>" → "Send the report"
+    .replace(/\s*[·•|–—-]\s*$/, "") // "Newsletter: graphics · for <date>" leaves a separator again
     .trim();
 }
 

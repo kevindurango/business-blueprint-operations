@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { confirmAction } from "@/components/ConfirmHost";
-import { Paperclip } from "lucide-react";
+import { ChevronDown, Layers, Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { dayDiff, fmtDate, fmtTime } from "@/lib/cc/dates";
+import { titleDate } from "@/lib/cc/checkin";
 import { firstName, isOpen, late } from "@/lib/cc/compute";
+import { bundleTasks, type MyItem } from "@/lib/cc/my-tasks";
 import * as act from "@/lib/cc/data";
 import { dropTasks, statusPatch } from "@/lib/cc/data";
 import {
@@ -36,11 +38,14 @@ export function TaskList({
   empty = "None.",
   className,
   compact = false,
+  bundle = false,
 }: {
   tasks: Task[];
   showPerson?: boolean;
   empty?: string;
   className?: string;
+  /** The same task for several dates (same person, wording and project) shows as one row. */
+  bundle?: boolean;
   /** Shorter labels: "8 days late", "Waiting for Kevin" (the full wording shows on hover). */
   compact?: boolean;
 }) {
@@ -52,9 +57,15 @@ export function TaskList({
         className,
       )}
     >
-      {tasks.map((t) => (
-        <TaskRow key={t.id} t={t} showPerson={showPerson} compact={compact} />
-      ))}
+      {bundle
+        ? bundleTasks(tasks).map((it) =>
+            it.tasks.length === 1 ? (
+              <TaskRow key={it.key} t={it.tasks[0]} showPerson={showPerson} compact={compact} />
+            ) : (
+              <BundleRow key={it.key} item={it} showPerson={showPerson} />
+            ),
+          )
+        : tasks.map((t) => <TaskRow key={t.id} t={t} showPerson={showPerson} compact={compact} />)}
     </ul>
   );
 }
@@ -65,11 +76,16 @@ export function TaskGroups({
   showPerson = false,
   limit = 5,
   empty = "None.",
+  compact = false,
+  bundle = false,
 }: {
-  groups: { label: string; tone?: "bad" | "warn"; tasks: Task[] }[];
+  /** A folded group shows only its heading until opened. */
+  groups: { label: string; tone?: "bad" | "warn" | "muted"; tasks: Task[]; folded?: boolean }[];
   showPerson?: boolean;
   limit?: number;
   empty?: string;
+  compact?: boolean;
+  bundle?: boolean;
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const shown = groups.filter((g) => g.tasks.length);
@@ -78,6 +94,10 @@ export function TaskGroups({
     <div className="space-y-5">
       {shown.map((g) => {
         const all = open[g.label];
+        // Rows are counted after combining repeats, so a combined row is never split.
+        const items = bundle ? bundleTasks(g.tasks) : g.tasks.map((t) => ({ tasks: [t] }));
+        const rows = (all ? items : items.slice(0, limit)).flatMap((i) => i.tasks);
+        const hidden = g.folded && !all;
         return (
           <div key={g.label}>
             <h3
@@ -94,9 +114,22 @@ export function TaskGroups({
               <span className="ml-2 inline-flex min-w-6 items-center justify-center rounded-full bg-muted px-2 py-0.5 font-sans text-xs font-semibold tabular-nums text-muted-foreground">
                 {g.tasks.length}
               </span>
+              {g.folded && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="ml-2 h-7 font-sans normal-case tracking-normal"
+                  aria-expanded={!hidden}
+                  onClick={() => setOpen((x) => ({ ...x, [g.label]: !all }))}
+                >
+                  {hidden ? "Show" : "Hide"}
+                </Button>
+              )}
             </h3>
-            <TaskList tasks={all ? g.tasks : g.tasks.slice(0, limit)} showPerson={showPerson} />
-            {g.tasks.length > limit && (
+            {!hidden && (
+              <TaskList tasks={rows} showPerson={showPerson} compact={compact} bundle={bundle} />
+            )}
+            {!g.folded && items.length > limit && (
               <Button
                 size="sm"
                 variant="ghost"
@@ -1029,5 +1062,108 @@ function AdminFields({
         </Button>
       </div>
     </div>
+  );
+}
+
+/** The same task for several dates: one row with how many, how late and the dates; opens to each task. */
+export function BundleRow({ item, showPerson = false }: { item: MyItem; showPerson?: boolean }) {
+  const { m, actor, nav } = useCc();
+  const sel = useSelection();
+  const [open, setOpen] = useState(false);
+  // Earliest first, so the dates read in order.
+  const ts = [...item.tasks].sort(
+    (a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.title.localeCompare(b.title),
+  );
+  const first = ts[0];
+  const person = m.person(first.person_id);
+  const lateCount = ts.filter(late).length;
+  const worst = Math.min(...ts.map((t) => dayDiff(t.due) ?? 0));
+  const dated = ts.map((t) => titleDate(t.title));
+  const dates = ts.map((t, i) => dated[i] ?? (t.due ? fmtDate(t.due) : "no date"));
+  // "3 sessions" for workflow tasks named by session date; "3 times" for repeats like a daily task.
+  const unit = dated.every(Boolean) ? "sessions" : "times";
+  const selectable = actor.isAdmin && nav.mode === "admin" && !!sel;
+  const allSelected = selectable && ts.every((t) => sel!.ids.has(t.id));
+  const id = `bundle-${first.id}`;
+  return (
+    <li
+      className={cn(
+        "bg-card",
+        lateCount > 0 && !open && "border-l-4 border-l-[var(--bb-orange-deep)]",
+      )}
+    >
+      <div className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-muted/30">
+        {selectable && (
+          <input
+            type="checkbox"
+            className="mt-1 size-4 shrink-0 accent-[var(--bb-blue)]"
+            aria-label={`Select all ${ts.length}: ${item.title}`}
+            checked={allSelected}
+            onChange={() =>
+              ts.forEach((t) => {
+                if (sel!.ids.has(t.id) === allSelected) sel!.toggle(t.id);
+              })
+            }
+          />
+        )}
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+          className="flex min-w-0 flex-1 items-start gap-3 text-left"
+        >
+          <span
+            aria-hidden
+            className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md bg-[var(--bb-blue)]/10 text-[var(--bb-blue)]"
+          >
+            <Layers className="size-3.5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-medium leading-snug">{item.title}</span>
+            <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <Pill className="cc-tone-info">
+                {ts.length} {unit}
+              </Pill>
+              {lateCount > 0 && (
+                <Pill className="cc-tone-solid-bad font-bold">
+                  {lateCount === ts.length ? "All" : lateCount} late
+                  {worst < 0 ? ` · up to ${-worst === 1 ? "1 day" : `${-worst} days`}` : ""}
+                </Pill>
+              )}
+              <span className="text-xs text-muted-foreground">
+                {showPerson && (
+                  <>
+                    <span className="inline-flex items-center gap-1.5 align-middle">
+                      <Avatar name={person?.name} size={18} />
+                      {person?.name ?? "Unassigned"}
+                    </span>{" "}
+                    ·{" "}
+                  </>
+                )}
+                {dates.join(" · ")} · {m.where(first)}
+              </span>
+            </span>
+          </span>
+          <span className="mt-0.5 flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground">
+            <span className="hidden sm:inline">{open ? "Hide" : "Open"} each</span>
+            <ChevronDown
+              aria-hidden
+              className={cn("size-4 transition-transform", open && "rotate-180")}
+            />
+          </span>
+        </button>
+      </div>
+      {open && (
+        <div id={id} className="border-t border-border bg-muted/20 pl-6">
+          <TaskList
+            tasks={ts}
+            showPerson={showPerson}
+            className="cc-card-list rounded-none border-0 border-l"
+            compact
+          />
+        </div>
+      )}
+    </li>
   );
 }

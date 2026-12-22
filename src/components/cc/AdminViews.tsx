@@ -143,10 +143,16 @@ export function Overview() {
       >
         <TaskGroups
           showPerson
+          compact
+          bundle
           empty="Nothing blocked, overdue or due in the next two days."
           groups={[
             { label: "Blocked", tone: "bad", tasks: blocked },
-            { label: "Overdue", tone: "bad", tasks: overdue.filter((t) => t.status !== "blocked") },
+            {
+              label: "Overdue",
+              tone: "bad",
+              tasks: overdue.filter((t) => t.status !== "blocked" && !m.isLocked(t)),
+            },
             {
               label: "Past their date · needs confirmation",
               tone: "warn",
@@ -155,6 +161,13 @@ export function Overview() {
             {
               label: "Due in the next 2 days",
               tasks: soon.filter((t) => !late(t) && t.status !== "blocked"),
+            },
+            {
+              // Late only because an earlier step isn't done: the earlier step is listed above.
+              label: "Overdue, waiting on an earlier step",
+              tone: "muted",
+              folded: true,
+              tasks: overdue.filter((t) => t.status !== "blocked" && m.isLocked(t)),
             },
           ]}
         />
@@ -479,22 +492,22 @@ export function PeopleView() {
         </Section>
         {byStatus("blocked").length > 0 && (
           <Section title="Blocked" count={byStatus("blocked").length}>
-            <TaskList tasks={byStatus("blocked")} />
+            <TaskList tasks={byStatus("blocked")} compact bundle />
           </Section>
         )}
         {byStatus("in_progress").length > 0 && (
           <Section title="In progress" count={byStatus("in_progress").length}>
-            <TaskList tasks={byStatus("in_progress")} />
+            <TaskList tasks={byStatus("in_progress")} compact bundle />
           </Section>
         )}
         {byStatus("not_started").length > 0 && (
           <Section title="Not started" count={byStatus("not_started").length}>
-            <TaskList tasks={byStatus("not_started")} />
+            <TaskList tasks={byStatus("not_started")} compact bundle />
           </Section>
         )}
         {done14.length > 0 && (
           <Section title="Done in the last 14 days" count={done14.length}>
-            <TaskList tasks={done14} />
+            <TaskList tasks={done14} compact />
           </Section>
         )}
         {mss.length > 0 && (

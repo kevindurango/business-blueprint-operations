@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { titleDate } from "../src/lib/cc/checkin";
+import { checkinTitle, titleDate } from "../src/lib/cc/checkin";
 import {
   bundleTasks,
   dueBucket,
@@ -119,9 +119,22 @@ describe("my tasks", () => {
     ]);
   });
 
+  test("the same task for two people stays as two rows", () => {
+    const items = bundleTasks([
+      task({ id: "1", title: "Daily inbox zero", person_id: "trisha" }),
+      task({ id: "2", title: "Daily inbox zero", person_id: "lyn" }),
+      task({ id: "3", title: "Daily inbox zero", person_id: "trisha" }),
+    ]);
+    expect(items.map((i) => i.tasks.map((t) => t.id))).toEqual([["1", "3"], ["2"]]);
+  });
+
   test("the date a title ends with", () => {
     expect(titleDate("Zoom prep · Wed, 16 Dec")).toBe("Wed, 16 Dec");
     expect(titleDate("Promo email: 2 weeks")).toBeNull();
+    expect(titleDate("Weekly Newsletter: graphics · for Mon 21 Dec")).toBe("Mon 21 Dec");
+    expect(checkinTitle("Weekly Newsletter: graphics · for Mon 21 Dec")).toBe(
+      "Weekly Newsletter: graphics",
+    );
   });
 
   test("grouped by status", () => {

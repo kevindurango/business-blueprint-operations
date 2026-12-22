@@ -107,13 +107,13 @@ export function groupMyTasks(
 /** One row in a group: a single task, or the same task repeated for several sessions. */
 export type MyItem = { key: string; title: string; tasks: Task[] };
 
-/** Joins tasks that are the same work for different dates (same wording, same project). Order kept. */
+/** Joins tasks that are the same work for different dates (same person, wording and project). Order kept. */
 export function bundleTasks(tasks: Task[]): MyItem[] {
   const items: MyItem[] = [];
   const byKey = new Map<string, MyItem>();
   for (const t of tasks) {
     const title = checkinTitle(t.title) || t.title;
-    const key = `${t.project_id ?? ""}|${title.toLowerCase()}`;
+    const key = `${t.person_id ?? ""}|${t.project_id ?? ""}|${title.toLowerCase()}`;
     const found = byKey.get(key);
     if (found) found.tasks.push(t);
     else {
