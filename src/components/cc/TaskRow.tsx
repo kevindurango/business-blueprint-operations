@@ -35,11 +35,14 @@ export function TaskList({
   showPerson = false,
   empty = "None.",
   className,
+  compact = false,
 }: {
   tasks: Task[];
   showPerson?: boolean;
   empty?: string;
   className?: string;
+  /** Shorter labels: "8 days late", "Waiting for Kevin" (the full wording shows on hover). */
+  compact?: boolean;
 }) {
   if (!tasks.length) return <p className="py-2 text-sm text-muted-foreground">{empty}</p>;
   return (
@@ -50,7 +53,7 @@ export function TaskList({
       )}
     >
       {tasks.map((t) => (
-        <TaskRow key={t.id} t={t} showPerson={showPerson} />
+        <TaskRow key={t.id} t={t} showPerson={showPerson} compact={compact} />
       ))}
     </ul>
   );
@@ -114,10 +117,12 @@ export function TaskRow({
   t,
   showPerson = false,
   defaultOpen = false,
+  compact = false,
 }: {
   t: Task;
   showPerson?: boolean;
   defaultOpen?: boolean;
+  compact?: boolean;
 }) {
   const { m, actor, nav } = useCc();
   const run = useRun();
@@ -248,7 +253,11 @@ export function TaskRow({
               <StatusPill status={t.status} />
             ) : null}
             <PriorityPill t={t} />
-            {(t.due || t.status === "done") && <DuePill t={t} text={m.dueText(t)} />}
+            {(t.due || t.status === "done") && (
+              <span title={compact ? m.dueText(t) : undefined} className="inline-flex">
+                <DuePill t={t} text={compact ? shortDue(t, m.dueText(t)) : m.dueText(t)} />
+              </span>
+            )}
             {adminMode && t.restricted && <Pill className="cc-tone-mgmt">Management only</Pill>}
             {refs > 0 && (
               <Pill className="border border-border text-muted-foreground">
@@ -299,7 +308,20 @@ export function TaskRow({
               )}
               {showPerson && " · "}
               {m.where(t)}
-              {waiting.length > 0 && (
+              {compact && waiting.length > 0 && (
+                <span
+                  title={waiting
+                    .map((p) => `${firstName(m.person(p.person_id)) || "someone"}: ${p.title}`)
+                    .join("; ")}
+                >
+                  {" "}
+                  · Waiting for{" "}
+                  {nameList([
+                    ...new Set(waiting.map((p) => firstName(m.person(p.person_id)) || "someone")),
+                  ])}
+                </span>
+              )}
+              {!compact && waiting.length > 0 && (
                 <>
                   {" "}
                   · Waiting for{" "}
@@ -382,6 +404,19 @@ export function TaskRow({
 }
 
 const ADD_REF_EVENT = "cc-add-ref";
+
+/** "8 days late" instead of "Overdue 8 days (Mon, 14 Dec)"; other wording is already short. */
+/** "Kevin", "Kevin and Lyn", "Kevin, Lyn and Albert". */
+function nameList(names: string[]): string {
+  if (names.length < 2) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+function shortDue(t: Task, full: string): string {
+  const n = dayDiff(t.due);
+  if (t.status === "done" || t.needs_confirmation || n === null || n >= 0) return full;
+  return `${-n === 1 ? "1 day" : `${-n} days`} late`;
+}
 
 /** "Done" message; when nothing is attached yet, with a button to add a link, file or note. */
 /** Removes a task. Admins get an Undo afterwards; anyone else can't bring it back, so they're asked first. */

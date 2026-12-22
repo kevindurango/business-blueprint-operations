@@ -1,9 +1,12 @@
-import { ChevronDown, Search, X } from "lucide-react";
+import { ChevronDown, Layers, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { isOpen } from "@/lib/cc/compute";
+import { titleDate } from "@/lib/cc/checkin";
+import { isOpen, late } from "@/lib/cc/compute";
+import { dayDiff, fmtDate } from "@/lib/cc/dates";
 import {
+  bundleTasks,
   groupMyTasks,
   matchesFilter,
   matchesSearch,
@@ -11,12 +14,13 @@ import {
   recentlyDone,
   type MyFilter,
   type MyGroup,
+  type MyItem,
   type MyView,
 } from "@/lib/cc/my-tasks";
 import type { Task } from "@/lib/cc/types";
-import { Empty } from "./bits";
+import { Empty, Pill } from "./bits";
 import { useCc } from "./context";
-import { TaskList } from "./TaskRow";
+import { TaskList, TaskRow } from "./TaskRow";
 
 const VIEW_KEY = "cc.myTasksView";
 const VIEWS: [MyView, string][] = [
@@ -206,7 +210,7 @@ export function MyTaskList({ tasks }: { tasks: Task[] }) {
           </Button>
           {showDone && (
             <div className="mt-2">
-              <TaskList tasks={done} className="cc-card-list" />
+              <TaskList tasks={done} className="cc-card-list" compact />
             </div>
           )}
         </div>
@@ -224,9 +228,11 @@ function MyGroups({ groups }: { groups: MyGroup[] }) {
   return (
     <div className="space-y-4">
       {groups.map((g) => {
-        const isFolded = folded[g.label];
-        const all = full[g.label] || g.tasks.length <= LIMIT + 1;
-        const rows = all ? g.tasks : g.tasks.slice(0, LIMIT);
+        const isFolded = folded[g.label] ?? !!g.folded;
+        // The same task for several sessions is one row.
+        const items = bundleTasks(g.tasks);
+        const all = full[g.label] || items.length <= LIMIT + 1;
+        const rows = all ? items : items.slice(0, LIMIT);
         const id = `my-group-${g.label.replace(/\W+/g, "-").toLowerCase()}`;
         return (
           <div key={g.label}>
@@ -245,13 +251,19 @@ function MyGroups({ groups }: { groups: MyGroup[] }) {
                     ? "bg-[var(--bb-orange-deep)]"
                     : g.tone === "warn"
                       ? "bg-[var(--bb-orange-light)]"
-                      : "bg-[var(--bb-blue)]",
+                      : g.tone === "muted"
+                        ? "bg-muted-foreground/40"
+                        : "bg-[var(--bb-blue)]",
                 )}
               />
               <span
                 className={cn(
                   "min-w-0 truncate text-sm font-semibold",
-                  g.tone === "bad" ? "text-[var(--bb-bad-ink)]" : "text-foreground",
+                  g.tone === "bad"
+                    ? "text-[var(--bb-bad-ink)]"
+                    : g.tone === "muted"
+                      ? "text-muted-foreground"
+                      : "text-foreground",
                 )}
               >
                 {g.label}
@@ -260,6 +272,9 @@ function MyGroups({ groups }: { groups: MyGroup[] }) {
                 {g.tasks.length}
               </span>
               <span aria-hidden className="h-px flex-1 bg-border" />
+              {isFolded && g.tone === "muted" && (
+                <span className="shrink-0 text-xs text-muted-foreground">Show</span>
+              )}
               <ChevronDown
                 aria-hidden
                 className={cn(
@@ -271,14 +286,22 @@ function MyGroups({ groups }: { groups: MyGroup[] }) {
             </button>
             {!isFolded && (
               <div id={id} className="overflow-hidden rounded-xl border border-border bg-card">
-                <TaskList tasks={rows} className="cc-card-list rounded-none border-0" />
-                {g.tasks.length > rows.length || full[g.label] ? (
+                <ul className="cc-tasklist cc-card-list divide-y divide-border">
+                  {rows.map((it) =>
+                    it.tasks.length === 1 ? (
+                      <TaskRow key={it.key} t={it.tasks[0]} compact />
+                    ) : (
+                      <BundleRow key={it.key} item={it} />
+                    ),
+                  )}
+                </ul>
+                {items.length > rows.length || full[g.label] ? (
                   <button
                     type="button"
                     onClick={() => setFull((x) => ({ ...x, [g.label]: !full[g.label] }))}
                     className="w-full border-t border-border px-4 py-2.5 text-left text-sm font-medium text-[var(--bb-blue)] hover:bg-muted/40"
                   >
-                    {full[g.label] ? "Show fewer" : `Show ${g.tasks.length - rows.length} more`}
+                    {full[g.label] ? "Show fewer" : `Show ${items.length - rows.length} more`}
                   </button>
                 ) : null}
               </div>
@@ -287,5 +310,67 @@ function MyGroups({ groups }: { groups: MyGroup[] }) {
         );
       })}
     </div>
+  );
+}
+
+/** The same task repeated for several sessions: one row with the dates, opening to each task. */
+function BundleRow({ item }: { item: MyItem }) {
+  const { m } = useCc();
+  const [open, setOpen] = useState(false);
+  const ts = item.tasks;
+  const first = ts[0];
+  const lateCount = ts.filter(late).length;
+  const worst = Math.min(...ts.map((t) => dayDiff(t.due) ?? 0));
+  const dates = ts.map((t) => titleDate(t.title) ?? (t.due ? fmtDate(t.due) : "no date"));
+  const id = `bundle-${first.id}`;
+  return (
+    <li
+      className={cn(
+        "bg-card",
+        lateCount > 0 && !open && "border-l-4 border-l-[var(--bb-orange-deep)]",
+      )}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+        className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30"
+      >
+        <span
+          aria-hidden
+          className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md bg-[var(--bb-blue)]/10 text-[var(--bb-blue)]"
+        >
+          <Layers className="size-3.5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-medium leading-snug">{item.title}</span>
+          <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <Pill className="cc-tone-info">{ts.length} sessions</Pill>
+            {lateCount > 0 && (
+              <Pill className="cc-tone-solid-bad font-bold">
+                {lateCount === ts.length ? "All" : lateCount} late
+                {worst < 0 ? ` · up to ${-worst === 1 ? "1 day" : `${-worst} days`}` : ""}
+              </Pill>
+            )}
+            <span className="text-xs text-muted-foreground">
+              {dates.join(" · ")} · {m.where(first)}
+            </span>
+          </span>
+        </span>
+        <span className="mt-0.5 flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground">
+          <span className="hidden sm:inline">{open ? "Hide" : "Open"} each</span>
+          <ChevronDown
+            aria-hidden
+            className={cn("size-4 transition-transform", open && "rotate-180")}
+          />
+        </span>
+      </button>
+      {open && (
+        <div id={id} className="border-t border-border bg-muted/20 pl-6">
+          <TaskList tasks={ts} className="cc-card-list rounded-none border-0 border-l" compact />
+        </div>
+      )}
+    </li>
   );
 }

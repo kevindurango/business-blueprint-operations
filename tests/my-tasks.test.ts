@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { titleDate } from "../src/lib/cc/checkin";
 import {
+  bundleTasks,
   dueBucket,
   groupMyTasks,
   matchesFilter,
   matchesSearch,
   NO_PROJECT,
   recentlyDone,
+  WAITING,
 } from "../src/lib/cc/my-tasks";
 import type { Task } from "../src/lib/cc/types";
 
@@ -72,7 +75,7 @@ describe("my tasks", () => {
     expect(g[2].tone).toBe("bad");
   });
 
-  test("tasks waiting on someone else go after the ones that can be done now", () => {
+  test("tasks waiting on someone else get their own folded group at the end", () => {
     const ts = [
       task({ title: "waits", due: "2026-12-10" }),
       task({ title: "free", due: "2026-12-15" }),
@@ -84,7 +87,41 @@ describe("my tasks", () => {
       () => NO_PROJECT,
       (t) => t.title === "waits",
     );
-    expect(g[0].tasks.map((t) => t.title)).toEqual(["free", "waits"]);
+    expect(g.map((x) => x.label)).toEqual(["Overdue", WAITING]);
+    expect(g[0].tasks.map((t) => t.title)).toEqual(["free"]);
+    expect(g[1].folded).toBe(true);
+  });
+
+  test("the same task for several sessions becomes one item", () => {
+    const items = bundleTasks([
+      task({
+        id: "1",
+        title: "Set up the A-Team event in Ontraport · Mon, 4 Jan",
+        project_id: "A",
+      }),
+      task({ id: "2", title: "Promo SMS", project_id: "A" }),
+      task({
+        id: "3",
+        title: "Set up the A-Team event in Ontraport · Tue, 5 Jan",
+        project_id: "A",
+      }),
+      // Same wording in another project stays separate.
+      task({
+        id: "4",
+        title: "Set up the A-Team event in Ontraport · Thu, 7 Jan",
+        project_id: "B",
+      }),
+    ]);
+    expect(items.map((i) => [i.title, i.tasks.map((t) => t.id)])).toEqual([
+      ["Set up the A-Team event in Ontraport", ["1", "3"]],
+      ["Promo SMS", ["2"]],
+      ["Set up the A-Team event in Ontraport", ["4"]],
+    ]);
+  });
+
+  test("the date a title ends with", () => {
+    expect(titleDate("Zoom prep · Wed, 16 Dec")).toBe("Wed, 16 Dec");
+    expect(titleDate("Promo email: 2 weeks")).toBeNull();
   });
 
   test("grouped by status", () => {

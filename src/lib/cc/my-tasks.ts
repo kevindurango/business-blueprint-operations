@@ -1,3 +1,4 @@
+import { checkinTitle } from "./checkin";
 import { dayDiff } from "./dates";
 import type { Task } from "./types";
 
@@ -6,7 +7,15 @@ export type MyView = "due" | "status" | "project";
 /** The quick filters above the list. */
 export type MyFilter = "all" | "overdue" | "week" | "in_progress" | "blocked";
 
-export type MyGroup = { label: string; tone?: "bad" | "warn"; tasks: Task[] };
+export type MyGroup = {
+  label: string;
+  tone?: "bad" | "warn" | "muted";
+  tasks: Task[];
+  /** Starts folded away. */
+  folded?: boolean;
+};
+
+export const WAITING = "Waiting on others";
 
 const RANK = { critical: 0, high: 1, normal: 2, low: 3 } as const;
 
@@ -52,7 +61,9 @@ export function groupMyTasks(
   /** Waiting on someone else: shown after the work that can be done now. */
   isLocked: (t: Task) => boolean = () => false,
 ): MyGroup[] {
-  const sorted = [...open].sort((a, b) => Number(isLocked(a)) - Number(isLocked(b)) || byDue(a, b));
+  // Tasks waiting on someone else get their own group at the end, folded away.
+  const waiting = open.filter(isLocked).sort(byDue);
+  const sorted = open.filter((t) => !isLocked(t)).sort(byDue);
   let groups: MyGroup[];
   if (view === "status") {
     groups = [
@@ -89,7 +100,29 @@ export function groupMyTasks(
       { label: "No due date", tasks: pick("none") },
     ];
   }
+  groups.push({ label: WAITING, tone: "muted", tasks: waiting, folded: true });
   return groups.filter((g) => g.tasks.length);
+}
+
+/** One row in a group: a single task, or the same task repeated for several sessions. */
+export type MyItem = { key: string; title: string; tasks: Task[] };
+
+/** Joins tasks that are the same work for different dates (same wording, same project). Order kept. */
+export function bundleTasks(tasks: Task[]): MyItem[] {
+  const items: MyItem[] = [];
+  const byKey = new Map<string, MyItem>();
+  for (const t of tasks) {
+    const title = checkinTitle(t.title) || t.title;
+    const key = `${t.project_id ?? ""}|${title.toLowerCase()}`;
+    const found = byKey.get(key);
+    if (found) found.tasks.push(t);
+    else {
+      const item = { key, title, tasks: [t] };
+      byKey.set(key, item);
+      items.push(item);
+    }
+  }
+  return items;
 }
 
 export const NO_PROJECT = "Day-to-day (no project)";

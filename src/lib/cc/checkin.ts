@@ -20,6 +20,12 @@ const PATTERNS: RegExp[] = [
 ];
 
 /** A task title without its dates and "n of m" counters, tidied up. */
+/** The date a title ends with ("Mon, 4 Jan" from "Set up the event · Mon, 4 Jan"), if any. */
+export function titleDate(title: string): string | null {
+  const m = title.match(PATTERNS[0]);
+  return m ? m[0].replace(/^\s*[·•|–—-]\s*/, "").trim() : null;
+}
+
 export function checkinTitle(title: string): string {
   let t = title;
   for (const re of PATTERNS) t = t.replace(re, "");
