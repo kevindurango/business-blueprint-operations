@@ -1,6 +1,7 @@
 import { avoidClosure } from "@/lib/cc/schedule";
 import { EventChanges } from "./EventChanges";
 import { EventsWaiting, EventsWaitingEmpty } from "./EventsWaiting";
+import { Check, Pencil } from "lucide-react";
 import { useMemo, useState } from "react";
 import { firstName } from "@/lib/cc/compute";
 import { useQueryClient } from "@tanstack/react-query";
@@ -147,7 +148,9 @@ function CalendarEvents({ data }: { data: EventData }) {
   const [showPast, setShowPast] = useState(false);
   const { nav } = useCc();
   const [selected, setSelected] = useState<string | null>(nav.eventKey ?? null); // event key
-  const [filter, setFilter] = useState<RowKind | "all">("all");
+  const [filter, setFilter] = useState<RowKind | "all" | null>(null); // null: chosen on first view
+  // Which part of the year is listed: the next two months, everything, or one month ("2027-03").
+  const [scope, setScope] = useState<string>("soon");
   const draftByKey = new Map(data.drafts.map((d) => [d.key, d]));
   const sel = data.calendar.find((e) => e.key === selected) ?? null;
   const roles = roleInfo(
@@ -159,10 +162,20 @@ function CalendarEvents({ data }: { data: EventData }) {
     (e) => needsWorkflowDate(e) && (showPast || (e.end ?? e.start) >= addDays(m.now, -7)),
   );
   const statuses = new Map(inRange.map((e) => [e.key, rowStatus(e, data, roles, draftByKey)]));
-  const counts = { all: inRange.length } as Record<RowKind | "all", number>;
+  const soonEnd = addDays(m.now, 61);
+  const months = groupByMonth(inRange).map(([ym, list]) => [ym, list.length] as const);
+  const inScope = inRange.filter((e) =>
+    scope === "all" ? true : scope === "soon" ? e.start <= soonEnd : e.start.startsWith(scope),
+  );
+  const counts = { all: inScope.length } as Record<RowKind | "all", number>;
   for (const k of Object.keys(ROW_KIND_LABEL) as RowKind[])
-    counts[k] = inRange.filter((e) => statuses.get(e.key)!.kind === k).length;
-  const rows = inRange.filter((e) => filter === "all" || statuses.get(e.key)!.kind === filter);
+    counts[k] = inScope.filter((e) => statuses.get(e.key)!.kind === k).length;
+  // Start on the events whose type needs choosing, when there are any: that's the work here.
+  const shownFilter = filter ?? (counts.review ? "review" : "all");
+  const rows = inScope.filter(
+    (e) => shownFilter === "all" || statuses.get(e.key)!.kind === shownFilter,
+  );
+  const soonCount = inRange.filter((e) => e.start <= soonEnd).length;
   const selProposal = sel ? proposal(ref, data.settings, data.calendar, sel, roles) : null;
 
   // Reference events (typed in from the 2027 Master Calendar) that aren't in the calendar yet.
@@ -190,18 +203,52 @@ function CalendarEvents({ data }: { data: EventData }) {
           </Button>
         </Card>
       )}
+      {/* When: the next two months, the whole list, or one month. */}
+      <div
+        className="mb-3 flex items-center gap-1 overflow-x-auto rounded-full bg-card p-1 shadow-sm ring-1 ring-border"
+        role="group"
+        aria-label="Which events to list"
+      >
+        {(
+          [
+            ["soon", "Next 2 months", soonCount],
+            ["all", "All", inRange.length],
+            ...months.map(([ym, n]) => [ym, shortMonth(ym), n] as const),
+          ] as const
+        ).map(([id, label, n], i) => [
+          i === 2 && (
+            <span key="divider" aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
+          ),
+          <button
+            key={id}
+            type="button"
+            aria-pressed={scope === id}
+            onClick={() => setScope(id)}
+            className={cn(
+              "shrink-0 rounded-full px-3 py-1 text-sm font-medium whitespace-nowrap transition",
+              scope === id
+                ? "bg-[var(--bb-navy)] text-white dark:bg-[var(--bb-blue)]"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              i === 2 && "ml-1",
+            )}
+          >
+            {label}
+            <span className="ml-1.5 text-xs tabular-nums opacity-70">{n}</span>
+          </button>,
+        ])}
+      </div>
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
         {(["all", ...(Object.keys(ROW_KIND_LABEL) as RowKind[])] as const).map((k) =>
           k !== "all" && !counts[k] ? null : (
             <Button
               key={k}
               size="sm"
-              variant={filter === k ? "default" : "outline"}
+              variant={shownFilter === k ? "default" : "outline"}
               className="h-8 rounded-full px-3"
-              aria-pressed={filter === k}
+              aria-pressed={shownFilter === k}
               onClick={() => setFilter(k)}
             >
-              {k === "all" ? "All events" : ROW_KIND_LABEL[k]}
+              {k === "all" ? "All statuses" : ROW_KIND_LABEL[k]}
               <span className="tabular-nums opacity-70">{counts[k]}</span>
             </Button>
           ),
@@ -221,9 +268,12 @@ function CalendarEvents({ data }: { data: EventData }) {
       </p>
       {!rows.length ? (
         <Empty>
-          {filter === "all"
-            ? "No upcoming events in the calendar."
-            : "No events match this filter."}
+          {shownFilter === "all" ? "No events in this period." : "No events match this filter."}{" "}
+          {scope !== "all" && (
+            <Button size="sm" variant="link" className="h-auto p-0" onClick={() => setScope("all")}>
+              Show the whole list
+            </Button>
+          )}
         </Empty>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border bg-card">
@@ -341,6 +391,12 @@ const groupByMonth = (rows: CalEvent[]) => {
     groups.set(e.start.slice(0, 7), [...(groups.get(e.start.slice(0, 7)) ?? []), e]);
   return [...groups.entries()];
 };
+const shortMonth = (ym: string) =>
+  new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleDateString("en-AU", {
+    month: "short",
+    // "Mar 2027", not "Mar 27", which reads like a date.
+    year: ym.slice(0, 4) === String(new Date().getFullYear()) ? undefined : "numeric",
+  });
 const monthLabel = (ym: string) =>
   new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleDateString("en-AU", {
     month: "long",
@@ -362,6 +418,7 @@ function EventRow({
   const run = useEventsRun();
   const { typeId, tier, p, draft, label: status } = st;
   const overridden = data.settings.eventTypes[e.key] !== undefined;
+  const [editing, setEditing] = useState(false);
   return (
     <tr>
       <td className="whitespace-nowrap px-3 py-2">
@@ -370,27 +427,45 @@ function EventRow({
       </td>
       <td className="px-3 py-2 font-medium">{e.title}</td>
       <td className="px-3 py-2">
-        <select
-          className={cn(compactFieldClass, "min-w-[150px]")}
-          value={typeId ?? ""}
-          aria-label={`Event type for ${e.title}`}
-          onChange={(x) => {
-            const eventTypes = { ...data.settings.eventTypes };
-            if (x.target.value) eventTypes[e.key] = x.target.value;
-            else delete eventTypes[e.key];
-            void run(
-              () => ev.saveEventSettings({ ...data.settings, eventTypes }),
-              "Event type saved",
-            );
-          }}
-        >
-          <option value="">Needs review</option>
-          {ref.ETYPES.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.label}
-            </option>
-          ))}
-        </select>
+        {!typeId || editing ? (
+          <select
+            className={cn(compactFieldClass, "min-w-[150px]")}
+            autoFocus={editing}
+            onBlur={() => setEditing(false)}
+            value={typeId ?? ""}
+            aria-label={`Event type for ${e.title}`}
+            onChange={(x) => {
+              const eventTypes = { ...data.settings.eventTypes };
+              if (x.target.value) eventTypes[e.key] = x.target.value;
+              else delete eventTypes[e.key];
+              void run(
+                () => ev.saveEventSettings({ ...data.settings, eventTypes }),
+                "Event type saved",
+              );
+              setEditing(false);
+            }}
+          >
+            <option value="">Needs review</option>
+            {ref.ETYPES.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className="inline-flex items-center gap-1.5">
+            {ref.ETYPES.find((t) => t.id === typeId)?.label ?? typeId}
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              aria-label={`Change the event type for ${e.title}`}
+              title="Change the event type"
+              className="rounded p-1 text-muted-foreground opacity-60 hover:bg-muted hover:text-foreground hover:opacity-100 focus-visible:opacity-100"
+            >
+              <Pencil className="size-3.5" aria-hidden />
+            </button>
+          </span>
+        )}
         {overridden && <span className="ml-1 text-[11px] text-muted-foreground">set by you</span>}
       </td>
       <td className="px-3 py-2">
@@ -401,15 +476,15 @@ function EventRow({
         )}
       </td>
       <td className="px-3 py-2">
-        <Pill
-          className={cn(
-            draft?.status === "approved"
-              ? "cc-tone-done"
-              : "border border-border text-muted-foreground",
-          )}
-        >
-          {status}
-        </Pill>
+        {draft?.status === "approved" ? (
+          // Done: a quiet tick, so the rows that still need something stand out.
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--bb-green-ink,#3d7a1f)] dark:text-[var(--bb-green)]">
+            <Check className="size-3.5" aria-hidden />
+            {status}
+          </span>
+        ) : (
+          <Pill className="border border-border text-muted-foreground">{status}</Pill>
+        )}
       </td>
       <td className="px-3 py-2 text-right">
         {p && (
